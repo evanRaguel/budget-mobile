@@ -1,0 +1,2192 @@
+'use strict';
+/* La vigie : elle regarde ton argent avant toi. Chaque veilleur surveille une seule chose et répond toujours :
+   une alerte {niveau, titre, phrase, eur, j, sur, …} ou {calme: 'ce que j'ai vu'}. Le tri se fait en euros en jeu × urgence × fiabilité.
+   rejouer(c) rejoue le veilleur sur tes mois passés quand c'est mesurable ; sinon il dit pourquoi il ne peut pas.
+   Aucun réseau, aucun chiffre écrit à la main : tout vient du moteur (M), du temps (T) et de l'index (NEO.base). */
+(function () {
+  const NEO = window.NEO,
+    B = () => window.BUDGET,
+    e = (s) => B().esc(s),
+    P = (v, o) => NEO.prix(v, o),
+    P0 = (v) => NEO.prix(v, {rond: 1}),
+    num = (d) => window.TEMPS.num(d),
+    bor = (v, a, b) => Math.max(a, Math.min(b, v));
+  const V = [],
+    veille = (id, nom, quoi, voir, rejouer, o) => V.push(Object.assign({id, nom, quoi, voir, rejouer}, o || {}));
+  NEO.veilleur = veille; // d'autres modules ajoutent le leur
+  const net = (s) =>
+      String(s || '')
+        .replace(/\s*\([^)]*\)/g, '')
+        .trim(),
+    min1 = (s) => s.charAt(0).toLowerCase() + s.slice(1),
+    maj1 = (s) => s.charAt(0).toUpperCase() + s.slice(1),
+    enMois = (m) => (/^[ao]/.test(m) ? "d'" : 'de ') + m;
+  const fois = (n, t) => n + ' fois sur ' + t,
+    jr = (n) => B().plural(n, 'jour');
+  const QUOT = () => B().QUOTIDIEN,
+    quot = (o) => o.k === 'depense' && QUOT().indexOf(o.cat) >= 0;
+  const PASSE = "Je ne peux pas le vérifier sur le passé : ce que tu devais payer à l'époque n'était pas noté.";
+  // contexte partagé, construit une fois par jeu de données
+  function contexte(M) {
+    const b = B(),
+      T = NEO.T,
+      A = window.BUDGET_PLUS_API,
+      A4 = window.BUDGET_PLUS4_API,
+      X = NEO.base(M),
+      sur = (f, d) => {
+        try {
+          return f();
+        } catch (x) {
+          console.error('vigie', x);
+          return d;
+        }
+      };
+    const S = sur(() => A4.abonnements(M), {actifs: [], annuels: [], alertes: [], totalMois: 0}),
+      F4 = sur(() => A4.fraisBancaires(M), {L: [], evit: [], totEvit: 0}),
+      O = sur(() => (window.PISTES ? window.PISTES.liste(M, T) : []), []),
+      R = sur(() => A.forfaitGain(M), null);
+    const env = (M.D.enveloppes || [])
+      .filter((x) => x.type === 'variable' && b.n(x.budget) > 0 && !(x.debut && String(x.debut).slice(0, 7) > M.cur))
+      .map((x) => {
+        const d = Math.max(0, (M.stat[M.cur] || {cat: {}}).cat[x.categorie] || 0),
+          bu = b.n(x.budget);
+        return {cat: x.categorie, d, bu, r: b.r2(bu - d)};
+      });
+    return {
+      b,
+      M,
+      T,
+      X,
+      F: M.fdm,
+      S,
+      F4,
+      O,
+      R,
+      env,
+      nj: b.dim(M.cur) - M.day,
+      j: (d) => num(String(d).slice(0, 10)) - num(M.today),
+      pay: b.fj(M.payDate),
+      moisD: (n) => {
+        const L = [];
+        let m = M.cur;
+        for (let i = 0; i < n; i++) {
+          m = b.prevM(m);
+          if (m < M.months[0]) break;
+          L.unshift(m);
+        }
+        return L;
+      }
+    };
+  }
+
+  // la veille de la paye qui suit un jour donné : c'est là que le compte est au plus bas
+  // les pistes d'argent : la même lecture que la carte au trésor et le plan d'attaque
+  const limiteP = (p) =>
+      [p.fin]
+        .concat(p.E.L.filter((x) => !x.fait).map((x) => x.limite))
+        .filter(Boolean)
+        .sort()[0] || null,
+    dureeP = (m) => (m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : '') : m + ' min'),
+    chanceP = (p) => (NEO.tresor ? NEO.tresor.chances(p.cert) : Math.round(p.cert * 10) + ' chances sur 10'),
+    gainP = (p) => (p.inconnu ? 'à demander' : P0(p.gain)),
+    fichePi = (p) => ['Ouvrir la fiche', 'fp-fiche', 'id', p.id];
+  const veillePaye = (T, i) => {
+    for (let k = i + 1; k < Math.min(T.N, i + 45); k++) if ((T.obl[k] || []).some((o) => o.type === 'paye')) return k - 1;
+    return Math.min(T.N - 1, i + 30);
+  };
+  const plusBas = (S, a, z) => {
+    let m = a;
+    for (let i = a; i <= z; i++) if (S[i] < S[m]) m = i;
+    return m;
+  };
+
+  /* ---------- jusqu'à la paye ---------- */
+  veille(
+    'manque',
+    'Arriver à sec avant la paye',
+    "Chaque jour, je rejoue les moments de ton passé qui ressemblent à aujourd'hui, et je compte ceux qui finissent sous zéro avant la paye.",
+    (c) => {
+      const F = c.F,
+        S = F.scen,
+        neg = S.filter((s) => s.soldePaye < 0).sort((x, y) => x.soldePaye - y.soldePaye);
+      if (F.reste < 0)
+        return {
+          niveau: 'urgent',
+          titre: 'Il va te manquer ' + P(-F.reste) + ' avant la paye',
+          phrase: P(F.tot) + " sont déjà promis d'ici le " + c.pay + ', pour ' + P(c.M.solde) + ' sur ton compte.',
+          eur: -F.reste,
+          j: 0,
+          sur: 1,
+          cles: [
+            ['Sur ton compte', P(c.M.solde)],
+            ['Déjà promis', P(F.tot), "d'ici le " + c.pay]
+          ],
+          actions: [['Voir ce qui doit sortir', 'demander', 'q', "ce qui tombe d'ici la paye"]]
+        };
+      const Z = c.b.suites(c.M),
+        hab = S.find((s) => s.id === 'hab'),
+        cles = S.map((s) => [maj1(e(s.nom)), P(s.soldePaye), P(s.parJour) + ' par jour', s.soldePaye < 0 ? 'n-alerte' : '']);
+      if (Z && hab) {
+        const r = Z.risqueDes(0, 0),
+          ef = Z.effort(0, 0, c.b.SUR),
+          d = c.b.addDays(c.M.payDate, -1),
+          m = Z.bande(Z.J - 1);
+        if (r <= c.b.SUR)
+          return {
+            calme: 'À ta façon habituelle, ' + c.b.sousZero(r) + ' avant le ' + c.pay + '. Tu y arriverais avec ' + P(hab.soldePaye) + '.'
+          };
+        return {
+          niveau: r > 0.6 ? 'urgent' : 'attention',
+          titre: maj1(c.b.chances(r)) + ' de passer sous zéro avant ta paye',
+          phrase:
+            "Si tu dépenses comme d'habitude, tu arrives au " +
+            c.pay +
+            ' avec ' +
+            P(hab.soldePaye) +
+            '. ' +
+            (ef == null
+              ? "Même en ne dépensant plus rien, c'est trop juste."
+              : 'À ' +
+                P(F.parJour) +
+                " par jour, tu finis pile à zéro si rien n'arrive. Pour être tranquille : " +
+                P(ef * hab.parJour) +
+                ' par jour, imprévus compris.'),
+          eur: Math.max(15, -m.me, -m.lo * r),
+          j: Math.max(0, c.M.joursAvantPaye - 7),
+          sur: r,
+          cles,
+          note: 'La veille de ta paye, ' + c.b.fjj(d) + ', 8 chances sur 10 : entre ' + P0(m.lo) + ' et ' + P0(m.hi) + '.',
+          actions: [
+            ['La météo de mon argent', 'meteo'],
+            ['Prouve-le', 'preuve', 'p', 'scen']
+          ]
+        };
+      }
+      if (!neg.length)
+        return {
+          calme:
+            'Tes trois rythmes arrivent au ' +
+            c.pay +
+            ' au-dessus de zéro. Le plus juste : ' +
+            P(Math.min(...S.map((s) => s.soldePaye))) +
+            '.'
+        };
+      const p = neg[0];
+      return {
+        niveau: neg.length > 1 ? 'attention' : 'info',
+        titre: maj1(e(p.nom)) + ', il te manquerait ' + P(-p.soldePaye) + ' à la paye',
+        phrase: 'Tu passes si tu restes sous ' + P(F.parJour) + " par jour jusqu'au " + c.pay + '.',
+        eur: -p.soldePaye,
+        j: c.M.joursAvantPaye - 7,
+        sur: neg.length / S.length,
+        cles,
+        actions: [
+          ['Et si je dépense moins ?', 'demander', 'q', 'combien je peux mettre de côté ?'],
+          ['Prouve-le', 'preuve', 'p', 'reste']
+        ]
+      };
+    },
+    (c) => {
+      // la même prévision, refaite chaque jour du passé sans regarder la suite
+      const p = c.M.prev;
+      if (!p) return PASSE;
+      const r = p.bilan(c.F.jours);
+      return {
+        n: r.n,
+        ok: r.ok,
+        phrase:
+          'La prévision derrière cette alerte, refaite chaque jour de ton passé : sur ' +
+          jr(r.h) +
+          ', sa fourchette avait raison ' +
+          fois(r.ok, r.n) +
+          '.'
+      };
+    }
+  );
+  veille(
+    'creux',
+    'Passer sous zéro dans les 60 jours',
+    'Ton compte jour par jour, avec tes enveloppes et à ton rythme actuel.',
+    (c) => {
+      const T = c.T,
+        z = veillePaye(T, T.auj + 60);
+      let neg = null,
+        mi = T.paye,
+        ma = T.paye;
+      for (let i = T.paye; i <= z; i++) {
+        if (neg == null && T.Bas[i] < 0) neg = i;
+        if (T.Bas[i] < T.Bas[mi]) mi = i;
+        if (T.A[i] < T.A[ma]) ma = i;
+      }
+      if (neg == null) return {calme: "Au plus bas d'ici 60 jours : " + P0(T.Bas[mi]) + ' le ' + c.b.fj(T.date(mi)) + '.'};
+      const dur = T.A[ma] < 0;
+      return {
+        niveau: dur ? 'urgent' : 'attention',
+        titre: 'Sous zéro le ' + c.b.fj(T.date(neg)) + ' à ton rythme actuel',
+        phrase:
+          'Tu descendrais à ' +
+          P0(T.Bas[mi]) +
+          ' le ' +
+          c.b.fj(T.date(mi)) +
+          '. ' +
+          (dur
+            ? 'Même en tenant tes enveloppes : ' + P0(T.A[ma]) + ' le ' + c.b.fj(T.date(ma)) + '.'
+            : "Si tu tiens tes enveloppes, ton plus bas d'ici le " + c.b.fj(T.date(z)) + ' sera ' + P0(T.A[ma]) + '.'),
+        eur: -T.Bas[mi],
+        j: neg - T.auj,
+        sur: 0.7,
+        ligne: [T.auj, z, mi],
+        note:
+          c.M.proj && c.M.plan && c.M.plan.base && c.M.proj.reel > c.M.plan.base.v
+            ? 'Ta vie courante coûte environ ' +
+              P0(c.M.proj.reel) +
+              ' par mois en ce moment. Pour que tous tes mois passent, elle doit tenir dans ' +
+              P0(c.M.plan.base.v) +
+              '.'
+            : '',
+        cles: [
+          ['À ton rythme actuel', P0(T.Bas[mi]), 'le ' + c.b.fj(T.date(mi)), 'n-alerte'],
+          ['Enveloppes tenues', P0(T.A[ma]), 'au plus bas, le ' + c.b.fj(T.date(ma)), dur ? 'n-alerte' : '']
+        ],
+        actions: [
+          ['Voir ce jour sur la mer', 'jour', 'j', T.date(neg)],
+          ['Voir mon plan', 'dossier', 'v', 'cap']
+        ]
+      };
+    },
+    () => PASSE
+  );
+  veille(
+    'gros',
+    'Un gros paiement qui approche',
+    "Tout paiement d'au moins 80 € dans les 10 jours, et si ton compte peut le payer.",
+    (c) => {
+      const T = c.T,
+        L = [];
+      for (let i = T.auj; i <= Math.min(T.N - 1, T.auj + 10); i++)
+        (T.obl[i] || []).forEach((o) => {
+          if (o.type !== 'paye' && o.montant >= 80) L.push({o, i});
+        });
+      if (!L.length) {
+        let n = null;
+        for (let i = T.auj + 11; i < T.auj + 60 && !n; i++)
+          (T.obl[i] || []).forEach((o) => {
+            if (!n && o.type !== 'paye' && o.montant >= 80) n = {o, i};
+          });
+        return {
+          calme: n
+            ? "Rien d'ici 10 jours. Le suivant : " + e(net(n.o.label)) + ', ' + P(n.o.montant) + ' le ' + c.b.fj(T.date(n.i)) + '.'
+            : "Rien d'ici 60 jours."
+        };
+      }
+      L.sort((x, y) => y.o.montant - x.o.montant);
+      const x = L[0],
+        a = Math.min(T.A[x.i], T.Bas[x.i]),
+        z = Math.max(T.A[x.i], T.Bas[x.i]),
+        ok = a >= 0;
+      return {
+        niveau: ok ? 'attention' : 'urgent',
+        titre: P(x.o.montant) + ' sortent ' + NEO.dansJ(x.i - T.auj),
+        phrase:
+          e(net(x.o.label)) +
+          ', ' +
+          c.b.fjj(T.date(x.i)) +
+          '. ' +
+          (ok
+            ? 'Ton compte peut payer : il resterait entre ' + P0(a) + ' et ' + P0(z) + ' ce soir-là.'
+            : 'À ton rythme actuel, il te manquerait ' + P(-a) + ' ce jour-là.'),
+        eur: ok ? x.o.montant * 0.15 : -a,
+        j: x.i - T.auj,
+        sur: 1,
+        cle: (x.o.e && x.o.e.id) || x.o.label,
+        ligne: [T.auj, Math.min(T.N - 1, x.i + 20), x.i],
+        cles: [
+          ["Aujourd'hui sur ton compte", P(c.M.solde)],
+          ['Le soir du paiement', P0(a) + ' à ' + P0(z), 'selon ton rythme', ok ? '' : 'n-alerte']
+        ],
+        due: L.map((y) => y),
+        actions: [['Voir ce jour sur la mer', 'jour', 'j', T.date(x.i)]]
+      };
+    },
+    () => PASSE
+  );
+  veille(
+    'rythme',
+    'Ta vitesse de dépense',
+    'Tes 7 derniers jours de vie courante, face à ce que tu peux dépenser par jour.',
+    (c) => {
+      const d0 = c.b.addDays(c.M.today, -7),
+        L = c.M.ops.filter((o) => quot(o) && o.date > d0),
+        v = c.b.r2(-c.b.sum(L, (o) => o.montant) / 7),
+        lim = c.F.parJour;
+      if (!(lim > 0) || v <= lim * 1.05)
+        return {calme: 'Ces 7 derniers jours : ' + P(Math.max(0, v)) + ' par jour, pour ' + P(Math.max(0, lim)) + ' possibles.'};
+      return {
+        niveau: 'attention',
+        titre: P(v) + ' par jour en ce moment, pour ' + P(lim) + ' possibles',
+        phrase: "À garder cette vitesse jusqu'au " + c.pay + ', il te manquerait ' + P((v - lim) * c.F.jours) + '.',
+        eur: (v - lim) * c.F.jours,
+        j: 1,
+        sur: 0.7,
+        ops: c.X.L.filter((x) => quot(x.o) && x.date > d0 && x.v < 0).sort((x, y) => x.v - y.v),
+        cles: [
+          ['Ces 7 jours', P(v), 'par jour'],
+          ['Ta limite', P(lim), "par jour, jusqu'au " + c.pay]
+        ],
+        actions: [['Où ça part ?', 'demander', 'q', 'où part mon argent ces 7 derniers jours ?']]
+      };
+    },
+    (c) => {
+      // la vitesse d'une semaine annonce-t-elle la fin du mois ?
+      let n = 0,
+        ok = 0;
+      c.moisD(24).forEach((m) => {
+        const u = NEO.habituel(c.M, m, (k) => totalQ(c, k, 1, 31));
+        if (!u || u < 60) return;
+        const dj = u / 30.4;
+        [10, 17].forEach((j) => {
+          const v = totalQ(c, m, j - 6, j) / 7;
+          if (v < dj * 1.3) return;
+          n++;
+          if (totalQ(c, m, 1, 31) > u) ok++;
+        });
+      });
+      return n < 5
+        ? 'Pas assez de semaines rapides dans tes mois passés pour juger.'
+        : {
+            n,
+            ok,
+            phrase:
+              'Rejoué sur 24 mois : ' +
+              c.b.plural(n, 'semaine') +
+              ' trop rapide' +
+              (n > 1 ? 's' : '') +
+              ', et le mois a fini au-dessus de ton habitude ' +
+              fois(ok, n) +
+              '.'
+          };
+    }
+  );
+  const totalQ = (c, m, a, z) =>
+    -c.b.sum(
+      (c.X.mois[m] || []).filter(
+        (x) =>
+          (quot(x.o) && +x.date.slice(8) >= (x.date.slice(0, 7) === m ? a : 99) && +x.date.slice(8) <= z) ||
+          (quot(x.o) && x.date.slice(0, 7) !== m && a === 1)
+      ),
+      (x) => x.v
+    );
+
+  /* ---------- les enveloppes ---------- */
+  veille(
+    'depasse',
+    'Enveloppe dépassée',
+    'Chaque enveloppe variable, à chaque opération.',
+    (c) => {
+      const L = c.env.filter((x) => x.r < -0.5).sort((x, y) => x.r - y.r),
+        av = c.env.filter((x) => x.r > 0),
+        t = c.b.r2(-c.b.sum(L, (x) => x.r)),
+        reste = c.b.r2(c.b.sum(av, (x) => x.r));
+      if (!L.length) return {calme: 'Aucune dépassée. Il reste ' + P0(reste) + ' dedans pour ' + (c.nj ? jr(c.nj) : "aujourd'hui") + '.'};
+      return {
+        niveau: 'attention',
+        titre: c.b.plural(L.length, 'enveloppe dépassée', 'enveloppes dépassées') + ', ' + P(t) + ' de trop',
+        phrase:
+          L.slice(0, 3)
+            .map((x) => e(x.cat) + ' +' + P0(-x.r).replace('+', ''))
+            .join(', ') +
+          (L.length > 3 ? '…' : '') +
+          '. Ton budget par jour en tient déjà compte.',
+        eur: t * 0.4,
+        j: 0,
+        sur: 1,
+        cle: c.M.cur + L.map((x) => x.cat).join(),
+        rangs: L.map((x) => ({
+          nom: x.cat,
+          v: -x.r,
+          dit: '+' + c.b.eur(-x.r),
+          pc: -x.r / -L[0].r,
+          mal: true,
+          act: () => NEO.fichePoste(x.cat)
+        })),
+        note: av.length
+          ? 'Pour rattraper : ' +
+            av
+              .sort((x, y) => y.r - x.r)
+              .slice(0, 3)
+              .map((x) => e(x.cat) + ' a encore ' + P0(x.r))
+              .join(', ') +
+            '.'
+          : 'Toutes les autres sont vides aussi.',
+        actions: [['Toutes mes enveloppes', 'demander', 'q', 'mes enveloppes']]
+      };
+    },
+    () => 'Tes enveloppes datent de décembre 2026 : pas encore de mois passé à rejouer.'
+  );
+  veille(
+    'tendance',
+    'Enveloppe qui file trop vite',
+    'Le total de fin de mois si tu continues à la même vitesse.',
+    (c) => {
+      const M = c.M,
+        nm = c.b.dim(M.cur),
+        L = c.env
+          .filter((x) => QUOT().indexOf(x.cat) >= 0 && x.r >= -0.5 && x.d >= 10 && M.day >= 6)
+          .map((x) => Object.assign({p: (x.d / M.day) * nm}, x))
+          .filter((x) => x.p > x.bu * 1.1)
+          .sort((x, y) => y.p - y.bu - (x.p - x.bu));
+      if (!L.length)
+        return {
+          calme:
+            M.day < 6
+              ? "Trop tôt dans le mois pour juger : j'attends le 6."
+              : "Les enveloppes encore ouvertes tiennent jusqu'au " + nm + '.'
+        };
+      return L.map((x) => ({
+        niveau: 'info',
+        titre: e(x.cat) + ' : ' + P0(x.p) + ' en fin de mois à cette vitesse',
+        phrase: 'Tu en es à ' + P(x.d) + ' sur ' + P(x.bu) + '. Il reste ' + P(x.r) + ' pour ' + jr(c.nj) + '.',
+        eur: x.p - x.bu,
+        j: 4,
+        sur: 0.6,
+        cle: M.cur + x.cat,
+        actions: [['Voir ce poste', 'poste', 'c', x.cat]]
+      }));
+    },
+    (c) => {
+      let n = 0,
+        ok = 0,
+        rate = 0;
+      c.moisD(24).forEach((m) =>
+        QUOT().forEach((cat) => {
+          const f = (k, z) =>
+              -c.b.sum(
+                (c.X.mois[k] || []).filter(
+                  (x) => x.cat === cat && x.k === 'depense' && (x.date.slice(0, 7) !== k || +x.date.slice(8) <= z)
+                ),
+                (x) => x.v
+              ),
+            u = NEO.habituel(c.M, m, (k) => f(k, 31));
+          if (!u || u < 15) return;
+          const d = f(m, 15),
+            p = (d / 15) * c.b.dim(m),
+            r = f(m, 31);
+          if (d >= 10 && p > u * 1.3) {
+            n++;
+            if (r > u * 1.1) ok++;
+          } else if (r > u * 1.3) rate++;
+        })
+      );
+      return n < 5
+        ? 'Pas assez de cas dans tes mois passés.'
+        : {
+            n,
+            ok,
+            phrase:
+              'Rejoué au 15 de chacun de tes 24 derniers mois : ' +
+              c.b.plural(n, 'alerte') +
+              ', ' +
+              ok +
+              ' justes. ' +
+              (rate ? c.b.plural(rate, 'dépassement') + " que je n'aurais pas vu" + (rate > 1 ? 's' : '') + ' venir à cette date.' : '')
+          };
+    }
+  );
+  veille(
+    'bord',
+    'Enveloppe presque vide',
+    'Moins de 10 % dedans et plus de 5 jours à tenir.',
+    (c) => {
+      const L = c.env.filter((x) => x.r >= -0.5 && x.r <= x.bu * 0.1 && c.nj > 5);
+      if (!L.length) return {calme: 'Aucune enveloppe au bord.'};
+      return {
+        niveau: 'info',
+        titre:
+          L.length > 1
+            ? c.b.plural(L.length, 'enveloppe') + ' presque vides'
+            : e(L[0].cat) + ' : ' + (L[0].r > 0.5 ? 'plus que ' + P(L[0].r) : 'enveloppe vide'),
+        phrase: L.map((x) => e(x.cat) + ' ' + P0(x.d) + ' sur ' + P0(x.bu)).join(', ') + '. Encore ' + jr(c.nj) + ' ce mois-ci.',
+        eur: 12,
+        j: 3,
+        sur: 0.6,
+        cle: c.M.cur + L.map((x) => x.cat).join(),
+        actions: [['Voir ce poste', 'poste', 'c', L[0].cat]]
+      };
+    },
+    () => 'Tes enveloppes datent de décembre 2026 : pas encore de mois passé à rejouer.'
+  );
+
+  /* ---------- abonnements et contrats ---------- */
+  veille(
+    'hausse',
+    'Abonnement qui augmente',
+    'Le montant de chaque abonnement, à chaque prélèvement.',
+    (c) => {
+      const L = c.S.alertes.filter((x) => x.type === 'hausse');
+      if (!L.length) return {calme: "Aucun prix n'a bougé depuis 100 jours. Total : " + P(c.S.totalMois) + ' par mois.'};
+      return L.map((x) => ({
+        niveau: 'attention',
+        titre: e(x.nom || 'Un abonnement') + ' a augmenté',
+        phrase: e(x.texte) + '.',
+        eur: x.an || 12,
+        j: 5,
+        sur: 1,
+        cle: x.date + x.nom,
+        actions: [['Voir mes abonnements', 'demander', 'q', 'mes abonnements']]
+      }));
+    },
+    () => 'Un prix qui change est lu tel quel sur ton relevé : rien à deviner, donc rien à rejouer.'
+  );
+  veille(
+    'double',
+    'Payé deux fois',
+    "Deux paiements identiques au même endroit, à un jour d'écart au plus.",
+    (c) => {
+      const D = doubles(c, c.b.addDays(c.M.today, -45));
+      if (!D.length) return {calme: 'Aucun paiement en double depuis 45 jours.'};
+      const x = D[0],
+        t = c.b.sum(D, (y) => y.v);
+      return {
+        niveau: 'info',
+        titre: 'Deux fois ' + P(x.v) + ' chez ' + e(x.a.nom),
+        phrase:
+          'Le ' +
+          c.b.fj(x.a.date) +
+          (x.z.date === x.a.date ? ', le même jour' : ' et le ' + c.b.fj(x.z.date)) +
+          ". Si tu n'as acheté qu'une fois, demande le remboursement." +
+          (D.length > 1 ? ' Et ' + c.b.plural(D.length - 1, 'autre') + '.' : ''),
+        eur: t,
+        j: 2,
+        sur: 0.2,
+        cle: x.a.date + x.a.cle + x.v,
+        ops: D.reduce((L, y) => L.concat([y.a, y.z]), [])
+      };
+    },
+    (c) => {
+      const D = doubles(c, ''),
+        r = D.filter((x) =>
+          c.X.L.some(
+            (y) => y.v > 0 && Math.abs(y.v - x.v) < 0.005 && y.j >= x.z.j && y.j <= x.z.j + 30 && (y.cle === x.a.cle || y.cat === x.a.cat)
+          )
+        ).length;
+      return D.length < 3
+        ? 'Presque jamais arrivé depuis ' + c.b.fml(c.M.months[0]) + '.'
+        : 'Depuis ' +
+            c.b.fml(c.M.months[0]) +
+            ' : ' +
+            c.b.plural(D.length, 'paire') +
+            ' de paiements identiques, ' +
+            (r ? r + ' remboursée' + (r > 1 ? 's' : '') : 'aucune remboursée') +
+            ". Le plus souvent, c'étaient deux vrais achats : je te le signale sans insister.";
+    }
+  );
+  function doubles(c, d0) {
+    const L = c.X.L.filter((x) => x.v <= -5 && x.date >= d0 && x.cle && x.type === 'carte' && x.k === 'depense'),
+      R = [],
+      pris = new Set();
+    L.forEach((x, i) => {
+      if (pris.has(x)) return;
+      for (let k = i + 1; k < L.length && L[k].j - x.j <= 1; k++) {
+        const y = L[k];
+        if (!pris.has(y) && y.cle === x.cle && Math.abs(y.v - x.v) < 0.005) {
+          pris.add(x);
+          pris.add(y);
+          R.push({a: x, z: y, v: -x.v});
+          break;
+        }
+      }
+    });
+    return R.sort((x, y) => y.z.j - x.z.j || y.v - x.v);
+  }
+  veille(
+    'absent',
+    'Prélèvement attendu, pas venu',
+    'Chaque prélèvement mensuel, 5 jours après sa date habituelle.',
+    (c) => {
+      const L = c.M.rec.filter((r) => r.statut === 'pas vu' && r.expected && c.j(r.expected) <= -5);
+      if (!L.length) return {calme: 'Tous ceux de ' + c.b.MOISL[+c.M.cur.slice(5) - 1] + ' sont passés ou pas encore dus.'};
+      return L.map((r) => ({
+        niveau: 'info',
+        titre: e(net(r.libelle)) + ' : prélèvement pas venu',
+        phrase: P(r.montant) + ' attendus vers le ' + c.b.fj(r.expected) + ". Soit il a changé de date, soit il s'est arrêté.",
+        eur: Math.max(4, r.montant),
+        j: 6,
+        sur: 0.6,
+        cle: r.expected + r.libelle,
+        actions: [['Voir ses paiements', 'vabo', 'k', String(c.M.rec.indexOf(r))]]
+      }));
+    },
+    (c) => {
+      let n = 0,
+        ok = 0,
+        okm = 0;
+      c.M.rec.forEach((r) => {
+        const L = c.X.L.filter(
+          (x) =>
+            x.cat === r.cat &&
+            x.v < 0 &&
+            Math.abs(-x.v - r.montant) <= Math.max(1.2, r.montant * 0.16) &&
+            Math.min(Math.abs(+x.date.slice(8) - r.jour), 31 - Math.abs(+x.date.slice(8) - r.jour)) < 9
+        );
+        for (let i = 1; i < L.length; i++) {
+          const dj = L[i].j - L[i - 1].j;
+          if (dj > 45) continue;
+          n++;
+          if (Math.abs(dj - c.b.dim(L[i - 1].date.slice(0, 7))) <= 3) ok++;
+          if (Math.abs(L[i].v / L[i - 1].v - 1) < 0.03) okm++;
+        }
+      });
+      return n < 5
+        ? 'Pas assez de prélèvements pour juger.'
+        : {
+            n,
+            ok,
+            phrase:
+              'Sur ' + n + ' prélèvements passés : la date était juste à 3 jours près ' + fois(ok, n) + ', le montant ' + fois(okm, n) + '.'
+          };
+    }
+  );
+  veille(
+    'nouveau',
+    'Nouvel abonnement',
+    'Un paiement qui revient pour la première fois.',
+    (c) => {
+      const L = c.S.actifs.filter((x) => c.j(x.depuis) >= -62 && x.nb >= 2);
+      if (!L.length) {
+        const d = c.S.actifs.slice().sort((x, y) => (x.depuis < y.depuis ? 1 : -1))[0];
+        return {
+          calme: d
+            ? 'Aucun depuis 2 mois. Le dernier arrivé : ' + e(d.nom) + ', en ' + c.b.fml(d.depuis.slice(0, 7)) + '.'
+            : 'Aucun abonnement.'
+        };
+      }
+      return L.map((x) => ({
+        niveau: 'info',
+        titre: 'Nouvel abonnement : ' + e(x.nom),
+        phrase: P(x.montant) + ' par mois depuis le ' + c.b.fj(x.depuis) + ', soit ' + P0(x.montant * 12) + ' par an.',
+        eur: x.montant * 4,
+        j: 6,
+        sur: 0.8,
+        cle: x.nom + x.depuis
+      }));
+    },
+    () => 'Rien à rejouer : je lis tes relevés, je ne devine pas.'
+  );
+  veille(
+    'annuel',
+    'Renouvellement annuel',
+    'Ce qui se paie une fois par an, 45 jours avant.',
+    (c) => {
+      const L = c.S.annuels.filter((x) => x.prochain).sort((x, y) => (x.prochain < y.prochain ? -1 : 1)),
+        p = L.filter((x) => c.j(x.prochain) >= 0 && c.j(x.prochain) <= 45);
+      if (!p.length)
+        return {
+          calme: L.length
+            ? 'Le prochain : ' +
+              e(L[0].nom) +
+              ', ' +
+              P(L[0].montant) +
+              ' vers le ' +
+              c.b.fj(L[0].prochain) +
+              ' ' +
+              L[0].prochain.slice(0, 4) +
+              '.'
+            : 'Aucun paiement annuel repéré.'
+        };
+      return p.map((x) => ({
+        niveau: 'attention',
+        titre: e(x.nom) + ' se renouvelle ' + NEO.dansJ(c.j(x.prochain)),
+        phrase: P(x.montant) + ' vers le ' + c.b.fj(x.prochain) + ". Résilie avant si tu ne t'en sers plus.",
+        eur: x.montant,
+        j: c.j(x.prochain) - 14,
+        sur: 0.8,
+        cle: x.nom + x.prochain
+      }));
+    },
+    (c) =>
+      c.S.annuels.length
+        ? c.b.plural(c.S.annuels.length, 'paiement annuel vu', 'paiements annuels vus') + ' deux années de suite dans tes relevés.'
+        : 'Pas encore deux années de suite à comparer.'
+  );
+  veille(
+    'engagement',
+    "Fin d'engagement",
+    'Le jour où tu peux partir sans frais, 4 mois avant.',
+    (c) => {
+      const R = c.R;
+      if (!R || !(R.prix > R.free)) return {calme: 'Aucun engagement connu.'};
+      const j = c.j(R.fin),
+        q = c.O.find((p) => p.id === 'free-caraibe'),
+        qui = c.b.PERSO.operateur || 'Ton opérateur';
+      if (q && /touchee|faite|attente|ecartee/.test(q.statut))
+        return {calme: qui + ' : ' + (q.statut === 'ecartee' ? 'tu as choisi de rester.' : "c'est réglé.")};
+      if (j > 125 || j < 0)
+        return {calme: qui + ' : libre ' + (j < 0 ? 'depuis' : '') + ' le ' + c.b.fj(R.fin) + ' ' + R.fin.slice(0, 4) + '.'};
+      return {
+        niveau: 'info',
+        titre: 'Libre de quitter ' + (c.b.PERSO.operateur || 'ton opérateur') + ' ' + NEO.dansJ(j),
+        phrase:
+          'Le ' +
+          c.b.fj(R.fin) +
+          '. Free Caraïbe est à ' +
+          P(R.free) +
+          ' par mois, contre ' +
+          P(R.prix) +
+          " aujourd'hui : " +
+          P(R.prix - R.free) +
+          ' de moins chaque mois.',
+        eur: q ? q.gain : (R.prix - R.free) * 12,
+        j: j - 30,
+        sur: q ? q.cert : 0.7,
+        cle: R.fin,
+        cles: [
+          ["Aujourd'hui", P(R.prix), 'par mois'],
+          ['Ensuite', P(R.free), 'par mois']
+        ].concat(q ? [["D'ici un an", P0(q.gain), chanceP(q)]] : []),
+        actions: [q ? ['Voir comment faire', 'fp-fiche', 'id', q.id] : ['Voir comment faire', 'dossier', 'v', 'conseil']]
+      };
+    },
+    () => 'La date vient de ton contrat : rien à rejouer.'
+  );
+  veille(
+    'chevauche',
+    'Deux abonnements pour la même chose',
+    'Le même montant prélevé deux fois par mois au même endroit.',
+    (c) => {
+      const L = c.S.actifs.filter(
+        (x) => x.fois >= 2 && c.M.rec.filter((r) => r.cat === x.cat && Math.abs(r.montant - x.montant) < 0.3 && r.paid).length >= 2
+      );
+      if (!L.length) return {calme: 'Aucun doublon parmi tes ' + c.b.plural(c.S.actifs.length, 'abonnement') + '.'};
+      return L.map((x) => ({
+        niveau: 'info',
+        titre: 'Deux fois ' + P(x.montant) + ' par mois chez ' + e(x.nom),
+        phrase: "Si l'un des deux ne te sert pas, l'arrêter fait " + P(x.montant * 12) + ' de moins par an.',
+        eur: x.montant * 12,
+        j: 8,
+        sur: 0.4,
+        cle: x.nom
+      }));
+    },
+    () => 'Rien à rejouer : je lis tes relevés, je ne devine pas.'
+  );
+
+  /* ---------- la banque ---------- */
+  veille(
+    'frais',
+    "Frais d'incident",
+    "Commissions d'intervention, rejets et agios.",
+    (c) => {
+      const L = c.F4.evit,
+        d = L[L.length - 1],
+        n = d ? -c.j(d.date) : null;
+      if (!d)
+        return {
+          niveau: 'bien',
+          titre: "Aucun frais d'incident depuis un an",
+          phrase: 'Rien payé pour un compte à sec.',
+          eur: 10,
+          j: 5,
+          sur: 1,
+          cle: c.M.cur
+        };
+      const t = c.F4.totEvit,
+        ops = L.map((x) => c.X.L.find((y) => y.date === x.date && y.o.libelle === x.libelle && Math.abs(-y.v - x.montant) < 0.005))
+          .filter(Boolean)
+          .reverse();
+      if (n <= 35)
+        return {
+          niveau: 'attention',
+          titre: P(d.montant) + ' de frais le ' + c.b.fj(d.date),
+          phrase: 'Ta banque les prend quand un paiement passe sans argent en face. Total sur 12 mois : ' + P(t) + '.',
+          eur: d.montant * 3,
+          j: 1,
+          sur: 1,
+          cle: d.date,
+          ops,
+          actions: [['La lettre pour les faire rembourser', 'dossier', 'v', 'conseil']]
+        };
+      return {
+        niveau: 'bien',
+        titre: jr(n) + " sans frais d'incident",
+        phrase: 'Les derniers : ' + P(d.montant) + ' le ' + c.b.fj(d.date) + '. Tu en as payé ' + P(t) + ' en 12 mois.',
+        eur: t / 12,
+        j: 4,
+        sur: 1,
+        cle: c.M.cur + d.date,
+        ops
+      };
+    },
+    (c) => {
+      const L = c.F4.evit;
+      let n = 0,
+        ok = 0;
+      L.forEach((x) => {
+        const i = c.T.idx(x.date);
+        n++;
+        let bas = false;
+        for (let k = Math.max(0, i - 6); k <= i; k++) if (c.T.A[k] < 25) bas = true;
+        if (bas) ok++;
+      });
+      return n < 3
+        ? "Trop peu d'incidents pour apprendre quelque chose."
+        : {n, ok, phrase: 'Tes ' + n + ' derniers incidents : ton compte était passé sous 25 € dans la semaine ' + fois(ok, n) + '.'};
+    }
+  );
+  veille(
+    'rejet',
+    'Paiement refusé',
+    'Les prélèvements que ta banque renvoie.',
+    (c) => {
+      const L = c.X.L.filter((x) => x.type === 'impaye' && c.j(x.date) >= -45);
+      if (!L.length) {
+        const a = c.X.L.filter((x) => x.type === 'impaye'),
+          d = a[a.length - 1];
+        return {
+          calme: d
+            ? 'Aucun depuis 45 jours. Le dernier : ' + c.b.fj(d.date) + ' ' + d.an + '.'
+            : 'Aucun depuis ' + c.b.fml(c.M.months[0]) + '.'
+        };
+      }
+      return {
+        niveau: 'attention',
+        titre: 'Un paiement a été refusé',
+        phrase:
+          e(L[L.length - 1].nom) +
+          ', ' +
+          P(Math.abs(L[L.length - 1].v)) +
+          ' le ' +
+          c.b.fj(L[L.length - 1].date) +
+          ". Vérifie qu'il a été repayé.",
+        eur: Math.abs(L[L.length - 1].v),
+        j: 0,
+        sur: 0.9,
+        cle: L[L.length - 1].date,
+        ops: L
+      };
+    },
+    () => 'Rien à rejouer : je lis tes relevés, je ne devine pas.'
+  );
+  veille(
+    'decouvert',
+    'Compte à découvert',
+    "Le solde de chaque soir, chaque achat compté le jour où tu l'as fait.",
+    (c) => {
+      const T = c.T;
+      if (c.M.solde < 0)
+        return {
+          niveau: 'urgent',
+          titre: 'Ton compte est à ' + P(c.M.solde),
+          phrase: "Chaque paiement peut coûter 8 € de frais. Rien d'autre ne doit sortir avant la paye.",
+          eur: 60 - c.M.solde,
+          j: 0,
+          sur: 1,
+          cle: c.M.today
+        };
+      let n = 0,
+        d = null;
+      for (let i = Math.max(0, T.auj - 365); i <= T.auj; i++)
+        if (T.A[i] < -0.005) {
+          n++;
+          d = i;
+        }
+      return {
+        calme: n
+          ? c.b.plural(n, 'soir') + ' sous zéro en un an. Le dernier : ' + c.b.fj(T.date(d)) + '.'
+          : 'Pas un soir sous zéro depuis un an.'
+      };
+    },
+    () => 'Le solde de chaque soir est recalculé au centime : rien à deviner.'
+  );
+  veille(
+    'ancien',
+    'Solde de la banque trop vieux',
+    'La date du dernier solde donné par ta banque.',
+    (c) => {
+      const A = c.M.audit,
+        d = c.M.soldes.length ? String(c.M.soldes[c.M.soldes.length - 1].date).slice(0, 10) : null,
+        n = d ? -c.j(d) : 99;
+      if (n <= 3)
+        return {calme: 'Le dernier date ' + (n <= 0 ? "d'aujourd'hui" : 'du ' + c.b.fj(d)) + (A ? ' : ' + P(A.banque) : '') + '.'};
+      return {
+        niveau: 'attention',
+        titre: "Ta banque n'a rien envoyé depuis " + jr(n),
+        phrase: 'Tes chiffres du jour reposent sur les paiements que je vois passer. Donne-moi ton solde et je recale tout.',
+        eur: 15 + n * 3,
+        j: 0,
+        sur: 0.7,
+        cle: String(d),
+        actions: [['Saisir mon solde', 'dossier', 'v', 'accueil']]
+      };
+    },
+    () => "Rien à rejouer : c'est une date."
+  );
+  veille(
+    'ecart',
+    'Un euro qui manque',
+    'Ton solde recalculé, comparé à celui de ta banque.',
+    (c) => {
+      const A = c.M.audit;
+      if (!A) return {calme: "J'attends un solde de ta banque."};
+      if (A.explique)
+        return {calme: 'Juste au centime : ' + c.b.plural(A.nb, 'opération') + ' recalculées depuis ' + c.b.fml(A.baseMois) + '.'};
+      return {
+        niveau: 'urgent',
+        titre: P(Math.abs(A.ecart)) + " d'écart avec ta banque",
+        phrase: "Il manque une opération, ou une est en trop. Compare avec l'appli de ta banque.",
+        eur: Math.abs(A.ecart) + 20,
+        j: 0,
+        sur: 1,
+        cle: String(A.date) + A.ecart,
+        actions: [['Voir les contrôles', 'frais', 'x', '']]
+      };
+    },
+    (c) => {
+      const T = c.M.months.filter((m) => m < c.M.cur && c.M.finMois[m] != null).length;
+      return {
+        n: T,
+        ok: T,
+        phrase:
+          T + ' fins de mois rejouées : ' + (c.T.ecart < 0.005 ? 'toutes justes au centime.' : 'écart le plus grand ' + P(c.T.ecart) + '.')
+      };
+    }
+  );
+  veille(
+    'direct',
+    'Banque en direct',
+    'La lecture automatique de ton compte, plusieurs fois par jour.',
+    (c) => {
+      const q = c.b.BANQ && c.b.BANQ.etat;
+      return {calme: q && q.etat === 'ok' ? 'Branchée.' : 'Pas encore branchée : elle attend ta connexion, à faire une fois.'};
+    },
+    () => 'Rien à rejouer.'
+  );
+
+  /* ---------- les opérations ---------- */
+  veille(
+    'inhabituel',
+    "Dépense qui sort de l'ordinaire",
+    'Au moins 40 € et trois fois ton passage habituel, ou plus que 95 % de tes achats.',
+    (c) => {
+      const L = rares(c, c.b.addDays(c.M.today, -10), c.M.today);
+      if (!L.length) return {calme: "Rien d'étrange depuis 10 jours."};
+      const x = L[0].x;
+      return {
+        niveau: 'info',
+        titre: 'Dépense rare : ' + e(x.nom) + ', ' + P(-x.v),
+        phrase: 'Le ' + c.b.fj(x.date) + ', ' + L[0].dit + '.',
+        eur: -x.v * 0.3,
+        j: 3,
+        sur: 0.5,
+        cle: x.date + x.cle + x.v,
+        ops: L.map((y) => y.x)
+      };
+    },
+    (c) => {
+      const n = rares(c, c.b.addDays(c.M.today, -365), c.M.today).length;
+      return "Sur les 12 derniers mois, j'aurais sonné " + c.b.plural(n, 'fois', 'fois') + '.';
+    }
+  );
+  function rares(c, a, z) {
+    const d0 = c.b.addDays(c.M.today, -365),
+      achats = c.X.L.filter((x) => x.v < 0 && x.k === 'depense' && x.type === 'carte' && x.date >= d0)
+        .map((x) => -x.v)
+        .sort((x, y) => x - y),
+      p95 = achats[Math.floor(achats.length * 0.95)] || 1e9;
+    return c.X.L.filter((x) => x.v <= -40 && x.k === 'depense' && x.type === 'carte' && x.date >= a && x.date <= z)
+      .map((x) => {
+        const L = x.cle ? c.X.marchands[x.cle].L.filter((y) => y.v < 0 && y !== x && y.date <= x.date) : [],
+          med = L.length >= 3 ? c.b.median(L.map((y) => -y.v)) : 0;
+        if (med && -x.v > med * 3) return {x, dit: 'contre ' + P(med) + " d'habitude"};
+        if (!med && -x.v >= p95) return {x, dit: "plus que 95 % de tes achats de l'année"};
+        return null;
+      })
+      .filter(Boolean)
+      .sort((x, y) => x.x.v - y.x.v);
+  }
+  veille(
+    'identifier',
+    'Opération à identifier',
+    "Les paiements dont je ne sais pas encore ce que c'est.",
+    (c) => {
+      const L = c.X.L.filter((x) => x.cat === 'À identifier' && c.j(x.date) >= -60);
+      if (!L.length) return {calme: 'Toutes tes opérations des 60 derniers jours sont rangées.'};
+      const t = c.b.sum(L, (x) => Math.abs(x.v));
+      return {
+        niveau: 'info',
+        titre: c.b.plural(L.length, 'opération') + ' à ranger',
+        phrase:
+          L.slice(-3)
+            .reverse()
+            .map((x) => e(net(x.nom)) + ' ' + P(x.v))
+            .join(', ') + ". Touche-les pour me dire ce que c'est, je retiens.",
+        eur: 14 + t * 0.2,
+        j: 2,
+        sur: 0.8,
+        cle: L.map((x) => x.id || x.date + x.v).join(),
+        actions: [["Les trier d'un geste", 'tri', 'k', 'nom']],
+        ops: L.slice().reverse()
+      };
+    },
+    () => 'Rien à rejouer.'
+  );
+  veille(
+    'especes',
+    "Retraits d'espèces",
+    'Ce que tu retires, face à tes 6 derniers mois.',
+    (c) => {
+      const f = (m) =>
+          -c.b.sum(
+            (c.X.mois[m] || []).filter((x) => x.type === 'retrait' && x.v < 0),
+            (x) => x.v
+          ),
+        v = f(c.M.cur),
+        u = NEO.habituel(c.M, c.M.cur, f) || 0;
+      if (v < 40 || v < u * 1.5)
+        return {calme: (v ? P0(v) + ' retirés' : 'Aucun retrait') + ' ce mois-ci' + (u ? ', pour ' + P0(u) + " d'habitude" : '') + '.'};
+      return {
+        niveau: 'info',
+        titre: P0(v) + ' retirés en espèces ce mois-ci',
+        phrase:
+          (u ? "D'habitude : " + P0(u) + '. ' : '') + 'Je ne vois pas où partent les espèces : elles sortent de tes comptes sans détail.',
+        eur: (v - u) * 0.3,
+        j: 4,
+        sur: 0.6,
+        cle: c.M.cur,
+        ops: (c.X.mois[c.M.cur] || []).filter((x) => x.type === 'retrait')
+      };
+    },
+    () => 'Rien à rejouer : je lis tes relevés, je ne devine pas.'
+  );
+
+  /* ---------- dettes, paye, démarches, occasions ---------- */
+  veille(
+    'dette',
+    'Prochain remboursement',
+    "Si ton compte tient après l'avoir payé, jusqu'à la paye suivante.",
+    (c) => {
+      const T = c.T,
+        x = (c.M.D.echeances || [])
+          .filter((y) => y.type === 'dette' && y.statut !== 'payé' && c.j(y.date) >= 0)
+          .sort((p, q) => (p.date < q.date ? -1 : 1))[0];
+      if (!x) return {calme: 'Tu ne dois plus rien à personne.'};
+      const d = String(x.date).slice(0, 10),
+        i = T.idx(d),
+        m = c.b.n(x.montant),
+        qui = e(x.beneficiaire || 'À rendre');
+      if (c.j(d) > 60) return {calme: qui + ' : ' + P(m) + ' le ' + c.b.fj(d) + '.'};
+      const z = veillePaye(T, i),
+        ka = plusBas(T.A, i, z),
+        kb = plusBas(T.Bas, i, z),
+        a = T.A[ka],
+        q = T.Bas[kb],
+        ok = Math.min(a, q) >= 0;
+      return {
+        niveau: a >= 0 ? 'info' : 'attention',
+        titre: P(m) + ' à rendre à ' + qui + ' ' + NEO.dansJ(c.j(d)),
+        phrase: ok
+          ? "Ton compte tient ensuite jusqu'à la paye suivante : " + P0(Math.min(a, q)) + ' au plus bas.'
+          : a >= 0
+            ? 'À ton rythme actuel, tu serais ensuite à ' +
+              P0(q) +
+              ' avant la paye suivante. En tenant tes enveloppes, ça passe : ' +
+              P0(a) +
+              ' au plus bas.'
+            : 'Tu serais ensuite sous zéro avant la paye suivante : ' + P0(a) + ' même en tenant tes enveloppes.',
+        eur: a >= 0 ? m * 0.15 : -a,
+        j: c.j(d) - 14,
+        sur: 0.7,
+        cle: x.id || d,
+        ligne: [T.auj, z, i],
+        cles: [
+          ['Enveloppes tenues', P0(a), 'au plus bas, le ' + c.b.fj(T.date(ka)), a < 0 ? 'n-alerte' : ''],
+          ['À ton rythme actuel', P0(q), 'au plus bas, le ' + c.b.fj(T.date(kb)), q < 0 ? 'n-alerte' : '']
+        ],
+        actions: [['Voir ce jour sur la mer', 'jour', 'j', d]]
+      };
+    },
+    () => PASSE
+  );
+  veille(
+    'paye',
+    'Ta paye',
+    'Sa date, puis son montant face à ton contrat.',
+    (c) => {
+      const M = c.M,
+        j = M.joursAvantPaye,
+        m = M.salaireMois(M.payDate.slice(0, 7)),
+        L = payes(c),
+        d = L[L.length - 1];
+      if (!M.salaireRecuCeMois && M.day > M.payMax + 2)
+        return {
+          niveau: 'urgent',
+          titre: "Ta paye n'est pas arrivée",
+          phrase: "Elle tombe d'habitude entre le " + M.payMin + ' et le ' + M.payMax + '. ' + P(m) + ' attendus.',
+          eur: m,
+          j: 0,
+          sur: 0.9,
+          cle: M.cur
+        };
+      if (d && c.j(d.date) >= -7 && Math.abs(-d.v + M.salaireMois(d.mois)) > M.salaireMois(d.mois) * 0.012)
+        return {
+          niveau: 'attention',
+          titre: 'Paye reçue : ' + P(d.v) + ', ' + P(M.salaireMois(d.mois)) + ' attendus',
+          phrase: "L'écart est de " + P(d.v - M.salaireMois(d.mois), {signe: 1}) + '. Ouvre ta fiche de paie pour voir pourquoi.',
+          eur: Math.abs(d.v - M.salaireMois(d.mois)) * 6,
+          j: 1,
+          sur: 0.9,
+          cle: d.date,
+          ops: [d]
+        };
+      if (j <= 5)
+        return {
+          niveau: 'bien',
+          titre: 'Ta paye arrive ' + NEO.dansJ(j),
+          phrase: P(m) + ' attendus le ' + c.pay + '.',
+          eur: 20,
+          j: 3,
+          sur: 1,
+          cle: M.payDate
+        };
+      return {calme: 'Prochaine : ' + P0(m) + ' le ' + c.pay + ', ' + NEO.dansJ(j) + '.'};
+    },
+    (c) => {
+      const L = payes(c),
+        ok = L.filter((x) => Math.abs(x.v / c.M.salaireMois(x.mois) - 1) <= 0.012).length;
+      return L.length < 2
+        ? 'Pas encore assez de payes à comparer.'
+        : {n: L.length, ok, phrase: L.length + ' payes reçues : montant attendu à 1 % près ' + fois(ok, L.length) + '.'};
+    }
+  );
+  const payes = (c) => {
+    const r = (c.M.profil.contrat || {}).debut || '';
+    return c.X.L.filter((x) => (x.cat === 'Revenus' || x.cat === 'Salaire') && x.v > 500 && x.date > r);
+  };
+  // une chose à faire en deux morceaux : l'essentiel, puis le détail
+  const couper = (NEO.choseCourte = (t) => {
+    const s = net(t).replace(/^(avant|mi-|à la|jusqu|printemps|début|fin)[^:]*:\s*/i, ''),
+      si = /^si /i.test(s) ? Math.max(0, s.indexOf(', ') + 2) : 0,
+      k0 = s.slice(si).search(/ : |\. |, | > /),
+      k = k0 < 0 ? -1 : k0 + si,
+      q = k > 12 ? s.slice(0, k) : s,
+      z = q.length > 78 ? q.slice(0, 76).replace(/\s\S*$/, '') + '…' : q,
+      r = maj1(s.slice(q.length).replace(/^[\s,.:;>]+/, ''));
+    return [z, z !== q ? s : r];
+  });
+  veille(
+    'faire',
+    'Chose à faire bientôt',
+    'Tes démarches, 3 jours avant leur date et quand elle est passée.',
+    (c) => {
+      const lies = c.O.filter(
+          (p) => p.actionLiee && (/encours|attente/.test(p.statut) || (p.active && limiteP(p) && c.j(limiteP(p)) <= 21))
+        ).map((p) => p.actionLiee),
+        L = (c.M.D.actions || []).filter((a) => !a.fait && a.echeance && !lies.includes(a.id)).map((a) => ({a, j: c.j(a.echeance)})),
+        p = L.filter((x) => x.j >= 0 && x.j <= 3).sort((x, y) => x.j - y.j),
+        r = L.filter((x) => x.j < 0 && x.j > -30).sort((x, y) => y.j - x.j),
+        R = [],
+        act = [['Ouvrir la liste', 'dossier', 'v', 'conseil']],
+        point = (t) => (!t ? '' : /[.!?…]$/.test(t) ? t : t + '.');
+      p.forEach((x) =>
+        R.push({
+          niveau: 'info',
+          titre: maj1(NEO.dansJ(x.j)) + ' : ' + e(min1(couper(x.a.texte)[0])),
+          phrase: e(point(couper(x.a.texte)[1])) || "C'est dans ta liste de choses à faire.",
+          eur: 25,
+          j: x.j,
+          sur: 0.8,
+          cle: x.a.id,
+          actions: act
+        })
+      );
+      if (r.length)
+        R.push({
+          niveau: 'info',
+          titre: c.b.plural(r.length, 'chose') + ' dont la date est passée',
+          phrase:
+            e(maj1(couper(r[0].a.texte)[0])) +
+            (r.length > 1 ? ', et ' + c.b.plural(r.length - 1, 'autre') : '') +
+            ". Coche-la si c'est fait, ou laisse tomber.",
+          eur: 14,
+          j: 2,
+          sur: 0.7,
+          cle: r.map((x) => x.a.id).join(),
+          actions: act
+        });
+      return R.length ? R : {calme: L.length ? 'Rien dans les 3 jours. ' + c.b.plural(L.length, 'chose') + ' plus tard.' : 'Rien à faire.'};
+    },
+    () => 'Rien à rejouer : ce sont des dates.'
+  );
+  veille(
+    'offre',
+    'Date limite qui approche',
+    "Les dates limites de tes pistes d'argent, trois semaines avant.",
+    (c) => {
+      const L = c.O.filter((p) => p.active)
+          .map((p) => ({p, d: limiteP(p)}))
+          .filter((x) => x.d && c.j(x.d) >= 0)
+          .sort((x, y) => (x.d < y.d ? -1 : x.d > y.d ? 1 : y.p.attendu - x.p.attendu)),
+        V1 = L.filter((x) => c.j(x.d) <= 21);
+      if (!V1.length)
+        return {calme: L.length ? 'La prochaine : ' + e(L[0].p.nom) + ', le ' + c.b.fj(L[0].d) + '.' : 'Aucune date limite en ce moment.'};
+      const x = V1[0],
+        s = x.p.E.prochaine,
+        v = c.b.sum(V1, (y) => y.p.gain),
+        a = c.b.sum(V1, (y) => y.p.attendu),
+        n = V1.length,
+        der = V1[n - 1].d;
+      return {
+        niveau: c.j(x.d) <= 5 ? 'attention' : 'info',
+        titre: n > 1 ? n + " dates limites d'ici le " + c.b.fj(der) : e(x.p.nom) + ' : avant le ' + c.b.fj(x.d),
+        phrase:
+          (n > 1
+            ? 'La première : ' + e(x.p.nom) + ', le ' + c.b.fj(x.d) + (x.p.inconnu ? '' : ', pour ' + P0(x.p.gain)) + '. '
+            : x.p.inconnu
+              ? ''
+              : P0(x.p.gain) + ' en jeu. ') + (s ? e(s.t) + ' : ' + dureeP(s.min) + '.' : ''),
+        eur: v,
+        j: c.j(x.d) - 7,
+        sur: v ? a / v : 0.5,
+        cle: V1.map((y) => y.p.id + y.d).join(),
+        cles: V1.slice(0, 6).map((y) => [e(y.p.nom), gainP(y.p), 'avant le ' + c.b.fj(y.d), c.j(y.d) <= 5 ? 'n-alerte' : '']),
+        actions: [fichePi(x.p), ['Voir ma route jour par jour', 'g-voir', 'k', 'attaque']]
+      };
+    },
+    () => 'Rien à rejouer : ce sont des dates.'
+  );
+  veille(
+    'etape',
+    'Démarche commencée',
+    "Les pistes que tu as commencées, le jour où l'étape suivante devient possible.",
+    (c) => {
+      const L = c.O.filter((p) => p.statut === 'encours' && p.E.prochaine),
+        A = L.filter((p) => !p.E.prochaine.auto && p.E.prochaine.prevu <= c.M.today).sort((x, y) => y.attendu - x.attendu);
+      if (!A.length)
+        return {calme: L.length ? c.b.plural(L.length, 'piste') + " en route, rien à faire aujourd'hui." : 'Aucune piste commencée.'};
+      const p = A[0],
+        s = p.E.prochaine;
+      return {
+        niveau: 'info',
+        titre: 'À toi : ' + e(min1(s.t)),
+        phrase:
+          e(p.nom) +
+          (p.inconnu ? '' : ', ' + P0(p.gain) + ' en jeu') +
+          ' : ' +
+          dureeP(s.min) +
+          '.' +
+          (A.length > 1
+            ? ' Ensuite : ' +
+              A.slice(1, 4)
+                .map((q) => e(q.nom))
+                .join(', ') +
+              '.'
+            : ''),
+        eur: p.gain || 30,
+        j: s.limite ? c.j(s.limite) - 7 : 4,
+        sur: Math.max(0.3, p.cert),
+        cle: A.map((q) => q.id + q.E.prochaine.id).join(),
+        actions: [fichePi(p)]
+      };
+    },
+    () => "Rien à rejouer : tu n'avais pas encore de pistes."
+  );
+  veille(
+    'arrivee',
+    'Argent des pistes',
+    'Les primes, les remboursements et les factures en baisse que je vois arriver sur ton compte.',
+    (c) => {
+      const k = window.PISTES ? window.PISTES.compteur(c.M) : {L: [], total: 0},
+        L = k.L.filter((x) => x.type === 'vu' && c.j(String(x.date).length === 7 ? x.date + '-28' : x.date) >= -10);
+      if (!L.length) return {calme: k.total ? P(k.total) + ' touchés depuis le début.' : "Rien d'arrivé pour l'instant."};
+      const v = c.b.sum(L, (x) => x.v),
+        ops = [].concat(...L.map((x) => (x.p.vu.ops || []).map((o) => c.X.L.find((y) => y.o === o)).filter(Boolean)));
+      return {
+        niveau: 'bien',
+        titre: P(v) + ' arrivés avec ' + L.map((x) => e(x.p.nom)).join(' et '),
+        phrase: "Je l'ai vu sur ton compte. En tout, tes pistes t'ont rapporté " + P(k.total) + '.',
+        eur: Math.min(v, 60),
+        j: 3,
+        sur: 1,
+        cle: L.map((x) => x.p.id + x.v).join(),
+        ops: ops.length ? ops : null,
+        actions: [['Voir la carte au trésor', 'g-voir', 'k', 'tresor']]
+      };
+    },
+    () => "Rien à rejouer : tu n'avais pas encore de pistes."
+  );
+  veille(
+    'levier',
+    'Argent qui dort',
+    'La piste sans date limite qui rapporte le plus.',
+    (c) => {
+      const engage = c.R && c.R.prix > c.R.free && c.j(c.R.fin) >= 0 && c.j(c.R.fin) <= 125,
+        L = c.O.filter(
+          (p) =>
+            p.statut === 'faire' &&
+            !p.inconnu &&
+            p.gain > 0 &&
+            !(limiteP(p) && c.j(limiteP(p)) <= 21) &&
+            !(engage && p.id === 'free-caraibe') &&
+            p.E.prochaine &&
+            p.E.prochaine.prevu <= c.M.today
+        ).sort((x, y) => y.attendu - x.attendu);
+      if (!L.length) return {calme: "Rien de plus à commencer aujourd'hui."};
+      const p = L[0],
+        s = p.E.prochaine;
+      return {
+        niveau: 'info',
+        titre: P0(p.gain) + " d'ici un an avec " + e(p.nom),
+        phrase: e(s.t) + ' : ' + dureeP(s.min) + '. ' + maj1(chanceP(p)) + '.',
+        eur: p.gain,
+        j: 20,
+        sur: p.cert * 0.6,
+        cle: p.id,
+        note: p.doute ? e(p.doute) : '',
+        cles: [
+          ["D'ici un an", P0(p.gain)],
+          ['Temps à y passer', dureeP(p.E.minutes)],
+          ['Chances', chanceP(p), 'mon estimation']
+        ],
+        actions: [fichePi(p), ['Voir la carte au trésor', 'g-voir', 'k', 'tresor']]
+      };
+    },
+    () => "Rien à rejouer : c'est une estimation, la source est dans la fiche."
+  );
+  // une note déjà couverte par un autre veilleur : échéance, prélèvement, enveloppe ou personne à qui tu dois de l'argent
+  const dejaVu = (c, id) => {
+    const t = ' ' + NEO.plat(id) + ' ',
+      // plus tes projets et la banque de ton ancienne épargne, nommés dans tes données
+      L = ['essence', 'courses', 'tabac', 'enveloppe', 'epargne', 'maman']
+        .concat(...c.b.PROJETS.map((p) => NEO.plat(p).split(' ')))
+        .concat((String((c.M.profil || {}).epargne || '').match(/\b[A-Z]{3,}\b/g) || []).map((w) => NEO.plat(w)));
+    (c.M.D.echeances || []).forEach((x) => {
+      if (x.type === 'dette') L.push(...NEO.plat(x.beneficiaire).split(' '));
+    });
+    c.M.rec.forEach((r) => L.push(...NEO.plat(r.cat).split(' ')));
+    return L.some((w) => w.length > 3 && t.includes(w));
+  };
+  veille(
+    'notes',
+    'Notes de ton agent',
+    "Ce que ton agent a écrit et qu'aucun veilleur ne couvre.",
+    (c) => {
+      const L = (c.M.D.alertes || []).filter(
+        (x) =>
+          !x.lu &&
+          c.j(x.date) >= -10 &&
+          !dejaVu(c, x.id) &&
+          !c.env.some((y) =>
+            NEO.plat(y.cat)
+              .split(' ')
+              .some((w) => w.length > 3 && String(x.id).includes(w))
+          )
+      );
+      if (!L.length) return {calme: 'Aucune note en attente.'};
+      return L.map((x) => {
+        const t = net(x.message),
+          k = t.search(/[.!?](\s|$)/),
+          plein = k > 0 && k < 90,
+          ti = plein ? t.slice(0, k) : t.slice(0, 72).replace(/\s\S*$/, '') + '…';
+        return {
+          niveau: x.niveau === 'urgent' ? 'attention' : 'info',
+          titre: e(maj1(ti)),
+          phrase: e(plein && t.length > k + 3 ? t.slice(k + 1).trim() : t),
+          eur: x.niveau === 'urgent' ? 60 : x.niveau === 'attention' ? 25 : 12,
+          j: Math.max(0, -c.j(x.date) - 2),
+          sur: 0.7,
+          cle: x.id
+        };
+      });
+    },
+    () => "Rien à rejouer : c'est un message."
+  );
+
+  /* ---------- le dehors : les chiffres et les nouvelles qui décident d'une partie de ton compte ---------- */
+  const MES = () => window.MESURES,
+    DIT = (t) => e(NEO.typo(t)),
+    mesures = (c) => (MES() ? MES().liste(c.M, MES().robotLu()) : []),
+    VIDE = {calme: 'Pas encore de chiffres du dehors.'},
+    dateA = (c, d) => c.b.fj(d) + (String(d).slice(0, 4) === c.M.today.slice(0, 4) ? '' : ' ' + String(d).slice(0, 4));
+  const passage = (c, m, de) => {
+    const i = MES().impact(c.M, m),
+      q = i && i.curseur;
+    if (!q || de == null) return null;
+    const z = q.f(de);
+    return z.per === 'mois' ? -z.v : null;
+  }; // ce que le passage de l'ancienne valeur à la nouvelle change par mois
+  veille(
+    'dehors',
+    'Un chiffre du dehors qui bouge',
+    "Le SMIC, le gazole, le dollar, le prix de tes abonnements : dès qu'un chiffre change, je calcule ce que ça te fait par mois.",
+    (c) => {
+      const T = mesures(c);
+      if (!T.length) return VIDE;
+      const L = T.filter((m) => m.avant && m.depuis <= c.M.today && c.j(m.depuis) >= -10 && m.verdict !== 'desaccord')
+          .map((m) => ({m, v: passage(c, m, m.avant.v)}))
+          .filter((x) => x.v != null)
+          .sort((x, y) => Math.abs(y.v) - Math.abs(x.v)),
+        x = L[0];
+      if (!x || Math.abs(x.v) < 2)
+        return {
+          calme:
+            x && Math.abs(x.v) >= 0.01
+              ? DIT(x.m.nom) +
+                ' a bougé : ' +
+                P(Math.abs(x.v)) +
+                (x.v < 0 ? ' de plus' : ' de moins') +
+                " par mois. Rien d'autre de récent."
+              : "Rien n'a bougé ces 10 derniers jours."
+        };
+      return {
+        niveau: x.v > 0 ? 'bien' : Math.abs(x.v) >= 8 ? 'attention' : 'info',
+        titre: DIT(x.m.nom) + ' : ' + P(Math.abs(x.v)) + (x.v > 0 ? ' gagnés' : ' perdus') + ' par mois',
+        phrase: DIT('De ' + MES().ecrire(x.m, x.m.avant.v) + ' à ' + MES().ecrire(x.m) + ' depuis le ' + dateA(c, x.m.depuis) + '.'),
+        eur: Math.abs(x.v) * 3,
+        j: 2,
+        sur: x.m.verdict === 'sur' ? 0.9 : 0.6,
+        cle: x.m.id + x.m.depuis,
+        cles: L.slice(0, 5).map((y) => [DIT(y.m.nom), DIT(MES().ecrire(y.m)), (y.v > 0 ? '+' : '−') + P(Math.abs(y.v)) + ' par mois']),
+        actions: [['Voir ce chiffre', 'ms-ouvrir', 'id', x.m.id]]
+      };
+    },
+    () => 'Rien à rejouer : la preuve est la liste des organismes qui donnent ce chiffre.'
+  );
+  veille(
+    'bientot',
+    'Un chiffre du dehors qui va bouger',
+    'Les dates où un prix, un taux ou un salaire minimum peut changer, trois semaines avant.',
+    (c) => {
+      const L = mesures(c)
+        .filter((m) => m.prochain && m.prochain.le && !m.prochain.stable && c.j(m.prochain.le) >= 0)
+        .sort((x, y) => (x.prochain.le < y.prochain.le ? -1 : 1));
+      if (!L.length) return VIDE;
+      const F = L.filter((m) => m.prochain.v != null && c.j(m.prochain.le) <= 21),
+        m = F[0],
+        q = L[0];
+      if (!m) return {calme: 'Le prochain : ' + DIT(q.nom) + ', ' + 'le ' + dateA(c, q.prochain.le) + '.'};
+      const v = passage(c, Object.assign({}, m, {v: m.prochain.v}), m.v);
+      return {
+        niveau: 'info',
+        titre:
+          DIT(m.nom) +
+          ' : ' +
+          DIT((m.prochain.sens ? m.prochain.sens + ' ' : '') + MES().ecrire(m, m.prochain.v)) +
+          ' le ' +
+          dateA(c, m.prochain.le),
+        phrase:
+          DIT(m.prochain.t || '') + (v ? ' ' + P(Math.abs(v)) + (v > 0 ? ' de plus pour toi' : ' de moins pour toi') + ' par mois.' : ''),
+        eur: v ? Math.abs(v) * 3 : 15,
+        j: c.j(m.prochain.le) - 7,
+        sur: 0.6,
+        cle: m.id + m.prochain.le,
+        actions: [['Voir ce chiffre', 'ms-ouvrir', 'id', m.id]]
+      };
+    },
+    () => 'Rien à rejouer : ce sont des dates.'
+  );
+  veille(
+    'nouvelle',
+    'Une nouvelle qui te touche',
+    'Ce que ton agent a lu ces 10 derniers jours, trié par ce que ça change sur ton compte.',
+    (c) => {
+      if (!window.FIL) return VIDE;
+      const T = window.FIL.liste(c.M).filter((x) => x.avis !== 'non');
+      if (!T.length) return {calme: "Aucune nouvelle pour l'instant."};
+      const L = T.filter((x) => x.age <= 10),
+        f = L.filter((x) => x.an >= 60 && x.effet.per === 'mois'),
+        x = f[0];
+      if (!x)
+        return {
+          calme: L.length ? c.b.plural(L.length, 'nouvelle') + ' en 10 jours, aucune ne pèse sur ton compte.' : 'Rien de neuf en 10 jours.'
+        };
+      const g = x.effet,
+        bon = g.type === 'evite' || g.v > 0;
+      return {
+        niveau: bon ? 'bien' : 'info',
+        titre: DIT(x.titre),
+        phrase: P0(Math.abs(g.v)) + ' par mois ' + (g.type === 'evite' ? 'que tu gardes' : bon ? 'de gagnés' : 'en jeu') + '. ' + DIT(g.t),
+        eur: Math.min(100, x.an / 12),
+        j: 2,
+        sur: 0.8,
+        cle: x.id,
+        note: x.suite && x.suite.le >= c.M.today ? 'La suite : le ' + dateA(c, x.suite.le) + ', ' + DIT(min1(x.suite.t)) + '.' : '',
+        cles: f.slice(0, 4).map((y) => [DIT(y.titre), P0(Math.abs(y.effet.v)), 'par mois']),
+        actions: [['Lire la nouvelle', 'fi-ouvrir', 'id', x.id]]
+      };
+    },
+    () => "Rien à rejouer : c'est une lecture. Tes « Pas pour moi » servent à trier la suite."
+  );
+  veille(
+    'source',
+    'Une source qui se tait',
+    'Chaque chiffre du dehors est lu à plusieurs endroits. Quand une page ne répond plus, les autres prennent le relais.',
+    (c) => {
+      const T = mesures(c);
+      if (!T.length) return VIDE;
+      const Q = MES().sante(c.M),
+        d = Q.L.find((m) => m.verdict === 'desaccord'),
+        g = Q.L.find((m) => m.verdict === 'gardee'),
+        m = d || g,
+        k = [...new Set(Q.pannes.map((x) => x.x.nom))];
+      if (!m)
+        return {
+          calme: k.length
+            ? DIT(k.slice(0, 2).join(' et ')) +
+              (k.length > 1 ? ' ne répondent' : ' ne répond') +
+              " plus. Aucun chiffre perdu, d'autres ont pris le relais."
+            : 'Mes ' + Q.lectures + ' lectures ont toutes une réponse.'
+        };
+      return {
+        niveau: 'attention',
+        titre: d ? DIT(d.nom) + ' : deux sources se contredisent' : DIT(g.nom) + ' : plus personne ne répond',
+        phrase: d
+          ? 'Je garde ' + DIT(MES().ecrire(d)) + " et je cherche qui a raison. Ne décide rien là-dessus pour l'instant."
+          : 'Je garde la dernière valeur sûre, ' + DIT(MES().ecrire(g)) + ', et je cherche une autre source.',
+        eur: 20,
+        j: 3,
+        sur: 0.8,
+        cle: m.id + m.verdict,
+        cles: m.lectures
+          .slice(0, 5)
+          .map((x) => [
+            DIT(x.nom),
+            x.v == null ? 'muette' : DIT(MES().ecrire(m, x.v)),
+            x.le ? 'lu le ' + c.b.fj(String(x.le).slice(0, 10)) : ''
+          ]),
+        actions: [['Voir qui dit quoi', 'ms-ouvrir', 'id', m.id]]
+      };
+    },
+    () => 'Rien à rejouer : le journal des sources garde chaque panne et chaque remplacement.'
+  );
+  veille(
+    'calculs',
+    'Mes calculs face au dehors',
+    "Le SMIC, les livrets, le minimum Syntec et l'impôt écrits dans mes calculs, comparés à ce que disent les sources.",
+    (c) => {
+      if (!mesures(c).length) return VIDE;
+      const L = MES().ecarts(c.M),
+        x = L[0];
+      if (!x) return {calme: 'Mes calculs utilisent les mêmes chiffres que les sources.'};
+      return {
+        niveau: 'attention',
+        titre: DIT(x.m.nom) + ' : mon calcul est en retard',
+        phrase:
+          'Les sources disent ' +
+          DIT(MES().ecrire(x.m)) +
+          ", j'utilise encore " +
+          DIT(MES().ecrire(x.m, x.utilise)) +
+          ' pour ' +
+          DIT(x.ou) +
+          '.',
+        eur: 30,
+        j: 2,
+        sur: 0.9,
+        cle: x.m.id + x.m.v,
+        actions: [['Voir ce chiffre', 'ms-ouvrir', 'id', x.m.id]]
+      };
+    },
+    () => 'Rien à rejouer : la comparaison est refaite à chaque ouverture.'
+  );
+
+  /* ---------- tes habitudes, et les bonnes nouvelles ---------- */
+  veille(
+    'jourcher',
+    'Ton jour le plus cher',
+    'La moyenne de chaque jour de la semaine sur un an.',
+    (c) => {
+      const S = semaine(c, c.b.addDays(c.M.today, -364), c.M.today),
+        o = [0, 1, 2, 3, 4, 5, 6].sort((x, y) => S[y] - S[x]),
+        moy = S.reduce((x, y) => x + y, 0) / 7,
+        wd = c.b.wd(c.M.today),
+        dit = 'le ' + c.b.JOURSL[o[0]] + ', ' + P(S[o[0]]) + ' en moyenne';
+      if (S[o[0]] < moy * 1.25 || (wd !== o[0] && (wd + 1) % 7 !== o[0])) return {calme: "C'est " + dit + '.'};
+      return {
+        niveau: 'info',
+        titre: (wd === o[0] ? "Aujourd'hui, " : 'Demain, ') + c.b.JOURSL[o[0]] + ' : ton jour le plus cher',
+        phrase: P(S[o[0]]) + ' en moyenne, contre ' + P(moy) + ' les autres jours confondus.',
+        eur: S[o[0]] - moy,
+        j: 0,
+        sur: 0.5,
+        cle: c.M.today,
+        actions: [['Voir chaque jour', 'demander', 'q', 'quel jour de la semaine je dépense le plus ?']]
+      };
+    },
+    (c) => {
+      const a = semaine(c, c.b.addDays(c.M.today, -364), c.M.today),
+        z = semaine(c, c.b.addDays(c.M.today, -728), c.b.addDays(c.M.today, -365)),
+        t = [0, 1, 2, 3, 4, 5, 6].sort((x, y) => a[y] - a[x])[0],
+        r = [0, 1, 2, 3, 4, 5, 6].sort((x, y) => z[y] - z[x]).indexOf(t) + 1;
+      return c.j(c.M.months[0] + '-01') > -728
+        ? 'Pas encore deux années pleines à comparer.'
+        : "L'année d'avant, le " +
+            c.b.JOURSL[t] +
+            ' était ' +
+            (r === 1 ? 'déjà ton jour le plus cher.' : 'ton ' + r + 'e jour le plus cher : cette habitude bouge.');
+    }
+  );
+  function semaine(c, a, z) {
+    const S = [0, 0, 0, 0, 0, 0, 0],
+      N = [0, 0, 0, 0, 0, 0, 0];
+    for (let j = num(a); j <= num(z); j++) N[(j + 4) % 7]++;
+    c.X.L.forEach((x) => {
+      if (
+        x.date >= a &&
+        x.date <= z &&
+        x.k !== 'revenu' &&
+        x.k !== 'pret' &&
+        x.k !== 'epargne_in' &&
+        x.k !== 'epargne_out' &&
+        x.k !== 'dette' &&
+        x.k !== 'projet'
+      )
+        S[x.wd] -= x.v;
+    });
+    return S.map((v, k) => v / Math.max(1, N[k]));
+  }
+  veille(
+    'mieux',
+    'Un poste qui baisse',
+    'Chaque poste au même jour du mois, face à tes 6 derniers mois.',
+    (c) => {
+      const L = aujour(c)
+        .filter((x) => x.u >= 25 && x.v <= x.u * 0.6)
+        .sort((x, y) => y.u - y.v - (x.u - x.v));
+      if (!L.length) return {calme: 'Pas de baisse nette ce mois-ci.'};
+      const x = L[0];
+      return {
+        niveau: 'bien',
+        titre: e(x.cat) + ' : ' + P0(x.u - x.v) + " de moins que d'habitude",
+        phrase:
+          P0(x.v) +
+          ' au ' +
+          c.M.day +
+          ' du mois, contre ' +
+          P0(x.u) +
+          " d'habitude à la même date." +
+          (L.length > 1
+            ? ' En baisse aussi : ' +
+              L.slice(1, 3)
+                .map((y) => e(y.cat))
+                .join(', ') +
+              '.'
+            : ''),
+        eur: (x.u - x.v) * 0.3,
+        j: 4,
+        sur: 0.8,
+        cle: c.M.cur + x.cat,
+        actions: [['Voir ce poste', 'poste', 'c', x.cat]]
+      };
+    },
+    () => "Rien à rejouer : c'est un constat."
+  );
+  const aujour = (c) => {
+    const f = (m, cat) =>
+      -c.b.sum(
+        (c.X.mois[m] || []).filter(
+          (x) => x.cat === cat && (x.k === 'depense' || x.k === 'rembachat') && (x.date.slice(0, 7) < m || +x.date.slice(8) <= c.M.day)
+        ),
+        (x) => x.v
+      );
+    return Object.keys(c.X.cats)
+      .filter((k) => QUOT().indexOf(k) >= 0 || c.env.some((x) => x.cat === k))
+      .map((cat) => ({cat, v: Math.max(0, f(c.M.cur, cat)), u: NEO.habituel(c.M, c.M.cur, (m) => f(m, cat)) || 0}));
+  };
+  veille(
+    'rang',
+    'La place de ce mois',
+    'Ce que tu as dépensé au même jour, face à tes 12 derniers mois.',
+    (c) => {
+      const f = (m) => NEO.bilan((c.X.mois[m] || []).filter((x) => x.date.slice(0, 7) < m || +x.date.slice(8) <= c.M.day)).dep,
+        L = c.moisD(12).map(f);
+      if (L.length < 6) return {calme: "J'attends 6 mois d'historique."};
+      const v = f(c.M.cur),
+        r = L.filter((x) => x < v).length + 1,
+        t = L.length + 1,
+        med = c.b.median(L),
+        dit = P0(v) + ' au ' + c.M.day + ', contre ' + P0(med) + " d'habitude à la même date.";
+      if (r <= 3)
+        return {
+          niveau: 'bien',
+          titre:
+            maj1(c.b.MOISL[+c.M.cur.slice(5) - 1]) +
+            ' est ton ' +
+            (r === 1 ? 'mois le moins cher' : r + 'e mois le moins cher') +
+            ' sur ' +
+            t,
+          phrase: dit,
+          eur: Math.max(0, med - v) * 0.2,
+          j: 4,
+          sur: 0.9,
+          cle: c.M.cur
+        };
+      if (r >= t - 1)
+        return {
+          niveau: 'attention',
+          titre:
+            maj1(c.b.MOISL[+c.M.cur.slice(5) - 1]) +
+            ' est ' +
+            (r === t ? 'ton mois le plus cher' : 'ton 2e mois le plus cher') +
+            ' sur ' +
+            t,
+          phrase: dit,
+          eur: (v - med) * 0.4,
+          j: 2,
+          sur: 0.8,
+          cle: c.M.cur,
+          actions: [['Pourquoi ?', 'demander', 'q', "pourquoi ce mois-ci m'a coûté si cher ?"]]
+        };
+      return {calme: r + 'e mois le moins cher sur ' + t + '. ' + dit};
+    },
+    () => "Rien à rejouer : c'est un constat."
+  );
+
+  /* ---------- trier ---------- */
+  const NIV = {urgent: 0, attention: 1, info: 2, bien: 3},
+    POIDS = {urgent: 3, attention: 1.25, info: 1, bien: 0.5};
+  let der = null,
+    R = null;
+  const masques = () => NEO.ls('neo-masque') || {};
+  let W = null; // la ronde en cours
+  const partir = (M) => ({M, c: contexte(M), i: 0, tous: [], L: []});
+  function relever(w) {
+    const v = V[w.i++];
+    let r;
+    try {
+      r = v.voir(w.c);
+    } catch (x) {
+      console.error('veilleur ' + v.id, x);
+      r = {calme: "Ce veilleur n'a pas pu travailler aujourd'hui.", panne: true};
+    }
+    const A = Array.isArray(r) ? r : [r];
+    const t = {v, calme: A[0].calme || '', panne: A[0].panne, alertes: []};
+    w.tous.push(t);
+    A.filter((x) => x.titre).forEach((x) => {
+      x.v = v;
+      x.id = v.id + '|' + (x.cle || '');
+      x.score = (Math.max(0, x.eur) * x.sur * POIDS[x.niveau]) / (1 + Math.pow(Math.max(0, x.j) / 10, 1.3));
+      t.alertes.push(x);
+      w.L.push(x);
+    });
+  }
+  function conclure(w) {
+    const H = masques(),
+      L = w.L;
+    L.sort((x, y) => (y.tete || 0) - (x.tete || 0) || (y.niveau === 'urgent') - (x.niveau === 'urgent') || y.score - x.score);
+    R = {
+      c: w.c,
+      tous: w.tous,
+      toutes: L,
+      actifs: L.filter((x) => !H[x.id] && (x.score >= 2.5 || x.niveau === 'urgent')),
+      masquees: L.filter((x) => H[x.id])
+    };
+    der = w.M;
+    W = null;
+    return R;
+  }
+  NEO.vigie = () => {
+    const M = NEO.M;
+    if (der === M && R) return R;
+    if (!W || W.M !== M) W = partir(M);
+    while (W.i < V.length) relever(W);
+    return conclure(W);
+  };
+  NEO.vigiePrete = () => !!R && der === NEO.M;
+  // après le premier dessin : la prévision se règle, puis chaque veilleur passe à son tour, sans jamais bloquer un geste
+  NEO.calme.push(function ronde(M) {
+    if (NEO.vigiePrete()) return ronde.fin();
+    if (M.prev && !M.prev.prete()) {
+      if (M.prev.avancer(12)) NEO.salir('maintenant', 'meteo'); // elle attendait ce réglage
+      return ronde;
+    }
+    if (!W || W.M !== M) {
+      W = partir(M);
+      return ronde;
+    }
+    const t0 = performance.now();
+    while (W.i < V.length && performance.now() - t0 < 9) relever(W);
+    if (W.i < V.length) return ronde;
+    conclure(W);
+    return ronde.fin();
+  });
+  NEO.calme[NEO.calme.length - 1].fin = () => {
+    pastille();
+    NEO.salir('maintenant', 'vigie');
+    NEO.vigieFaite.forEach((f) => {
+      try {
+        f();
+      } catch (x) {
+        console.error('vigie', x);
+      }
+    });
+  };
+  const oublier = () => {
+    R = null;
+    der = null;
+    W = null;
+  };
+  // un seuil posé, un repère ajouté : le veilleur concerné relit seul, les autres gardent leur réponse
+  function relire(id) {
+    const w = {M: NEO.M, c: R.c, i: V.findIndex((v) => v.id === id), tous: [], L: []};
+    if (w.i < 0) return;
+    relever(w);
+    const t = w.tous[0];
+    t.v._m = null;
+    conclure({
+      M: NEO.M,
+      c: R.c,
+      tous: R.tous.map((x) => (x.v.id === id ? t : x)),
+      L: R.toutes.filter((x) => x.v.id !== id).concat(w.L)
+    });
+  }
+  // masquer ou remettre une alerte ne demande aucun calcul : on refait seulement le tri
+  const retrier = () => NEO.vigiePrete() && conclure({M: NEO.M, c: R.c, tous: R.tous, L: R.toutes});
+  let relit = 0;
+  NEO.vigieOublier = (id) => {
+    if (id && NEO.vigiePrete()) relire(id);
+    else oublier();
+    NEO.salir('maintenant', 'vigie');
+    clearTimeout(relit);
+    relit = setTimeout(pastille, 300);
+  };
+  NEO.vigieRejeu = (v) => {
+    if (v._r && v._m === NEO.M) return v._r;
+    let r;
+    try {
+      r = v.rejouer ? v.rejouer(NEO.vigie().c) : 'Rien à rejouer.';
+    } catch (x) {
+      console.error('rejeu ' + v.id, x);
+      r = "Le contrôle sur le passé n'a pas marché.";
+    }
+    v._m = NEO.M;
+    return (v._r = typeof r === 'string' ? {phrase: r} : r);
+  };
+
+  /* ---------- à l'écran ---------- */
+  const ICO = {
+      urgent: NEO.IC.alerte,
+      attention: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.800v5M12 16h.01"/>',
+      info: '<circle cx="12" cy="12" r="8.500"/><path d="M12 11.200V16M12 8h.01"/>',
+      bien: NEO.IC.ok
+    },
+    MOT = {urgent: 'Urgent', attention: 'À surveiller', info: 'À savoir', bien: 'Bonne nouvelle'};
+  const ligne = (x) =>
+    '<button type="button" class="v-ligne v-' +
+    x.niveau +
+    '" data-act="alerte" data-id="' +
+    e(x.id) +
+    '"><span class="v-ic">' +
+    NEO.svg(ICO[x.niveau], 22) +
+    '</span><span class="v-tx"><b>' +
+    x.titre +
+    '</b><small>' +
+    x.phrase +
+    '</small></span><span class="n-chev">' +
+    NEO.svg(NEO.IC.suite, 16) +
+    '</span></button>';
+  NEO.vigieListe = (n) => '<div class="v-liste">' + NEO.vigie().actifs.slice(0, n).map(ligne).join('') + '</div>';
+  let tout = false;
+  NEO.module('maintenant', {
+    id: 'vigie',
+    ordre: 5,
+    large: true,
+    haut: 380,
+    rendre: () => {
+      if (!NEO.vigiePrete()) return NEO.attente('À savoir maintenant', 'Mes ' + V.length + ' veilleurs relisent tes comptes.', 380);
+      const W = NEO.vigie(),
+        L = W.actifs,
+        mal = L.filter((x) => x.niveau !== 'bien'),
+        bien = L.filter((x) => x.niveau === 'bien'),
+        n = tout ? mal.length : 4;
+      if (!L.length)
+        return NEO.bloc(
+          'Rien à signaler',
+          'Mes ' + V.length + ' veilleurs ont tout regardé : rien ne demande ton attention.',
+          '<button type="button" class="n-lien" data-act="espace" data-v="agent">Voir ce que je surveille</button>'
+        );
+      return NEO.bloc(
+        'À savoir maintenant',
+        mal.length ? 'Trié par argent en jeu et par urgence.' : 'Que du bon.',
+        '<div class="v-liste">' +
+          mal.slice(0, n).map(ligne).join('') +
+          '</div>' +
+          (mal.length > n
+            ? '<button type="button" class="g-suite" data-act="v-tout">Voir ' +
+              (mal.length - n > 1 ? 'les ' + (mal.length - n) + ' autres' : 'la dernière') +
+              '</button>'
+            : '') +
+          (bien.length ? '<h3>Et ce qui va bien</h3><div class="v-liste">' + bien.slice(0, 3).map(ligne).join('') + '</div>' : ''),
+        {c: 'v-carte'}
+      );
+    }
+  });
+  // tous les veilleurs tiennent en neuf lignes : un point par veilleur, la ligne s'ouvre
+  const GROUPES = [
+    ["Jusqu'à la paye", 'manque creux gros rythme'],
+    ['Tes enveloppes', 'depasse tendance bord'],
+    ['Tes abonnements', 'hausse double absent nouveau annuel engagement chevauche'],
+    ['La justesse de mes chiffres', 'calculs moteurs'],
+    ['Ta banque', 'frais rejet decouvert ancien ecart direct'],
+    ['Tes opérations', 'inhabituel identifier especes'],
+    ['Tes dettes et ta paye', 'dette paye'],
+    ["Ce qu'il y a à faire", 'faire offre etape arrivee levier notes'],
+    ['Le monde autour', 'dehors bientot nouvelle source'],
+    ['Tes habitudes', 'epingle jalon jourcher mieux rang']
+  ];
+  const etatV = (t) =>
+    t.panne
+      ? 'ko'
+      : !t.alertes.length
+        ? ''
+        : t.alertes.some((x) => x.niveau === 'urgent')
+          ? 'ko'
+          : t.alertes.every((x) => x.niveau === 'bien')
+            ? 'bon'
+            : 'on';
+  const groupes = () => {
+    const W = NEO.vigie(),
+      vus = new Set(),
+      G = GROUPES.map(([nom, ids]) => ({
+        nom,
+        L: ids
+          .split(' ')
+          .map((id) => W.tous.find((t) => t.v.id === id))
+          .filter(Boolean)
+      }));
+    G.forEach((g) => g.L.forEach((t) => vus.add(t.v.id)));
+    const R0 = W.tous.filter((t) => !vus.has(t.v.id));
+    if (R0.length) G.push({nom: 'Le reste', L: R0});
+    return G.filter((g) => g.L.length);
+  };
+  const detail = (t) =>
+    '<details class="v-det" data-v="' +
+    t.v.id +
+    '"><summary><span class="v-pt ' +
+    etatV(t) +
+    '"></span><span class="v-tx"><b>' +
+    e(t.v.nom) +
+    '</b><small>' +
+    (t.alertes.length ? t.alertes[0].titre + (t.alertes.length > 1 ? ', et ' + B().plural(t.alertes.length - 1, 'autre') : '') : t.calme) +
+    '</small></span>' +
+    NEO.svg('<path d="M7 10l5 5 5-5"/>', 18) +
+    '</summary><div class="v-plus"></div></details>';
+  // « 21 choses à savoir : 1 urgente, 3 à surveiller, 3 bonnes nouvelles »
+  const compteDit = (A) => {
+    const nb = (k) => A.filter((x) => x.niveau === k).length,
+      u = nb('urgent'),
+      a = nb('attention'),
+      g = nb('bien'),
+      D = [
+        u ? u + (u > 1 ? ' urgentes' : ' urgente') : '',
+        a ? a + ' à surveiller' : '',
+        g ? B().plural(g, 'bonne nouvelle', 'bonnes nouvelles') : ''
+      ].filter(Boolean);
+    return B().plural(A.length, 'chose') + ' à savoir' + (D.length ? ' : ' + D.join(', ') : '');
+  };
+  NEO.module('agent', {
+    id: 'veilleurs',
+    ordre: 20,
+    large: true,
+    haut: 600,
+    rendre: () => {
+      const W = NEO.vigie(),
+        n = W.toutes.length;
+      return NEO.bloc(
+        'Ce que je surveille',
+        V.length + ' veilleurs, relancés à chaque nouvelle opération. ' + (n ? compteDit(W.toutes) + '.' : 'Rien à signaler.'),
+        '<div class="v-grs">' +
+          groupes()
+            .map((g, k) => {
+              const A = [].concat(...g.L.map((t) => t.alertes)).sort((x, y) => y.score - x.score);
+              return (
+                '<button type="button" class="v-gr" data-act="v-groupe" data-k="' +
+                k +
+                '"><span class="v-tx"><b>' +
+                g.nom +
+                '</b><small>' +
+                (A.length ? A[0].titre + (A.length > 1 ? ', et ' + B().plural(A.length - 1, 'autre') : '') : 'Rien à signaler') +
+                '</small></span><span class="v-pts" role="img" aria-label="' +
+                B().plural(g.L.length, 'veilleur') +
+                ', ' +
+                (A.length ? compteDit(A) : 'rien à signaler') +
+                '">' +
+                g.L.map((t) => '<i class="' + etatV(t) + '"></i>').join('') +
+                '</span></button>'
+              );
+            })
+            .join('') +
+          '</div>' +
+          (W.masquees.length
+            ? '<button type="button" class="n-lien" data-act="v-remettre">Remettre ' +
+              (W.masquees.length > 1 ? 'les ' + W.masquees.length + ' choses masquées' : 'la chose masquée') +
+              '</button>'
+            : '')
+      );
+    }
+  });
+  document.addEventListener(
+    'toggle',
+    (ev) => {
+      const d = ev.target;
+      if (!d.classList || !d.classList.contains('v-det') || !d.open) return;
+      const t = NEO.vigie().tous.find((x) => x.v.id === d.dataset.v),
+        p = d.querySelector('.v-plus');
+      if (!t || p.firstChild) return;
+      const r = NEO.vigieRejeu(t.v);
+      p.innerHTML =
+        '<p>' +
+        e(t.v.quoi) +
+        '</p>' +
+        (r.n
+          ? '<div class="v-jauge" role="img" aria-label="' +
+            Math.round((r.ok / r.n) * 100) +
+            ' % juste"><i style="width:' +
+            ((r.ok / r.n) * 100).toFixed(0) +
+            '%"></i></div>'
+          : '') +
+        '<p class="n-note">' +
+        r.phrase +
+        '</p>' +
+        (t.alertes.length ? '<div class="v-liste">' + t.alertes.map(ligne).join('') + '</div>' : '');
+    },
+    true
+  );
+  NEO.ficheVigie = (id) => {
+    const x = NEO.vigie().toutes.find((y) => y.id === id);
+    if (!x) return;
+    const r = NEO.vigieRejeu(x.v),
+      T = NEO.T,
+      G = x.ligne ? {t: 'ligne', i0: x.ligne[0], i1: x.ligne[1], sel: x.ligne[2]} : x.rangs ? {t: 'rang', L: x.rangs} : null;
+    NEO.feuille({
+      titre: x.titre,
+      classe: 'v-fiche v-' + x.niveau,
+      html:
+        '<p class="v-mot">' +
+        NEO.svg(ICO[x.niveau], 20) +
+        '<span>' +
+        MOT[x.niveau] +
+        '</span></p><p class="v-phrase">' +
+        x.phrase +
+        '</p>' +
+        (x.note ? '<div class="d-notes"><p>' + x.note + '</p></div>' : '') +
+        (G ? NEO.graphe(G) : '') +
+        (x.cles ? NEO.cles(x.cles.map((k) => [k[0], k[1], k[2] || '', k[3] || ''])) : '') +
+        (x.actions || x.lien
+          ? '<div class="d-boutons">' +
+            (x.actions || [])
+              .map(
+                (a, k) =>
+                  '<button type="button" class="d-bt' +
+                  (k ? '' : ' fort') +
+                  '" data-act="' +
+                  a[1] +
+                  '" data-' +
+                  a[2] +
+                  '="' +
+                  e(a[3]) +
+                  '">' +
+                  a[0] +
+                  '</button>'
+              )
+              .join('') +
+            (x.lien ? '<a class="d-bt" href="' + e(x.lien) + '" target="_blank" rel="noopener">Lire la source</a>' : '') +
+            '</div>'
+          : '') +
+        (x.due && x.due.length > 1
+          ? '<h3>Dans les 10 jours</h3><div class="n-liste">' + x.due.map((y) => NEO.ligneDue(y.o, y.i, 1)).join('') + '</div>'
+          : '') +
+        (x.ops && x.ops.length
+          ? '<h3>' +
+            (x.ops.length > 1 ? 'Les opérations' : "L'opération") +
+            '</h3><div class="n-liste">' +
+            x.ops
+              .slice(0, 12)
+              .map((y) => NEO.ligneOp(y.o, {date: 1}))
+              .join('') +
+            '</div>'
+          : '') +
+        '<h3>D\'où vient cette alerte</h3><p class="n-note">' +
+        e(x.v.quoi) +
+        '</p>' +
+        (r.n
+          ? '<div class="v-jauge" role="img" aria-label="' +
+            Math.round((r.ok / r.n) * 100) +
+            ' % juste"><i style="width:' +
+            ((r.ok / r.n) * 100).toFixed(0) +
+            '%"></i></div>'
+          : '') +
+        '<p class="n-note">' +
+        r.phrase +
+        '</p><button type="button" class="n-lien v-cacher" data-act="v-masquer" data-id="' +
+        e(x.id) +
+        '">Ne plus me montrer celle-ci</button>'
+    });
+  };
+  Object.assign(NEO.ACTES, {
+    'v-groupe': (b) => {
+      const g = groupes()[+b.dataset.k];
+      if (g)
+        NEO.feuille({
+          titre: g.nom,
+          id: 'v-groupe-' + b.dataset.k,
+          html:
+            '<p class="n-note">Ouvre un veilleur pour voir ce qu\'il regarde et s\'il a eu raison par le passé.</p><div class="v-dets">' +
+            g.L.map(detail).join('') +
+            '</div>'
+        });
+    },
+    alerte: (b) => NEO.ficheVigie(b.dataset.id),
+    'v-tout': () => {
+      tout = true;
+      NEO.salir('maintenant');
+    },
+    vabo: (b) => NEO.ficheAbonnement(NEO.M.rec[+b.dataset.k]),
+    'v-masquer': (b) => {
+      const H = masques();
+      H[b.dataset.id] = NEO.M.today;
+      const K = Object.keys(H);
+      if (K.length > 80) K.slice(0, K.length - 80).forEach((k) => delete H[k]);
+      NEO.ls('neo-masque', H);
+      retrier();
+      NEO.fermer(() => {
+        NEO.salir();
+        pastille();
+        B().toast('Masquée. Tu la retrouves dans Agent, « Ce que je surveille ».');
+      });
+    },
+    'v-remettre': () => {
+      NEO.ls('neo-masque', {});
+      retrier();
+      NEO.salir();
+      pastille();
+    }
+  });
+  /* ---------- la pastille sous le grand chiffre ---------- */
+  // la première alerte, gardée avec les données qui l'ont fait naître : elle revient tout de suite à l'ouverture suivante
+  const cleP = () => [NEO.M.today, NEO.M.D.generated_at, NEO.M.solde, (NEO.M.D.events || []).length].join('|');
+  function pastille() {
+    const p = document.getElementById('n-vigie');
+    if (!p) return;
+    let x;
+    if (NEO.vigiePrete()) {
+      const y = NEO.vigie().actifs[0];
+      x = y ? {id: y.id, niveau: y.niveau, titre: y.titre} : null;
+      NEO.ls('neo-vigie', {cle: cleP(), x});
+    } else {
+      const g = NEO.ls('neo-vigie');
+      if (g && g.cle === cleP()) x = g.x;
+      else if (p.dataset.id && p.dataset.vide === '')
+        return; // la précédente reste le temps de la ronde
+      else x = {id: '', niveau: 'info', titre: 'Je relis tes comptes…'};
+    }
+    p.dataset.vide = x ? '' : '1';
+    if (!x) {
+      p.hidden = true;
+      return;
+    }
+    p.className = 'v-past v-' + x.niveau;
+    p.dataset.id = x.id;
+    p.innerHTML = NEO.svg(ICO[x.niveau], 20) + '<span>' + x.titre + '</span>' + NEO.svg(NEO.IC.suite, 15);
+    p.hidden = !!window.HORIZON && Math.round(window.HORIZON.S.ct != null ? window.HORIZON.S.ct : window.HORIZON.S.c) !== NEO.T.auj;
+    if (window.HORIZON) window.HORIZON.S.zt = null;
+  }
+  NEO.apres.push(() => pastille());
+})();

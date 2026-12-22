@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-NyAJrGtcRePdf5gaWlzaSWIFsPwN2ALnHXAKJwKLQ6k='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.github.com https://api.open-meteo.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Budget">
+<meta name="theme-color" content="#04182b">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Budget</title>
+<link rel="preload" href="neo/polices/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="classique.css">
+<link rel="stylesheet" href="neo/neo.css"><link rel="stylesheet" href="neo/recits.css">
+<link rel="stylesheet" href="neo/gestes.css"><link rel="stylesheet" href="neo/phare.css">
+</head>
+<body>
+<div id="lock" class="lock" hidden></div>
+
+<div id="neo" class="neo" data-espace="maintenant" hidden>
+  <canvas id="n-mer" aria-hidden="true"></canvas>
+  <canvas id="n-dessus" aria-hidden="true"></canvas>
+  <header class="n-tete" id="n-tete">
+    <button type="button" class="n-frais" id="n-frais"><i></i><span>…</span></button>
+    <button type="button" class="n-meteo" id="n-meteo" hidden></button>
+    <span class="n-rappel" id="n-rappel" aria-hidden="true"></span>
+    <button type="button" class="n-rond" id="n-aide" aria-label="Comment lire cette page" data-nom="Comment lire"></button>
+    <button type="button" class="n-rond" id="n-oeil" aria-label="Cacher les montants" data-nom="Cacher"></button>
+    <button type="button" class="n-rond" id="n-plus" aria-label="Réglages rapides"></button>
+  </header>
+  <main id="n-main">
+    <section class="n-espace" id="e-maintenant" aria-label="Maintenant">
+      <div class="n-heros" id="n-heros" tabindex="0" role="group" aria-label="Voyage dans le temps. Flèches : un jour. Début : aujourd'hui.">
+        <h1 class="u-sr">Ton argent, maintenant</h1>
+        <p class="u-sr" id="n-dit" aria-live="polite"></p>
+        <button type="button" class="n-rond" id="n-son" aria-label="Allumer le son" data-nom="Son"></button>
+        <div class="n-ciel">
+          <p class="n-etiq" id="n-etiq">&nbsp;</p>
+          <p class="n-grand n-m" id="n-grand">&nbsp;</p>
+          <p class="n-sous" id="n-sous">&nbsp;</p>
+          <button type="button" class="n-sous2" id="n-sous2" data-act="preuve" data-p="ici">&nbsp;</button>
+          <button type="button" class="v-past" id="n-vigie" data-act="alerte" hidden></button>
+        </div>
+        <div class="n-regle" id="n-regle" aria-hidden="true"></div>
+        <button type="button" class="n-depuis" id="n-depuis" data-act="visite" hidden></button>
+        <button type="button" class="n-date" id="n-date"><span>Aujourd'hui</span><i class="u-sr">, choisir une date</i></button>
+        <div class="n-temps">
+          <div class="n-zooms" id="n-zooms" role="group" aria-label="Échelle de temps"><button type="button" data-z="sem">2 sem.</button><button type="button" data-z="mois">Mois</button><button type="button" data-z="an">An</button><button type="button" data-z="vie">Vie</button></div>
+          <button type="button" class="n-ici" id="n-ici" hidden>Maintenant</button>
+        </div>
+      </div>
+      <div class="n-fond" id="m-maintenant"></div>
+    </section>
+    <section class="n-espace" id="e-explorer" aria-label="Explorer" hidden></section>
+    <section class="n-espace" id="e-futur" aria-label="Futur" hidden></section>
+    <section class="n-espace" id="e-gagner" aria-label="Gagner" hidden></section>
+    <section class="n-espace" id="e-agent" aria-label="Agent" hidden></section>
+  </main>
+  <div class="n-dock" id="n-dock"></div>
+</div>
+
+<div id="classique" class="classique" role="dialog" aria-label="Tableau détaillé" tabindex="-1" hidden>
+  <div class="n-dtete" id="n-dtete"></div>
+<div id="app" hidden>
+  <header class="top"><div class="in">
+    <small id="maj">—</small>
+    <h1 id="h-solde">—</h1>
+    <p id="lede">—</p>
+  </div></header>
+  <nav class="tabs" id="tabs">
+    <a href="#" data-v="accueil">Aujourd'hui</a>
+    <a href="#" data-v="agent">Agent</a>
+    <a href="#" data-v="cap">Mon cap</a>
+    <a href="#" data-v="mois">Mon mois</a>
+    <a href="#" data-v="ops">Opérations</a>
+    <a href="#" data-v="avenir">À venir</a>
+    <a href="#" data-v="analyse">Analyse</a>
+    <a href="#" data-v="conseil">Conseiller</a>
+    <a href="#" data-v="veille">Veille</a>
+    <a href="#" data-v="bilans">Bilans</a>
+  </nav>
+  <main>
+    <section class="view" id="v-accueil">
+      <div class="card wide" id="fdm"></div>
+      <div class="col">
+        <div class="card"><h2>Ce qui doit encore tomber avant la paye</h2><p class="note">Chaque ligne vient de tes prélèvements habituels (détectés sur tes relevés) ou de tes échéances.</p><div id="oblig"></div></div>
+        <div class="card"><h2>Puis-je me l'acheter ?</h2>
+          <p class="note">Entre un montant : je refais ta fin de mois, ton plan jusqu'en mai et ta trajectoire avec cette dépense en plus.</p>
+          <input id="sim" type="number" min="0" step="0.01" inputmode="decimal" placeholder="ex. 60">
+          <div id="simout" class="verdict note">Entre un montant pour voir l'effet sur ta fin de mois.</div>
+        </div>
+        <div class="card" id="fiab"></div>
+      </div>
+      <div class="col">
+        <div class="card qdjc" id="qdj" hidden></div>
+        <div class="card tipday" id="tipday"></div>
+        <div class="card"><h2>Alertes</h2><div id="alertes"></div></div>
+        <div class="card"><h2>Mes actions</h2><p class="note" id="actnote">Coche quand c'est fait.</p><div id="actions"></div></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-agent">
+      <div class="card wide" id="canal"></div>
+      <div class="col">
+        <div class="card"><h2>Pose ta question</h2>
+          <p class="note" id="asknote"></p>
+          <textarea id="ask" placeholder="Ex. : je peux m'acheter des écouteurs à 149 € ? · Les 20 € d'hier, c'était de l'essence · Mon loyer sera de 400 €"></textarea>
+          <div style="margin-top:10px"><button type="button" id="asksend">Envoyer</button></div>
+        </div>
+        <div class="card"><h2>J'ai dépensé</h2>
+          <p class="note" id="dnote"></p>
+          <div class="two"><input id="dmt" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Montant (€)"><input id="ddate" type="date"></div>
+          <input id="dlib" type="text" placeholder="Où ? (ex. station Total)" style="margin-top:8px">
+          <select id="dcat" style="margin-top:8px"></select>
+          <div style="margin-top:10px"><button type="button" id="dsend">Ajouter</button></div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="card"><h2>Notre discussion</h2><div id="convo"></div></div>
+        <div class="card"><h2>En attente de ton agent</h2><p class="note">Ce que tu as envoyé depuis la page : déjà compté ici, intégré à tes données par ton agent.</p><div id="pending"></div></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-cap">
+      <div class="card wide" id="cap"></div>
+      <div class="card wide" id="plan"></div>
+      <div class="card wide" id="simu"></div>
+      <div class="col">
+        <div class="card"><h2>Tes objectifs</h2><p class="note">Calculés à chaque mise à jour à partir de tes vraies opérations et de ta trajectoire. Touche un objectif pour le détail.</p><div id="objs"></div></div>
+        <div class="card"><h2>Mes questions pour te connaître</h2><p class="note">Chaque réponse rend mes calculs plus justes. Réponds à autant de questions que tu veux.</p><div id="qlist"></div></div>
+      </div>
+      <div class="col">
+        <div class="card"><h2>Ta fiche</h2><p class="note">Ce que je sais de ta situation (contrat retrouvé dans tes mails, tes réponses). C'est la base de tous les calculs.</p><div id="fiche"></div></div>
+      </div>
+      <div class="card wide" id="traj"></div>
+    </section>
+
+    <section class="view" id="v-mois">
+      <div class="kpis wide" id="mkpis"></div>
+      <div class="col">
+        <div class="card"><h2>Le mois en un coup d'œil</h2><p class="note" id="flownote"></p><div class="flow" id="flow"></div></div>
+        <div class="card"><h2>Charges fixes du mois</h2><p class="note">Prélèvements qui reviennent chaque mois, détectés sur tes relevés : payé ou attendu, pas de « reste » sur un abonnement.</p><div id="fixes"></div></div>
+      </div>
+      <div class="col">
+        <div class="card"><h2>Enveloppes de vie courante</h2><p class="note">Le trait noir = où tu devrais en être aujourd'hui si tu dépensais régulièrement. Touche une enveloppe pour voir ses opérations.</p><div id="env"></div></div>
+        <div class="card"><h2>Où part ton argent ce mois-ci</h2><p class="note">Touche une part pour le détail.</p><div class="chart" id="donut"></div><div id="donutdet"></div></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-ops">
+      <div class="card" id="verifcard"><h2>À vérifier avec toi</h2><div id="verif"></div></div>
+      <div class="card wide"><h2>Opérations</h2>
+        <div class="two"><select id="opmois" aria-label="Mois"></select><select id="opcat" aria-label="Catégorie"></select></div>
+        <input id="opq" type="search" placeholder="Chercher un commerçant, un poste…" style="margin-top:8px">
+        <p class="note" id="opsum" style="margin-top:8px"></p>
+        <div id="ops"></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-avenir">
+      <div class="card wide"><h2>Ton compte dans les 6 prochains mois</h2><p class="note" id="projnote"></p><div class="chart" id="projchart"></div><div class="legend" id="projleg"></div><div id="projtab" style="margin-top:10px"></div></div>
+      <div class="card"><h2>Tes dettes</h2><div id="dettes"></div></div>
+      <div class="card"><h2>Prochains paiements (60 jours)</h2><div id="next"></div></div>
+      <div class="card wide"><h2>Échéancier complet</h2><div id="echeancier"></div></div>
+    </section>
+
+    <section class="view" id="v-analyse">
+      <div class="card wide"><h2>Ton argent mois par mois</h2>
+        <div class="two"><select id="per" aria-label="Période"></select><select id="permode" aria-label="Affichage"><option value="groupes">Par grand poste</option><option value="flux">Entrées / sorties</option></select></div>
+        <p class="note" id="pernote" style="margin-top:8px"></p>
+        <div class="chart" id="histchart"></div><div class="legend" id="histleg"></div>
+        <div id="histdet" style="margin-top:8px"></div>
+      </div>
+      <div class="card wide"><h2>Tes habitudes</h2><p class="note" id="habnote"></p><div class="scroll" id="hab"></div></div>
+      <div class="card"><h2>D'où vient ton argent</h2><p class="note" id="srcnote"></p><div id="sources"></div></div>
+      <div class="card"><h2>Ton profil dépensier</h2><div id="profil"></div></div>
+      <div class="card"><h2>Où tu dépenses le plus souvent</h2><div id="topm"></div></div>
+      <div class="card"><h2>Quels jours tu dépenses</h2><div class="chart" id="wdchart"></div><p class="note" id="wdnote"></p></div>
+      <div class="card wide" id="c-solde"><h2>Évolution de ton solde</h2><p class="note">Solde en fin de mois. Sous la ligne de zéro : découvert.</p><div class="chart" id="soldechart"></div></div>
+    </section>
+
+    <section class="view" id="v-conseil">
+      <div class="card wide"><h2>Ce que je remarque dans tes chiffres</h2><p class="note">Recalculé à chaque mise à jour à partir de tes vraies opérations. Classé par argent en jeu.</p><div id="tips"></div></div>
+      <div class="card"><h2>Parle à ton agent</h2>
+        <p class="note">Questions, infos sur une opération, réponses, dépenses : tout se passe maintenant dans l'onglet Agent, sans mail.</p>
+        <button type="button" id="goagent">Ouvrir la discussion</button>
+      </div>
+      <div class="card"><h2>Ce que je sais de toi</h2><div id="savoir"></div></div>
+    </section>
+
+    <section class="view" id="v-veille">
+      <div class="card wide"><h2>Ma veille pour ton argent</h2><p class="note" id="veillenote"></p><div class="chips" id="vchips"></div><div id="veille"></div></div>
+    </section>
+
+    <section class="view" id="v-bilans">
+      <div class="card wide" id="live"></div>
+      <div class="card wide"><h2>Mes bilans écrits</h2><div id="bilanslist"></div></div>
+    </section>
+    <p class="foot" id="foot"></p>
+  </main>
+</div>
+</div>
+<div id="n-feuille" class="n-feuille" hidden></div>
+<script>window.NEO_ATTEND = 1;</script>
+<script src="qr.js"></script>
+<script src="moteur/marchands.js"></script><script src="moteur/trieur.js"></script><script src="moteur/saisie.js"></script><script src="moteur/avantapres.js"></script>
+<script src="moteur/prevoir.js"></script>
+<script src="moteur/pistes.js"></script>
+<script src="moteur/appels.js"></script><script src="moteur/mesures.js"></script><script src="moteur/fil.js"></script><script src="moteur/matin.js"></script><script src="moteur/juge.js"></script>
+<script src="moteur/valise.js"></script><script src="moteur/autrefois.js"></script><script src="moteur/son.js"></script>
+<script src="app.js"></script>
+<script src="plus.js"></script>
+<script src="plus4.js"></script>
+<script src="plus5.js"></script>
+<script src="plus6.js"></script>
+<script src="neo/temps.js"></script>
+<script src="neo/astres.js"></script>
+<script src="neo/etoiles.js"></script>
+<script src="neo/mer.js"></script>
+<script src="neo/coeur.js"></script>
+<script src="neo/base.js"></script>
+<script src="neo/horizon.js"></script>
+<script src="neo/plongee.js"></script>
+<script src="neo/cerveau.js"></script>
+<script src="neo/graphes.js"></script>
+<script src="neo/demander.js"></script>
+<script src="neo/vigie.js"></script>
+<script src="neo/phrase.js"></script><script src="neo/tri.js"></script><script src="neo/palette.js"></script><script src="neo/epingles.js"></script><script src="neo/jalons.js"></script>
+<script src="neo/verdict.js"></script>
+<script src="neo/valise.js"></script>
+<script src="neo/affiche.js"></script>
+<script src="neo/lampe.js"></script>
+<script src="neo/acces.js"></script>
+<script src="neo/meteo.js"></script>
+<script src="neo/achat.js"></script>
+<script src="neo/futurs.js"></script>
+<script src="neo/creux.js"></script>
+<script src="neo/etsi.js"></script><script src="neo/autrefois.js"></script><script src="neo/onde.js"></script><script src="neo/son.js"></script>
+<script src="neo/note.js"></script>
+<script src="neo/relief.js"></script>
+<script src="neo/scene.js"></script>
+<script src="neo/table.js"></script>
+<script src="neo/ile.js"></script>
+<script src="neo/tresor.js"></script>
+<script src="neo/fichepiste.js"></script>
+<script src="neo/attaque.js"></script><script src="neo/appel.js"></script>
+<script src="neo/telegraphe.js"></script>
+<script src="neo/levier.js"></script>
+<script src="neo/heures.js"></script>
+<script src="neo/gains.js"></script>
+<script src="neo/preuve.js"></script>
+<script src="neo/visite.js"></script>
+<script src="neo/filtre.js"></script>
+<script src="neo/constellation.js"></script>
+<script src="neo/croise.js"></script>
+<script src="neo/calendrier.js"></script>
+<script src="neo/livre.js"></script>
+<script src="neo/fleuve.js"></script>
+<script src="neo/marchand.js"></script>
+<script src="neo/terre.js"></script>
+<script src="neo/carte.js"></script>
+<script src="neo/globe.js"></script>
+<script src="neo/monde.js"></script>
+<script src="neo/chiffres.js"></script>
+<script src="neo/fil.js"></script><script src="neo/matin.js"></script>
+<script src="neo/dehors.js"></script><script src="neo/contrats.js"></script>
+<script src="neo/epoques.js"></script>
+<script src="neo/cite.js"></script><script src="neo/film.js"></script><script src="neo/chapitres.js"></script><script src="neo/recit.js"></script><script src="neo/point.js"></script><script src="neo/conversation.js"></script>
+<script src="neo/rade.js"></script><script src="neo/phare.js"></script>
+<script src="neo/orbite.js"></script>
+<script src="neo/duel.js"></script><script src="neo/paye.js"></script><script src="neo/inflation.js"></script>
+<script src="neo/sommaire.js"></script>
+<script src="neo/tiroirs.js"></script>
+<script src="neo/outils.js"></script>
+<script src="neo/dossiers.js"></script>
+<script src="neo/depart.js"></script>
+</body>
+</html>

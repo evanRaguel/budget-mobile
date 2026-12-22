@@ -1,0 +1,5751 @@
+'use strict';
+{
+  /* ================= outils ================= */
+  const $ = (id) => document.getElementById(id);
+  const n = (v) => (typeof v === 'number' ? v : parseFloat(String(v == null ? '' : v).replace(',', '.')) || 0);
+  const r2 = (x) => Math.round(x * 100) / 100;
+  const fmt = new Intl.NumberFormat('fr-FR', {style: 'currency', currency: 'EUR'});
+  const fmt0 = new Intl.NumberFormat('fr-FR', {style: 'currency', currency: 'EUR', maximumFractionDigits: 0});
+  const eur = (x) => fmt.format(x || 0).replace('-', '−');
+  const eur0 = (x) => fmt0.format(x || 0).replace('-', '−');
+  const pct = (x) => Math.round(x * 100) + ' %';
+  const esc = (s) =>
+    String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+  const sum = (a, f) => a.reduce((s, x) => s + (f ? f(x) : x), 0);
+  const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const MOISL = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+  const JOURSL = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  const TZ = 'America/Guadeloupe';
+  const todayISO = () =>
+    new Intl.DateTimeFormat('en-CA', {timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
+  const dt = (iso) => new Date(iso + 'T12:00:00Z');
+  const addDays = (iso, k) => {
+    const d = dt(iso);
+    d.setUTCDate(d.getUTCDate() + k);
+    return d.toISOString().slice(0, 10);
+  };
+  const diffDays = (a, b) => Math.round((dt(b) - dt(a)) / 864e5);
+  const dim = (m) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate();
+  const nextM = (m) => {
+    let y = +m.slice(0, 4),
+      k = +m.slice(5, 7) + 1;
+    if (k > 12) {
+      k = 1;
+      y++;
+    }
+    return y + '-' + String(k).padStart(2, '0');
+  };
+  const prevM = (m) => {
+    let y = +m.slice(0, 4),
+      k = +m.slice(5, 7) - 1;
+    if (k < 1) {
+      k = 12;
+      y--;
+    }
+    return y + '-' + String(k).padStart(2, '0');
+  };
+  const wd = (iso) => dt(iso).getUTCDay();
+  const dayOf = (iso) => +String(iso).slice(8, 10);
+  const fjs = (iso) => dayOf(iso) + ' ' + MOIS[+iso.slice(5, 7) - 1];
+  const fj = (iso) => (dayOf(iso) === 1 ? '1er' : dayOf(iso)) + ' ' + MOISL[+iso.slice(5, 7) - 1];
+  const fjj = (iso) => JOURSL[wd(iso)] + ' ' + fj(iso);
+  const fm = (m) => MOIS[+m.slice(5, 7) - 1] + ' ' + m.slice(2, 4);
+  const fml = (m) => MOISL[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4);
+  const deM = (m) => (/^(avr|ao|oct)/.test(fml(m)) ? "d'" : 'de ') + fml(m); // « de mai », « d'août »
+  const mdate = (m, d) => m + '-' + String(Math.min(Math.max(d, 1), dim(m))).padStart(2, '0');
+  const median = (a) => {
+    const s = a.slice().sort((x, y) => x - y);
+    const k = s.length;
+    return k ? (k % 2 ? s[(k - 1) / 2] : (s[k / 2 - 1] + s[k / 2]) / 2) : 0;
+  };
+  // le nom d'une échéance, avec son bénéficiaire : jamais deux parenthèses de suite
+  const nomDu = (e) =>
+    String(e.objet || '') + (e.beneficiaire ? (/\)\s*$/.test(e.objet || '') ? ' · ' + e.beneficiaire : ' (' + e.beneficiaire + ')') : '');
+  // une table écrite avec un nom court (« Téléphone ») vaut aussi pour le nom complet de tes données (« Téléphone (ton opérateur) »)
+  const parNom = (table, c) => {
+    if (Object.prototype.hasOwnProperty.call(table, c)) return table[c];
+    const k = Object.keys(table)
+      .filter((x) => String(c || '').startsWith(x + ' '))
+      .sort((a, b) => b.length - a.length)[0];
+    return k ? table[k] : undefined;
+  };
+  // et dans l'autre sens : les vraies catégories derrière un nom court
+  const nomsDe = (court, vues) => Array.from(vues).filter((c) => c === court || String(c).startsWith(court + ' '));
+  const plural = (k, s, p) =>
+    (Math.abs(k) >= 1000 ? String(k).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f') : k) +
+    ' ' +
+    (Math.abs(k) >= 2 ? p || (/[sx]$/.test(s) ? s : s + 's') : s);
+  const dec = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
+  const hash = (s) => {
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+    return Math.abs(h);
+  };
+  const COLORS = ['var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)', 'var(--c6)', 'var(--c7)', 'var(--c8)'];
+
+  /* ================= règles métier ================= */
+  // une dépense d'exception, préparée et payée à part : voyage, mariage, travaux… Les vrais noms viennent de tes données
+  const PROJET = /^(projets?|croisi[eè]re|mariage|travaux|d[ée]m[ée]nagement)(?=\s|$)/i,
+    PROJETS = [];
+  const GROUPES = [
+    {
+      nom: 'Charges fixes',
+      color: 'var(--c1)',
+      cats: ['Frais bancaires', 'Abonnements et achats en ligne', 'Loyer', 'Sport'],
+      motif: /^(Loyer|Téléphone \(|Assurance |Claude |Apple )/
+    },
+    {nom: 'Vie courante', color: 'var(--c3)', cats: ['Courses', 'Essence', 'Transports', 'Santé', 'Entretien voiture']},
+    {
+      nom: 'Plaisirs',
+      color: 'var(--c2)',
+      cats: [
+        'Tabac',
+        'Restauration rapide',
+        'Sorties et loisirs',
+        'Jeux vidéo',
+        'Shopping et équipement',
+        'Coiffeur et vêtements',
+        'Cadeaux'
+      ]
+    },
+    {nom: 'Projets et dettes', color: 'var(--c7)', cats: ['Remboursement']},
+    {nom: 'Autres', color: 'var(--c5)', cats: []}
+  ];
+  // mots personnels (prénom de l'enfant, employeur…) : lus dans la fiche privée, jamais écrits dans ce code public
+  const PERSO = {
+    enfant: '',
+    employeur: '',
+    voiture: 'voiture',
+    vie: new Set(),
+    proche: 'ta famille',
+    banque: '',
+    assureur: '',
+    operateur: ''
+  };
+  function lirePerso(D) {
+    const pf = (D.profil || [])[0] || {},
+      obj = (x) => {
+        if (typeof x === 'string')
+          try {
+            return JSON.parse(x) || {};
+          } catch (e) {
+            return {};
+          }
+        return x || {};
+      },
+      fam = obj(pf.famille);
+    PERSO.enfant = String(fam.fils || fam.fille || '').split(/[\s,(]/)[0];
+    PERSO.employeur = String(obj(pf.employeur).nom || '');
+    PERSO.voiture = String((typeof pf.voiture === 'string' && !/^\s*\{/.test(pf.voiture) ? pf.voiture : obj(pf.voiture).nom) || 'voiture');
+    // les noms de tes contrats et de tes proches : dans la fiche privée aussi (« mots »)
+    const mots = obj(pf.mots);
+    ['proche', 'banque', 'assureur', 'operateur'].forEach((k) => {
+      if (mots[k]) PERSO[k] = String(mots[k]);
+    });
+    // chaque catégorie de tes données rejoint son groupe : « Assurance auto (ton assureur) » est une charge fixe, un voyage est un projet
+    const vues = new Set((D.enveloppes || []).concat(D.transactions || []).map((x) => x.categorie));
+    (D.historique || []).forEach((h) => {
+      let L = h.operations;
+      if (typeof L === 'string')
+        try {
+          L = JSON.parse(L);
+        } catch (e) {
+          L = [];
+        }
+      (Array.isArray(L) ? L : []).forEach((o) => vues.add(o.categorie));
+    });
+    vues.forEach((c) => {
+      if (!c || GROUPES.some((g) => g.cats.indexOf(c) >= 0)) return;
+      if (PROJET.test(c)) {
+        PROJETS.push(c);
+        GROUPES[3].cats.push(c);
+      } else if (GROUPES[0].motif.test(c)) GROUPES[0].cats.push(c);
+    });
+    PERSO.vie = new Set(
+      (D.enveloppes || [])
+        .filter((e) => e.type === 'variable' && !GROUPES.some((g) => g.cats.indexOf(e.categorie) >= 0))
+        .map((e) => e.categorie)
+    );
+    if (PERSO.enfant) PERSO.vie.add(PERSO.enfant);
+  }
+  // une enveloppe variable ou un virement à une personne précise (« Virements à Prénom ») = vie courante
+  const groupOf = (c) =>
+    GROUPES.find((g) => g.cats.indexOf(c) >= 0) || (PERSO.vie.has(c) || /^Virements à [A-ZÀ-Ý]/.test(c || '') ? GROUPES[1] : GROUPES[4]);
+  const QUOTIDIEN = ['Tabac', 'Courses', 'Essence', 'Restauration rapide', 'Sorties et loisirs', 'Transports'];
+  const REVENUS = ['Revenus', 'CAF', 'Aides', 'Salaire', 'Revenus en plus'];
+  const isInterne = (c) => /virement interne/i.test(c || '');
+  // argent prêté par un proche : ni un revenu ni une dépense, il se rend (échéances « dette »)
+  const isPret = (c) => /^prêt/i.test(c || '');
+  function kind(o) {
+    if (isInterne(o.cat)) return o.montant > 0 ? 'epargne_in' : 'epargne_out';
+    if (isPret(o.cat)) return o.montant > 0 ? 'pret' : 'dette';
+    // aides de la CAF et chèques encaissés = de l'argent gagné, pas des achats remboursés
+    if (o.montant > 0)
+      return REVENUS.indexOf(o.cat) >= 0 || /^aides?\b/i.test(o.cat || '') || o.cat === 'Chèques encaissés' ? 'revenu' : 'rembachat';
+    if (o.cat === 'Remboursement') return 'dette';
+    if (PROJETS.indexOf(o.cat) >= 0) return 'projet';
+    return 'depense';
+  }
+
+  /* ================= ton accès : un jeton par appareil, et rien d'autre ================= */
+  // L'ancien lien chiffré (#k=…) n'existe plus depuis le 22/12/2026 : un appareil qui gardait sa clé l'oublie ici.
+  const JETON = /t=(github_pat_[A-Za-z0-9_]{20,})/;
+  const ANCIEN_LIEN = (() => {
+    const h = location.hash,
+      j = h.match(JETON);
+    let vu = /[#&]k=[A-Za-z0-9_-]{40,}/.test(h);
+    if (vu) history.replaceState(null, '', location.pathname + location.search + (j ? '#t=' + j[1] : ''));
+    try {
+      vu = vu || localStorage.getItem('budget-k') !== null;
+      localStorage.removeItem('budget-k');
+    } catch (e) {}
+    return vu;
+  })();
+  // Le jeton arrive par le lien du QR code. Sur un ordinateur il quitte aussitôt l'adresse ;
+  // sur l'iPhone il y reste, pour que l'icône de l'écran d'accueil s'ouvre avec lui.
+  function getTok() {
+    const m = location.hash.match(JETON);
+    if (m) {
+      poserJeton(m[1]);
+      if (!iphone()) history.replaceState(null, '', location.pathname + location.search);
+      return m[1];
+    }
+    return tok();
+  }
+  function poserJeton(v) {
+    try {
+      if (localStorage.getItem('budget-tok') === v) return;
+      localStorage.setItem('budget-tok', v);
+      localStorage.setItem('budget-tok-at', new Date().toISOString().slice(0, 10));
+    } catch (e) {}
+  }
+  // Tes chiffres et tes textes quittent l'appareil. Restent : tes préférences d'affichage et ce qui n'est pas encore parti.
+  function oublier(aussiJeton) {
+    const gardes = ['neo-pref', 'budget-ui', 'phare-veille', 'budget-ev', 'budget-reg', 'budget-reg-base'];
+    if (!aussiJeton) gardes.push('budget-tok', 'budget-tok-at');
+    try {
+      const K = [];
+      for (let i = 0; i < localStorage.length; i++) K.push(localStorage.key(i));
+      K.filter((k) => !gardes.includes(k)).forEach((k) => localStorage.removeItem(k));
+      LS.set(
+        'budget-ev',
+        evLocal().filter((e) => !e.sent)
+      );
+    } catch (e) {}
+  }
+  function retirerJeton() {
+    oublier(true);
+    history.replaceState(null, '', location.pathname + location.search); // sinon le lien du QR code le remettrait
+  }
+
+  /* ---------- l'écran d'accès ---------- */
+  const ETAPES_JETON = () =>
+    '<ol><li><a href="' +
+    TOKEN_URL +
+    '" target="_blank" rel="noopener">Ouvre GitHub</a> : la page est déjà remplie.</li>' +
+    '<li>À « Repository access », choisis <b>Only select repositories</b>, puis <b>budget-data</b>.</li>' +
+    '<li>Tout en bas, touche <b>Generate token</b> et copie le jeton. Il commence par github_pat_.</li>' +
+    '<li>Colle-le ici.</li></ol>';
+  // La banque renvoie parfois dans un autre navigateur que ta page installée : on montre le code à recopier.
+  const carteRetourBanque = () =>
+    '<div class="msg" id="retourbq"><b>Ta banque a dit oui.</b> Ce navigateur n\'a pas ton jeton : ' +
+    "copie ce code, ouvre ta page comme d'habitude, espace Agent, « Ta banque en direct », et colle-le.<br>" +
+    '<code id="retourcode">' +
+    esc(RETOUR_BQ.code) +
+    '</code><br><button type="button" id="retourcp">Copier le code</button></div>';
+  function showLock(motif, essayer) {
+    const L = $('lock'),
+      tel = iphone(),
+      banque = !!(RETOUR_BQ && RETOUR_BQ.code);
+    $('app').hidden = true;
+    L.hidden = false;
+    if (window.NEO && $('neo')) $('neo').hidden = true;
+    const colle = (titre) =>
+      '<section><h2><label for="keyin">' +
+      titre +
+      '</label></h2><input id="keyin" type="password" autocomplete="off" placeholder="github_pat_…">' +
+      '<button id="keybtn" type="button">Ouvrir ma page</button><p id="lockinfo" role="status"></p></section>';
+    L.innerHTML =
+      '<div class="lk">' +
+      (banque ? carteRetourBanque() : '') +
+      '<h1>Ton budget</h1><p id="lockmsg">' +
+      esc(
+        motif ||
+          (ANCIEN_LIEN
+            ? "Ton ancien lien ne sert plus : ses chiffres dataient du 18 décembre. La page s'ouvre maintenant"
+            : "Cette page est privée. Elle s'ouvre") + (motif ? '' : ' avec ton jeton, gardé sur cet appareil et nulle part ailleurs.')
+      ) +
+      '</p>' +
+      (essayer ? '<button id="lockre" type="button">Réessayer</button>' : '') +
+      (tel
+        ? "<section><h2>Avec ton PC</h2><p>Ouvre ta page sur ton PC et touche la lettre Q. Un code s'affiche : " +
+          "vise-le avec l'appareil photo de ton iPhone.</p></section>" +
+          colle('Ou colle ton jeton GitHub') +
+          '<details><summary>Créer un jeton, deux minutes</summary>' +
+          ETAPES_JETON() +
+          '</details>'
+        : colle('Colle ton jeton GitHub') +
+          '<details open><summary>Pas de jeton pour cet ordinateur ? Crée-le, deux minutes</summary>' +
+          ETAPES_JETON() +
+          '</details>') +
+      '</div>';
+    if (essayer)
+      $('lockre').onclick = () => {
+        $('lockre').disabled = true;
+        $('lockre').textContent = "J'essaie…";
+        start();
+      };
+    if (banque) $('retourcp').onclick = () => copierCode();
+    $('keybtn').onclick = ouvrirAvec;
+    $('keyin').onkeydown = (e) => {
+      if (e.key === 'Enter') ouvrirAvec();
+    };
+  }
+  function copierCode() {
+    const fini = () => {
+      $('retourcp').textContent = 'Copié';
+    };
+    const choisir = () => {
+      const r = document.createRange(),
+        z = getSelection();
+      r.selectNodeContents($('retourcode'));
+      z.removeAllRanges();
+      z.addRange(r);
+    };
+    try {
+      navigator.clipboard.writeText(RETOUR_BQ.code).then(fini, choisir);
+    } catch (e) {
+      choisir();
+    }
+  }
+  // le jeton est essayé pour de vrai (lire, écrire) avant d'être gardé
+  async function essayerJeton(brut, dire) {
+    const v = String(brut)
+      .trim()
+      .replace(/^.*[#&]t=/, '');
+    if (!/^github_pat_[A-Za-z0-9_]{20,}$/.test(v)) {
+      dire("Ce n'est pas un jeton à grain fin : il commence par github_pat_.");
+      return false;
+    }
+    dire('Test en cours…');
+    const r = await testerJeton(v);
+    if (!r.ok) {
+      dire("Ça n'a pas marché : " + r.why + '.');
+      return false;
+    }
+    poserJeton(v);
+    dire('Il marche.');
+    return true;
+  }
+  async function ouvrirAvec() {
+    const b = $('keybtn');
+    b.disabled = true;
+    const bon = await essayerJeton($('keyin').value, (t) => {
+      $('lockinfo').textContent = t;
+    });
+    b.disabled = false;
+    if (bon) start();
+  }
+
+  /* ================= modèle ================= */
+  function buildModel(D) {
+    const M = {D};
+    lirePerso(D);
+    M.today = D.today_override || todayISO();
+    M.cur = M.today.slice(0, 7);
+    M.day = dayOf(M.today);
+    // 1. toutes les opérations (relevés historiques + opérations récentes, sans doublon)
+    const hm = new Set((D.historique || []).map((h) => h.mois));
+    const ops = [];
+    (D.historique || []).forEach((h) =>
+      (h.operations || []).forEach((o) =>
+        ops.push({date: o.date, mois: h.mois, libelle: o.libelle, montant: n(o.montant), cat: o.categorie || 'Autre', src: 'h'})
+      )
+    );
+    (D.transactions || []).forEach((t) => {
+      const mois = String(t.date_banque || t.date).slice(0, 7);
+      if (hm.has(mois)) return;
+      ops.push({
+        date: t.date,
+        mois,
+        libelle: t.libelle,
+        montant: n(t.montant),
+        cat: t.categorie || 'À identifier',
+        src: 't',
+        id: t.id,
+        note: t.note,
+        precision: t.precision_evan,
+        a_confirmer: t.a_confirmer,
+        question: t.question,
+        dictee: t.source === 'page' || !!t.provisoire
+      });
+    });
+    ops.forEach((o) => {
+      o.k = kind(o);
+      o.grp = groupOf(o.cat).nom;
+    });
+    ops.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    M.ops = ops;
+    M.months = Array.from(new Set(ops.map((o) => o.mois))).sort();
+    if (M.months.indexOf(M.cur) < 0) M.months.push(M.cur);
+    // 2. soldes
+    const so = (D.soldes || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    M.soldes = so;
+    const last = so[so.length - 1] || {};
+    M.solde = n(last.solde);
+    M.soldeDate = last.date || '';
+    M.soldeBanque = last.solde_banque != null ? n(last.solde_banque) : null;
+    // banque lue en direct : toutes ses opérations sont connues, donc une saisie sans jumelle n'est pas encore débitée (10 jours au plus)
+    const depuisSolde = String(M.soldeDate || '').slice(0, 10),
+      desLe = last.id === 'banque-direct' ? addDays(depuisSolde, -10) : depuisSolde;
+    M.provisoire = r2(
+      sum(
+        (D.transactions || []).filter((t) => t.provisoire && String(t.date) >= desLe),
+        (t) => -n(t.montant)
+      )
+    );
+    if (M.provisoire) M.solde = r2(M.solde - M.provisoire);
+    // 2 bis. audit au centime : fin du dernier mois de l'historique + toutes les opérations depuis, comparé au dernier solde donné par la banque.
+    // Écart expliqué par des paiements pas encore débités : ton vrai disponible est le solde calculé.
+    M.audit = auditSolde(D, M, hm);
+    if (M.audit && M.audit.explique) {
+      M.soldeBanque = M.audit.banque !== M.audit.calcule ? M.audit.banque : M.soldeBanque;
+      M.provisoire = M.audit.provisoire;
+      M.solde = r2(M.audit.calcule - M.audit.provisoire);
+      M.soldeCalc = true;
+    }
+    M.finMois = {};
+    // Fin de mois de référence : la chaîne de soldes de l'export CSV de la banque (elle se raccorde au solde réel d'aujourd'hui).
+    // Les soldes « relevé » ont une date d'arrêté différente (paiements carte pas encore débités) : utilisés seulement pour les mois sans export.
+    so.forEach((s) => {
+      M.finMois[String(s.date).slice(0, 7)] = n(s.solde);
+    });
+    (D.historique || []).forEach((h) => {
+      if (h.solde_fin != null) M.finMois[h.mois] = n(h.solde_fin);
+    });
+    // 3. stats mensuelles
+    M.stat = {};
+    M.months.forEach((m) => {
+      M.stat[m] = {
+        m,
+        salaire: 0,
+        aides: 0,
+        extra: 0,
+        prets: 0,
+        epargneIn: 0,
+        epargneOut: 0,
+        dep: 0,
+        projets: 0,
+        dettes: 0,
+        cat: {},
+        grp: {},
+        nb: 0,
+        ops: []
+      };
+    });
+    ops.forEach((o) => {
+      const s = M.stat[o.mois];
+      if (!s) return;
+      s.ops.push(o);
+      if (o.k === 'revenu') {
+        if (o.cat === 'Revenus' || o.cat === 'Salaire') s.salaire += o.montant;
+        else if (o.cat === 'Revenus en plus') s.extra += o.montant;
+        else s.aides += o.montant;
+      } else if (o.k === 'epargne_in') s.epargneIn += o.montant;
+      else if (o.k === 'pret') s.prets += o.montant;
+      else if (o.k === 'epargne_out') s.epargneOut -= o.montant;
+      else if (o.k === 'dette') {
+        s.dettes -= o.montant;
+        s.grp['Projets et dettes'] = (s.grp['Projets et dettes'] || 0) - o.montant;
+      } else if (o.k === 'projet') {
+        s.projets -= o.montant;
+        s.grp['Projets et dettes'] = (s.grp['Projets et dettes'] || 0) - o.montant;
+        s.cat[o.cat] = (s.cat[o.cat] || 0) - o.montant;
+      } else {
+        s.dep -= o.montant;
+        s.cat[o.cat] = (s.cat[o.cat] || 0) - o.montant;
+        s.grp[o.grp] = (s.grp[o.grp] || 0) - o.montant;
+        if (o.montant < 0) s.nb++;
+      }
+    });
+    // 4. salaire et jour de paye
+    const lim = addDays(M.today, -130);
+    const sal = ops.filter((o) => o.k === 'revenu' && (o.cat === 'Revenus' || o.cat === 'Salaire') && o.montant > 300 && o.date >= lim);
+    M.payes = sal; // les payes reçues depuis quatre mois, la plus récente à la fin
+    M.salaire = sal.length ? sal[sal.length - 1].montant : n(D.salaire);
+    const jours = sal.slice(-4).map((o) => {
+      const d = dayOf(o.date);
+      return d >= 25 ? d - dim(o.date.slice(0, 7)) : d;
+    });
+    M.payMin = jours.length ? Math.min.apply(null, jours) : 0;
+    M.payMax = jours.length ? Math.max.apply(null, jours) : 3;
+    const recu = sal.some((o) => o.mois === M.cur || o.date.slice(0, 7) === M.cur);
+    const payMonth = recu || M.day > M.payMax ? nextM(M.cur) : M.cur;
+    M.payDate = mdate(payMonth, Math.max(M.payMax, 1));
+    M.payDateMin = M.payMin <= 0 ? addDays(payMonth + '-01', M.payMin - 1) : mdate(payMonth, M.payMin);
+    M.joursAvantPaye = Math.max(1, diffDays(M.today, M.payDate));
+    M.salaireRecuCeMois = recu;
+    // fiche perso : salaire prévu par mois de versement (contrat, master, embauche)
+    const pf = (D.profil || []).find((p) => p.id === 'evan') || (D.profil || [])[0] || {};
+    ['revenus', 'faits', 'intouchables', 'regles', 'refus'].forEach((k) => {
+      if (typeof pf[k] === 'string') {
+        try {
+          pf[k] = JSON.parse(pf[k]);
+        } catch (e) {
+          pf[k] = [];
+        }
+      }
+    });
+    // l'aide d'un proche, si ta fiche en parle : un champ « aide_… » avec son état et sa date de fin
+    const cleAide = Object.keys(pf).find((k) => /^aide_/.test(k));
+    ['employeur', 'contrat', 'formation', 'logement', cleAide].filter(Boolean).forEach((k) => {
+      if (typeof pf[k] === 'string') {
+        try {
+          pf[k] = JSON.parse(pf[k]);
+        } catch (e) {
+          pf[k] = {};
+        }
+      }
+    });
+    M.profil = pf;
+    // idées qu'Evan a refusées : une seule source (sa fiche), lue par toute la page. Plus jamais reproposées.
+    M.refus = (Array.isArray(pf.refus) ? pf.refus : []).map((r) => {
+      let re = null;
+      try {
+        re = r.mots ? new RegExp(r.mots, 'i') : null;
+      } catch (e) {}
+      return Object.assign({}, r, {re, ids: Array.isArray(r.ids) ? r.ids : []});
+    });
+    // une aide finie n'est plus jamais présentée comme actuelle
+    M.aide = (cleAide && pf[cleAide]) || {};
+    M.aideFinie = /fini/i.test(String(M.aide.statut || ''));
+    M.salaireMois = (m) => {
+      const r = (pf.revenus || []).find((x) => String(x.du) <= m && m <= String(x.au || '9999-12'));
+      const ex =
+          D.sim && n(D.sim.extra) && m >= String(D.sim.extraDu || '') && m <= String(D.sim.extraAu || '9999-12') ? n(D.sim.extra) : 0,
+        sal = r ? n(r.net) : M.salaire,
+        dates =
+          D.sim && D.sim.plus
+            ? sum(
+                D.sim.plus.filter((x) => m >= x.du && m <= (x.au || '9999-12')),
+                (x) => n(x.v)
+              )
+            : 0;
+      return dates + (D.sim && n(D.sim.paye) && m > M.cur && sal < 1500 ? n(D.sim.paye) : sal) + ex;
+    };
+    // 5. prélèvements récurrents, dettes, rythme, fin de mois, projection
+    M.rec = detectRecurrents(M);
+    // la prévision vient de tes vraies dépenses : un scénario (« et si… ») garde celle d'aujourd'hui
+    M.prev = D.sim ? PREV : (PREV = prevision(M));
+    M.rythme = rythmes(M);
+    M.habitude = rythmeHabituel(M);
+    M.dettes = dettes(M);
+    M.fdm = finDeMois(M, 0);
+    M.proj = projection(M);
+    M.plan = planTenable(M);
+    M.traj = trajectoire(M);
+    return M;
+  }
+
+  // l'idée a-t-elle été refusée ? (par ses mots, ou par l'identifiant de la piste)
+  const refuse = (M, texte, id) =>
+    (M.refus || []).find((r) => (r.re && texte && r.re.test(String(texte))) || (id && r.ids.some((x) => String(id).indexOf(x) >= 0))) ||
+    null;
+
+  /* --- ce que tu vas dépenser : lu dans les moments de ton passé qui ressemblent à aujourd'hui (moteur/prevoir.js) --- */
+  let PREV = null,
+    REJEU = false;
+  // refaire le modèle sur d'autres données (un jour passé) sans toucher à la prévision d'aujourd'hui
+  function rejouer(D) {
+    const p = PREV;
+    REJEU = true;
+    try {
+      return buildModel(D);
+    } finally {
+      PREV = p;
+      REJEU = false;
+    }
+  }
+  // une dépense dictée, pas encore vue par la banque, change ton solde mais pas la prévision : la page et le widget disent la même chose
+  function prevision(M) {
+    if (!window.PREVOIR) return null;
+    const sure = {today: M.today, months: M.months, ops: M.ops.filter((o) => !o.dictee)};
+    try {
+      return window.PREVOIR.construire(sure, {
+        quotidien: QUOTIDIEN,
+        memoire: REJEU ? null : {lire: () => LS.get('budget-prevision', null), ecrire: (v) => LS.set('budget-prevision', v)},
+        recurrents: (ops, m) => detectRecurrents({ops, cur: m, today: m + '-01'})
+      });
+    } catch (e) {
+      console.error(e);
+      return null;
+    }
+  }
+
+  /* --- prélèvements récurrents détectés sur les relevés --- */
+  function detectRecurrents(M) {
+    const look = [];
+    let m = prevM(M.cur);
+    for (let i = 0; i < 4; i++) {
+      look.unshift(m);
+      m = prevM(m);
+    }
+    const variables = new Set(
+      GROUPES[1].cats.concat(GROUPES[2].cats, GROUPES[3].cats, ['À identifier', 'Autre', 'Shopping et équipement'])
+    );
+    const pool = M.ops.filter(
+      (o) => o.k === 'depense' && o.montant < 0 && !variables.has(o.cat) && (look.indexOf(o.mois) >= 0 || o.mois === M.cur)
+    );
+    const refunded = (o) =>
+      M.ops.some(
+        (p) => p.montant > 0 && p.cat === o.cat && Math.abs(p.montant + o.montant) < 0.01 && Math.abs(diffDays(o.date, p.date)) <= 5
+      );
+    const byCat = {};
+    pool.forEach((o) => {
+      if (!refunded(o)) (byCat[o.cat] = byCat[o.cat] || []).push(o);
+    });
+    const out = [];
+    Object.keys(byCat).forEach((cat) => {
+      const list = byCat[cat].slice().sort((a, b) => -a.montant - -b.montant);
+      const clusters = [];
+      list.forEach((o) => {
+        const a = -o.montant;
+        const c = clusters.find((c) => Math.abs(a - c.mean) / c.mean <= 0.12);
+        if (c) {
+          c.ops.push(o);
+          c.mean = sum(c.ops, (x) => -x.montant) / c.ops.length;
+        } else clusters.push({mean: a, ops: [o]});
+      });
+      clusters.forEach((c) => {
+        const byDay = c.ops.slice().sort((a, b) => dayOf(a.date) - dayOf(b.date));
+        const groups = [];
+        byDay.forEach((o) => {
+          const g = groups[groups.length - 1];
+          if (g && dayOf(o.date) - g.last <= 6) {
+            g.ops.push(o);
+            g.last = dayOf(o.date);
+          } else groups.push({ops: [o], last: dayOf(o.date)});
+        });
+        groups.forEach((g) => {
+          const seen = new Set(g.ops.filter((o) => look.indexOf(o.mois) >= 0).map((o) => o.mois));
+          const cur = g.ops.filter((o) => o.mois === M.cur);
+          const lastC = look[3],
+            prevC = look[2];
+          const ok = seen.size >= 3 || (seen.size >= 2 && seen.has(lastC) && (seen.has(prevC) || cur.length));
+          if (!ok) return;
+          const sorted = g.ops.slice().sort((a, b) => (a.date < b.date ? -1 : 1));
+          const lastOp = sorted[sorted.length - 1];
+          const tl = sorted.filter((o) => o.src === 't').pop();
+          const lib = tl ? tl.libelle : cat + (clusters.length > 1 || groups.length > 1 ? ' (' + eur(-lastOp.montant) + ')' : '');
+          out.push({
+            cat,
+            montant: r2(-lastOp.montant),
+            jour: Math.round(median(g.ops.map((o) => dayOf(o.date)))),
+            libelle: lib,
+            mois: Array.from(seen).sort(),
+            paid: cur.length ? cur[cur.length - 1] : null
+          });
+        });
+      });
+    });
+    out.forEach((r) => {
+      r.expected = mdate(M.cur, r.jour);
+      if (r.paid) r.statut = 'payé';
+      else if (diffDays(r.expected, M.today) > 7) r.statut = 'pas vu';
+      else if (r.expected <= M.today) r.statut = 'imminent';
+      else r.statut = 'attendu';
+    });
+    out.sort((a, b) => a.jour - b.jour);
+    return out;
+  }
+
+  /* --- rythmes de dépense de la vie quotidienne --- */
+  function rythmes(M) {
+    const quot = (o) => o.k === 'depense' && QUOTIDIEN.indexOf(o.cat) >= 0;
+    const since = addDays(M.today, -60);
+    const last60 = sum(
+      M.ops.filter((o) => quot(o) && o.date > since && o.date <= M.today),
+      (o) => -o.montant
+    );
+    const moisCourant = sum(
+      M.ops.filter((o) => quot(o) && o.mois === M.cur),
+      (o) => -o.montant
+    );
+    const pm = prevM(M.cur);
+    const moisPrec = sum(
+      M.ops.filter((o) => quot(o) && o.mois === pm),
+      (o) => -o.montant
+    );
+    // « comme d'habitude » : tout ce que tu as dépensé dans les moments qui ressemblent à celui-ci, imprévus compris
+    const J = M.joursAvantPaye,
+      habitude = M.prev
+        ? {id: 'hab', nom: "comme d'habitude", parJour: r2(M.prev.mediane(J) / J), base: r2(M.prev.mediane(J)), color: 'var(--c4)'}
+        : {id: '60', nom: 'au rythme des 60 derniers jours', parJour: r2(last60 / 60), base: last60, color: 'var(--c4)'};
+    const R = [
+      {
+        id: 'cur',
+        nom: 'au rythme de ' + MOISL[+M.cur.slice(5, 7) - 1],
+        parJour: r2(moisCourant / Math.max(M.day, 1)),
+        base: moisCourant,
+        color: 'var(--c3)'
+      },
+      habitude,
+      {id: 'prev', nom: 'au rythme de ' + MOISL[+pm.slice(5, 7) - 1], parJour: r2(moisPrec / dim(pm)), base: moisPrec, color: 'var(--c1)'}
+    ];
+    // imprévus moyens (santé, voiture, cadeaux...) sur les 3 derniers mois complets
+    const mm = [prevM(M.cur), prevM(prevM(M.cur)), prevM(prevM(prevM(M.cur)))];
+    const occ = M.ops.filter(
+      (o) => o.k === 'depense' && mm.indexOf(o.mois) >= 0 && QUOTIDIEN.indexOf(o.cat) < 0 && groupOf(o.cat).nom !== 'Charges fixes'
+    );
+    R.imprevusMois = r2(sum(occ, (o) => -o.montant) / 3);
+    return R;
+  }
+
+  /* --- rythme habituel : médiane de 6 mois, l'exceptionnel sorti et montré (une grosse dépense isolée ne gonfle plus ton rythme) --- */
+  function rythmeHabituel(M) {
+    const mois = [];
+    let m = prevM(M.cur);
+    for (let i = 0; i < 6; i++) {
+      if (M.stat[m]) mois.unshift(m);
+      m = prevM(m);
+    }
+    const vari = (o) => (o.k === 'depense' || o.k === 'rembachat') && groupOf(o.cat).nom !== 'Charges fixes';
+    const depuis = addDays(M.today, -365),
+      par = {};
+    M.ops.forEach((o) => {
+      if (vari(o) && o.montant < 0 && o.date >= depuis) (par[o.cat] = par[o.cat] || []).push(-o.montant);
+    });
+    // exceptionnel : au moins 60 €, et au moins 3 fois l'achat médian de la même catégorie sur un an
+    const exc = (o) => o.montant < 0 && -o.montant >= 60 && -o.montant >= 3 * median(par[o.cat] || [0]) && o.cat !== PERSO.enfant;
+    const R = mois.map((x) => {
+      const L = M.stat[x].ops.filter(vari),
+        E = L.filter(exc),
+        tot = -sum(L, (o) => o.montant),
+        ex = -sum(E, (o) => o.montant);
+      return {
+        m: x,
+        total: r2(tot),
+        exceptionnel: r2(ex),
+        ordinaire: r2(tot - ex),
+        ops: E.map((o) => ({date: o.date, libelle: o.libelle, cat: o.cat, montant: o.montant}))
+      };
+    });
+    const med = r2(median(R.map((x) => x.ordinaire)));
+    return {
+      mois: R,
+      mediane: med,
+      moyenne: R.length ? r2(sum(R, (x) => x.total) / R.length) : 0,
+      exceptionnelMois: R.length ? r2(sum(R, (x) => x.exceptionnel) / R.length) : 0
+    };
+  }
+
+  /* --- dettes : déjà rendu / reste --- */
+  function dettes(M) {
+    const ech = (M.D.echeances || []).filter((e) => e.type === 'dette');
+    const creds = {};
+    ech.forEach((e) => {
+      const c = e.beneficiaire || 'Autre';
+      creds[c] = creds[c] || {nom: c, reste: 0, rendu: 0, prochaines: []};
+      if (e.statut !== 'payé') {
+        creds[c].reste += n(e.montant);
+        creds[c].prochaines.push(e);
+      } else creds[c].rendu += n(e.montant);
+    });
+    // « Virement à ta tante (voiture) » : une dette rendue porte le nom de la personne, lu dans le libellé
+    const aQui = (t) => {
+      const m = /^virement à (?:ta |ton )?([^(]+)/i.exec(t || '');
+      return m ? m[1].trim().replace(/^./, (x) => x.toUpperCase()) : t || 'Autre';
+    };
+    M.ops
+      .filter((o) => o.k === 'dette')
+      .forEach((o) => {
+        const lib = (o.libelle || '').toLowerCase();
+        let c = Object.keys(creds).find((k) => lib.indexOf(k.toLowerCase()) >= 0);
+        if (!c) {
+          c = aQui(o.libelle);
+          creds[c] = creds[c] || {nom: c, reste: 0, rendu: 0, prochaines: []};
+        }
+        creds[c].rendu += -o.montant;
+        (creds[c].faits = creds[c].faits || []).push(o);
+      });
+    const list = Object.values(creds)
+      .map((c) =>
+        Object.assign(c, {total: c.rendu + c.reste, prochaines: c.prochaines.sort((a, b) => String(a.date).localeCompare(String(b.date)))})
+      )
+      .sort((a, b) => b.reste - a.reste);
+    return {list, rendu: sum(list, (c) => c.rendu), reste: sum(list, (c) => c.reste)};
+  }
+
+  /* --- obligations entre deux dates (exclu, inclus) --- */
+  function obligations(M, from, to) {
+    const out = [];
+    const recCats = new Set(M.rec.map((r) => r.cat));
+    let m = from.slice(0, 7);
+    const ech = (M.D.echeances || []).filter((e) => e.statut !== 'payé');
+    while (m <= to.slice(0, 7)) {
+      M.rec.forEach((r) => {
+        let d = mdate(m, r.jour),
+          sure = true,
+          note = 'prélèvement habituel';
+        if (m === M.cur) {
+          if (r.statut === 'payé' || r.statut === 'pas vu') return;
+          if (r.statut === 'imminent') {
+            d = addDays(M.today, 1);
+            note = 'habituellement le ' + r.jour + ', pas encore passé';
+          }
+        }
+        if (d > from && d <= to)
+          out.push({
+            date: d,
+            label: r.libelle + (m !== M.cur && from.slice(0, 7) === M.cur ? ' (celui de ' + MOISL[+m.slice(5, 7) - 1] + ')' : ''),
+            cat: r.cat,
+            montant: r.montant,
+            type: 'fixe',
+            note: m !== M.cur && from.slice(0, 7) === M.cur ? note + ', peut passer avant ta paye' : note,
+            sure
+          });
+      });
+      const echM = ech.filter((e) => String(e.date).slice(0, 7) === m);
+      (M.D.enveloppes || [])
+        .filter((e) => e.type === 'fixe' && e.debut && String(e.debut) <= m && !recCats.has(e.categorie))
+        .forEach((e) => {
+          if (echM.some((x) => x.type !== 'dette' && Math.abs(n(x.montant) - n(e.budget)) < 1)) return; // déjà dans tes échéances ; une dette du même montant n'est pas un loyer
+          const j = Math.round(n(e.jour)) || 5,
+            d = mdate(m, j);
+          if (d > from && d <= to)
+            out.push({
+              date: d,
+              label: e.categorie,
+              cat: e.categorie,
+              montant: n(e.budget),
+              type: 'prevu',
+              note: e.jour ? 'le ' + j + ' du mois' : 'date estimée',
+              sure: !!e.jour
+            });
+        });
+      echM.forEach((e) => {
+        const d = String(e.date).slice(0, 10);
+        if (d > from && d <= to)
+          out.push({
+            date: d,
+            label: nomDu(e),
+            cat: e.type === 'dette' ? 'Remboursement' : e.objet || '',
+            montant: n(e.montant),
+            type: e.type === 'dette' ? 'dette' : 'echeance',
+            note: e.type === 'dette' ? 'remboursement prévu' : 'échéance',
+            sure: true,
+            e
+          });
+      });
+      m = nextM(m);
+    }
+    return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  }
+
+  /* --- moteur fin de mois réelle --- */
+  function finDeMois(M, extra) {
+    const list = obligations(M, M.today, addDays(M.payDate, -1));
+    const tot = sum(list, (o) => o.montant);
+    const reste = r2(M.solde - tot - (extra || 0));
+    const jours = M.joursAvantPaye;
+    const scen = M.rythme.map((r) => {
+      const conso = r2(r.parJour * jours);
+      return {id: r.id, nom: r.nom, parJour: r.parJour, conso, soldePaye: r2(reste - conso), color: r.color};
+    });
+    // le plus probable : « comme d'habitude » (tout compté), sinon le premier rythme
+    return {list, tot: r2(tot), reste, jours, parJour: r2(reste / jours), scen, hab: scen.find((s) => s.id === 'hab') || scen[0]};
+  }
+
+  /* --- les suites possibles de ton compte, jour par jour : une par moment semblable, avec tes prélèvements et tes payes à leur date.
+   f = ta dépense par rapport à d'habitude (1 = pareil, 0,5 = moitié moins). --- */
+  function suites(M) {
+    if (M._suites !== undefined) return M._suites;
+    const P = M.prev;
+    if (!P) return (M._suites = null);
+    const J = M.fdm.jours,
+      T = P.H - 1,
+      C = P.chemins(),
+      fin = addDays(M.today, T),
+      bouge = {},
+      connu = new Float64Array(T + 1),
+      payes = [];
+    obligations(M, M.today, fin).forEach((o) => {
+      bouge[o.date] = (bouge[o.date] || 0) - o.montant;
+    });
+    for (let d = M.payDate; d <= fin; d = mdate(nextM(d.slice(0, 7)), Math.max(M.payMax, 1))) {
+      bouge[d] = (bouge[d] || 0) + M.salaireMois(d.slice(0, 7));
+      payes.push(diffDays(M.today, d));
+    }
+    for (let t = 0, s = M.solde; t <= T; t++) {
+      s += bouge[addDays(M.today, t)] || 0;
+      connu[t] = s;
+    }
+    // aujourd'hui compte pour un jour entier, comme dans « par jour »
+    const h = (t) => (t <= 0 ? 0 : t < J ? (t * J) / Math.max(1, J - 1) : Math.min(P.H, t + 1));
+    const lire = (c, x) => {
+      const i = Math.floor(x),
+        j = Math.min(P.H, i + 1);
+      return c[i] + (c[j] - c[i]) * (x - i);
+    };
+    const vie = C.map((c) => {
+        const l = new Float64Array(T + 1);
+        for (let t = 0; t <= T; t++) l[t] = lire(c, h(t));
+        return l;
+      }),
+      n = vie.length;
+    const S = {T, J, connu, payes, h, vie, n, jour: (t) => addDays(M.today, t), clair: payes.length ? payes[payes.length - 1] - 1 : T};
+    S.solde = (q, t, f) => connu[t] - (f == null ? 1 : f) * vie[q][t];
+    S.bande = (t, f) => {
+      const L = Float64Array.from(vie, (l) => connu[t] - (f == null ? 1 : f) * l[t]).sort(),
+        q = window.PREVOIR.quantile;
+      return {lo: q(L, 0.1), me: q(L, 0.5), hi: q(L, 0.9)};
+    };
+    // la veille de la paye qui suit le jour t : c'est jusque-là que ton argent doit tenir
+    S.fin = (t) => {
+      const p = payes.find((x) => x > t);
+      return p == null ? T : p - 1;
+    };
+    // chance d'être sous zéro ce jour-là
+    S.risque = (t, f) => {
+      f = f == null ? 1 : f;
+      let k = 0;
+      for (let q = 0; q < n; q++) if (connu[t] - f * vie[q][t] < 0) k++;
+      return k / n;
+    };
+    // chance de passer sous zéro au moins un jour, de t à la veille de la paye suivante, avec un achat fait le jour t
+    S.risqueDes = (t, prix, f) => {
+      f = f == null ? 1 : f;
+      const z = S.fin(t);
+      let k = 0;
+      for (let q = 0; q < n; q++) {
+        const l = vie[q];
+        for (let i = t; i <= z; i++)
+          if (connu[i] - f * l[i] - prix < 0) {
+            k++;
+            break;
+          }
+      }
+      return k / n;
+    };
+    // la dépense à ne pas dépasser (en part de ton habitude) pour que le risque reste acceptable ; null : même sans rien dépenser, ça ne passe pas
+    S.effort = (t, prix, sur) => {
+      if (S.risqueDes(t, prix, 1) <= sur) return 1;
+      if (S.risqueDes(t, prix, 0) > sur) return null;
+      let a = 0,
+        b = 1;
+      for (let i = 0; i < 12; i++) {
+        const m = (a + b) / 2;
+        if (S.risqueDes(t, prix, m) <= sur) a = m;
+        else b = m;
+      }
+      return a;
+    };
+    return (M._suites = S);
+  }
+  const SUR = 0.15; // au-delà de 15 chances sur 100 de passer sous zéro, je ne dis plus « oui »
+  /* --- un achat : pour chaque jour où tu pourrais le faire, la chance qu'il te mette sous zéro avant la paye suivante --- */
+  function jugerAchat(M, prix, f) {
+    const S = suites(M);
+    if (!S) return null;
+    const jours = [];
+    for (let t = 0; t <= S.clair; t++) jours.push({t, date: S.jour(t), risque: S.risqueDes(t, prix, f), sans: S.risqueDes(t, 0, f)});
+    const sur = jours.find((j) => j.risque <= SUR) || null,
+      mini = Math.min(...jours.map((j) => j.risque)),
+      moins = jours.find((j) => j.risque <= mini + 0.005),
+      auj = jours[0];
+    return {
+      prix,
+      jours,
+      sur,
+      moins,
+      meilleur: sur || moins,
+      auj,
+      verdict: auj.risque <= SUR ? 'oui' : auj.risque <= 0.35 ? 'juste' : 'non'
+    };
+  }
+  /* une chance, dite comme on la dit : « 7 chances sur 10 », « 1 chance sur 20 » */
+  // un nom de prélèvement et son prix, sans écrire deux fois le même montant
+  const avecPrix = (l, v) => {
+    const nu = (t) => String(t).replace(/[\u00a0\u202f\s]/g, '');
+    return esc(l) + (nu(l).indexOf(nu(eur(v))) >= 0 ? '' : ' (' + eur(v) + ')');
+  };
+  // le point le plus bas des n prochains mois si tu tiens tes enveloppes
+  function plusBas(M, n) {
+    let r = null;
+    M.traj.A.slice(0, n).forEach((v, i) => {
+      if (!r || v < r.v) r = {m: M.traj.months[i], v};
+    });
+    return r;
+  }
+  // ce qui est sorti du compte, et de quoi c'est fait : vivre, les projets payés à part, les dettes rendues
+  function decoupe(L) {
+    const R = {tot: 0, vie: 0, projets: 0, dettes: 0, rendus: 0, noms: []};
+    L.forEach((o) => {
+      if (isInterne(o.cat) || o.k === 'revenu' || o.k === 'pret') return;
+      if (o.montant > 0) {
+        if (o.k !== 'dette') R.rendus += o.montant;
+        return;
+      }
+      R.tot -= o.montant;
+      if (o.k === 'projet') {
+        R.projets -= o.montant;
+        if (R.noms.indexOf(o.cat) < 0) R.noms.push(o.cat);
+      } else if (o.k === 'dette') R.dettes -= o.montant;
+      else R.vie -= o.montant;
+    });
+    ['tot', 'vie', 'projets', 'dettes', 'rendus'].forEach((k) => (R[k] = r2(R[k])));
+    R.dit = [
+      [R.vie, ' pour vivre'],
+      [R.projets, R.noms.length === 1 ? ' de ' + R.noms[0].toLowerCase() : ' de projets'],
+      [R.dettes, ' de dettes rendues']
+    ]
+      .filter((x) => x[0] > 0.004)
+      .map((x) => eur(x[0]) + x[1])
+      .join(', ');
+    return R;
+  }
+  const sorti = (M, m) => decoupe(M.ops.filter((o) => o.mois === m));
+  function chances(p) {
+    if (p < 0.005) return 'presque aucune chance';
+    if (p > 0.955) return 'presque sûr';
+    if (p < 0.37)
+      return (
+        '1 chance sur ' +
+        [100, 50, 30, 20, 15, 12, 10, 8, 7, 6, 5, 4, 3].reduce((a, b) => (Math.abs(1 / b - p) < Math.abs(1 / a - p) ? b : a))
+      );
+    if (p >= 0.45 && p < 0.55) return '1 chance sur 2';
+    return Math.min(9, Math.round(p * 10)) + ' chances sur 10';
+  }
+  // la même chose en phrase : « tu as 7 chances sur 10 de passer sous zéro » (gras : mot clé en gras)
+  function sousZero(p, gras) {
+    const g = (t) => (gras ? '<b>' + t + '</b>' : t);
+    return p < 0.005
+      ? "tu n'as " + g('presque aucune chance') + ' de passer sous zéro'
+      : p > 0.955
+        ? 'tu passes ' + g('presque à coup sûr') + ' sous zéro'
+        : 'tu as ' + g(chances(p)) + ' de passer sous zéro';
+  }
+
+  /* --- projection mois par mois --- */
+  // à partir de l'embauche, la vie courante coûte plus cher : la même règle pour les 6 premiers mois et pour la suite
+  const embauche = (M) => {
+    const pf = M.profil,
+      r = (pf.revenus || []).find((x) => n(x.net) >= 1500);
+    return {m: r ? String(r.du) : '2029-10', plus: pf.hausse_train_de_vie_embauche != null ? n(pf.hausse_train_de_vie_embauche) : 0.3};
+  };
+  const vieMois = (M, m, base) => {
+    const v = M.D.sim && M.D.sim.vieM;
+    return v && m >= v.du && m <= (v.au || '9999-12') ? n(v.v) : base;
+  };
+  function projection(M) {
+    const env = M.D.enveloppes || [];
+    const budVar =
+      M.D.sim && M.D.sim.vie != null
+        ? n(M.D.sim.vie)
+        : sum(
+            env.filter((e) => e.type === 'variable'),
+            (e) => n(e.budget)
+          );
+    // dépenses réelles hors charges fixes et projets, moyenne des 2 derniers mois complets + mois en cours extrapolé
+    const m1 = prevM(M.cur),
+      m2 = prevM(m1);
+    const varReel = (s) => (s ? s.dep - (s.grp['Charges fixes'] || 0) : 0);
+    const curX = (varReel(M.stat[M.cur]) / Math.max(M.day, 1)) * dim(M.cur);
+    const reel = r2((varReel(M.stat[m1]) + varReel(M.stat[m2]) + curX) / 3);
+    const base = M.fdm.scen[0].soldePaye; // fin de mois au rythme actuel
+    const rows = [];
+    let a = base,
+      b = M.fdm.scen[1].soldePaye;
+    let m = M.payDate.slice(0, 7);
+    for (let i = 0; i < 6; i++) {
+      const from = addDays(m + '-01', -1),
+        to = mdate(m, dim(m));
+      const obl = obligations(M, from, to).filter(
+        (o) => !(m === M.payDate.slice(0, 7) && o.date < M.payDate && M.fdm.list.some((x) => x.date === o.date && x.label === o.label))
+      );
+      const fixe = r2(
+        sum(
+          obl.filter((o) => o.type === 'fixe' || o.type === 'prevu'),
+          (o) => o.montant
+        )
+      );
+      const ech = r2(
+        sum(
+          obl.filter((o) => o.type === 'echeance'),
+          (o) => o.montant
+        )
+      );
+      const det = r2(
+        sum(
+          obl.filter((o) => o.type === 'dette'),
+          (o) => o.montant
+        )
+      );
+      const sal = M.salaireMois(m);
+      const cher = m >= embauche(M).m ? 1 + embauche(M).plus : 1,
+        vA = r2(vieMois(M, m, budVar) * cher),
+        vB = r2(vieMois(M, m, reel) * cher);
+      const finA = r2(a + sal - fixe - ech - det - vA);
+      const finB = r2(b + sal - fixe - ech - det - vB);
+      rows.push({m, debutA: a, salaire: sal, fixe, ech, det, varA: vA, varB: vB, finA, finB, obl});
+      a = finA;
+      b = finB;
+      m = nextM(m);
+    }
+    return {rows, budVar, reel, base};
+  }
+
+  /* --- plan des mois tendus : vie courante tenable sans passer sous 20 € --- */
+  function vieTenable(rows, start, detOf) {
+    let cum = start - 20,
+      v = Infinity,
+      worst = null;
+    rows.forEach((r, i) => {
+      cum += r.salaire - r.fixe - r.ech - (detOf ? detOf(r) : r.det);
+      const x = cum / (i + 1);
+      if (x < v) {
+        v = x;
+        worst = r.m;
+      }
+    });
+    return {v: r2(Math.max(v, 0)), brut: r2(v), worst};
+  }
+  function planTenable(M) {
+    const P = M.proj;
+    const rows = P.rows.slice(0, 5);
+    return {rows, base: vieTenable(rows, P.base), env: P.budVar, reel: P.reel};
+  }
+
+  /* --- trajectoire longue : salaire prévu (fiche), charges, dettes, vie courante --- */
+  function trajectoire(M) {
+    const P = M.proj,
+      hireM = embauche(M).m,
+      infl = embauche(M).plus;
+    const last = P.rows[P.rows.length - 1];
+    const months = P.rows.map((r) => r.m),
+      A = P.rows.map((r) => r.finA),
+      B = P.rows.map((r) => r.finB),
+      S = P.rows.map((r) => r.salaire),
+      O = P.rows.map((r) => r.fixe + r.ech + r.det);
+    let a = last.finA,
+      b = last.finB,
+      m = nextM(last.m);
+    while (m <= '2034-12') {
+      const out = sum(obligations(M, addDays(m + '-01', -1), mdate(m, dim(m))), (o) => o.montant);
+      const sal = M.salaireMois(m),
+        k = m >= hireM ? 1 + infl : 1;
+      a = r2(a + sal - out - vieMois(M, m, P.budVar) * k);
+      b = r2(b + sal - out - vieMois(M, m, P.reel) * k);
+      months.push(m);
+      A.push(a);
+      B.push(b);
+      S.push(sal);
+      O.push(out);
+      m = nextM(m);
+    }
+    const first = (arr, v) => {
+      const i = arr.findIndex((x) => x >= v);
+      return i >= 0 ? months[i] : null;
+    };
+    const at = (arr, mm) => {
+      const i = months.indexOf(mm);
+      return i >= 0 ? arr[i] : null;
+    };
+    return {months, A, B, S, O, hireM, infl, first, at};
+  }
+  const ageAt = (M, m) => {
+    const b = M.profil.ne_le;
+    if (!b) return null;
+    const y = +m.slice(0, 4) - +b.slice(0, 4);
+    return +m.slice(5, 7) >= +b.slice(5, 7) ? y : y - 1;
+  };
+
+  /* ================= graphiques ================= */
+  // chaque courbe se redessine avec son écran : quand il s'ouvre, quand une carte se déplie, quand la fenêtre change de taille
+  const RENDERERS = []; // {v : l'écran, f : le dessin}
+  let VUE_DE = '';
+  function onResize(fn) {
+    RENDERERS.push({v: VUE_DE, f: fn});
+    fn();
+  }
+  const redessiner = (v) =>
+    RENDERERS.forEach((x) => {
+      if (!v || !x.v || x.v === v) x.f();
+    });
+  // ce qui est dessiné pendant f appartient à l'écran v
+  function dansVue(v, f) {
+    const avant = VUE_DE;
+    VUE_DE = v || '';
+    try {
+      return f();
+    } finally {
+      VUE_DE = avant;
+    }
+  }
+  function oublierVue(v) {
+    for (let i = RENDERERS.length - 1; i >= 0; i--) if (!v || RENDERERS[i].v === v) RENDERERS.splice(i, 1);
+  }
+  let rt;
+  window.addEventListener('resize', () => {
+    clearTimeout(rt);
+    rt = setTimeout(() => redessiner(window.NEO ? VIEW : ''), 120);
+  });
+  function tipShow(el, x, y, html) {
+    let t = el.querySelector('.tip');
+    if (!t) {
+      t = document.createElement('div');
+      t.className = 'tip';
+      el.appendChild(t);
+    }
+    t.innerHTML = html;
+    t.hidden = false;
+    const w = el.clientWidth;
+    const tw = t.offsetWidth || 180;
+    t.style.left = Math.max(0, Math.min(w - tw, x - tw / 2)) + 'px';
+    t.style.top = Math.max(0, y - (t.offsetHeight || 50) - 10) + 'px';
+  }
+  function tipHide(el) {
+    const t = el.querySelector('.tip');
+    if (t) t.hidden = true;
+  }
+  const niceMax = (v) => {
+    if (v <= 0) return 10;
+    const p = Math.pow(10, Math.floor(Math.log10(v)));
+    const f = v / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+  };
+  const kfmt = (v) =>
+    (Math.abs(v) >= 1000 ? (Math.round(v / 100) / 10).toString().replace('.', ',') + ' k€' : Math.round(v) + ' €').replace('-', '−');
+
+  /* barres empilées + ligne(s), sélection au toucher */
+  function stackChart(el, rows, opts) {
+    opts = opts || {};
+    let sel = opts.sel != null ? opts.sel : -1;
+    function draw() {
+      const W = Math.max(el.clientWidth, 280),
+        H = opts.h || 240,
+        pl = 44,
+        pr = 8,
+        pt = 12,
+        pb = 26;
+      const tops = rows.map((r) =>
+        Math.max(
+          sum(r.parts, (p) => Math.max(p.v, 0)),
+          ...(r.lines || []).map((l) => l.v)
+        )
+      );
+      const max = niceMax(Math.max(...tops, 1));
+      const iw = W - pl - pr,
+        ih = H - pt - pb,
+        bw = iw / rows.length;
+      const y = (v) => pt + ih - (v / max) * ih;
+      let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(opts.label || 'graphique') + '">';
+      for (let i = 0; i <= 4; i++) {
+        const v = (max * i) / 4;
+        s +=
+          '<line x1="' +
+          pl +
+          '" x2="' +
+          (W - pr) +
+          '" y1="' +
+          y(v) +
+          '" y2="' +
+          y(v) +
+          '" stroke="var(--grid)"/><text x="' +
+          (pl - 6) +
+          '" y="' +
+          (y(v) + 4) +
+          '" text-anchor="end">' +
+          kfmt(v) +
+          '</text>';
+      }
+      const step = Math.ceil(rows.length / Math.floor(iw / 42));
+      rows.forEach((r, i) => {
+        let acc = 0;
+        const x = pl + i * bw + bw * 0.15,
+          w = bw * 0.7;
+        if (i === sel) s += '<rect x="' + (pl + i * bw) + '" y="' + pt + '" width="' + bw + '" height="' + ih + '" fill="var(--soft)"/>';
+        r.parts.forEach((p) => {
+          if (p.v <= 0) return;
+          const h = (p.v / max) * ih;
+          s +=
+            '<rect x="' +
+            x +
+            '" y="' +
+            (y(acc) - h) +
+            '" width="' +
+            w +
+            '" height="' +
+            Math.max(h - 1, 0.5) +
+            '" fill="' +
+            p.color +
+            '" rx="2"' +
+            (sel >= 0 && i !== sel ? ' opacity=".45"' : '') +
+            '/>';
+          acc += p.v;
+        });
+        if (i % step === 0)
+          s += '<text x="' + (pl + i * bw + bw / 2) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(r.label) + '</text>';
+      });
+      ((rows[0] && rows[0].lines) || []).forEach((l0, li) => {
+        const pts = rows.map((r, i) => pl + i * bw + bw / 2 + ',' + y(r.lines[li].v)).join(' ');
+        s +=
+          '<polyline points="' +
+          pts +
+          '" fill="none" stroke="' +
+          l0.color +
+          '" stroke-width="2.5"' +
+          (l0.dash ? ' stroke-dasharray="5 4"' : '') +
+          '/>';
+        rows.forEach((r, i) => {
+          s +=
+            '<circle cx="' +
+            (pl + i * bw + bw / 2) +
+            '" cy="' +
+            y(r.lines[li].v) +
+            '" r="' +
+            (i === sel ? 4.5 : 2.5) +
+            '" fill="' +
+            l0.color +
+            '"/>';
+        });
+      });
+      s += '<rect x="' + pl + '" y="0" width="' + iw + '" height="' + H + '" fill="transparent" class="hit"/></svg>';
+      el.innerHTML = s;
+      const svg = el.querySelector('svg');
+      const idx = (ev) => {
+        const b = svg.getBoundingClientRect();
+        const px = ((ev.clientX - b.left) * W) / b.width;
+        return Math.max(0, Math.min(rows.length - 1, Math.floor((px - pl) / bw)));
+      };
+      const show = (i) => {
+        const r = rows[i];
+        const b = svg.getBoundingClientRect();
+        const sc = b.width / W;
+        let h = '<b>' + esc(r.title || r.label) + '</b>';
+        r.parts.forEach((p) => {
+          if (p.v) h += '<br>' + esc(p.name) + ' : ' + eur0(p.v);
+        });
+        (r.lines || []).forEach((l) => {
+          h += '<br>' + esc(l.name) + ' : ' + eur0(l.v);
+        });
+        tipShow(el, (pl + i * bw + bw / 2) * sc, y(tops[i]) * sc, h);
+      };
+      svg.addEventListener('pointermove', (ev) => {
+        if (ev.pointerType === 'mouse') show(idx(ev));
+      });
+      svg.addEventListener('pointerleave', () => tipHide(el));
+      svg.addEventListener('click', (ev) => {
+        const i = idx(ev);
+        sel = i;
+        draw();
+        show(i);
+        if (opts.onPick) opts.onPick(i);
+      });
+    }
+    onResize(draw);
+  }
+
+  /* courbes (une ou plusieurs séries), avec repères */
+  function lineChart(el, labels, series, opts) {
+    opts = opts || {};
+    function draw() {
+      const W = Math.max(el.clientWidth, 280),
+        H = opts.h || 220,
+        pl = 48,
+        pr = 10,
+        pt = 14,
+        pb = 26;
+      const all = [].concat(...series.map((s) => s.v)).concat([0]);
+      let mx = Math.max(...all),
+        mn = Math.min(...all, 0);
+      const st = niceMax((mx - mn) / 4 || 10);
+      mn = Math.floor(mn / st) * st;
+      mx = Math.ceil(mx / st) * st;
+      if (mx === mn) mx = mn + st;
+      const iw = W - pl - pr,
+        ih = H - pt - pb,
+        k = labels.length;
+      const x = (i) => pl + (k <= 1 ? iw / 2 : (i * iw) / (k - 1));
+      const y = (v) => pt + ih - ((v - mn) / (mx - mn)) * ih;
+      let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(opts.label || 'courbe') + '">';
+      for (let v = mn; v <= mx + 1e-9; v += st) {
+        s +=
+          '<line x1="' +
+          pl +
+          '" x2="' +
+          (W - pr) +
+          '" y1="' +
+          y(v) +
+          '" y2="' +
+          y(v) +
+          '" stroke="var(--grid)"/><text x="' +
+          (pl - 6) +
+          '" y="' +
+          (y(v) + 4) +
+          '" text-anchor="end">' +
+          kfmt(v) +
+          '</text>';
+      }
+      if (mn < 0 || opts.zero)
+        s +=
+          '<line x1="' +
+          pl +
+          '" x2="' +
+          (W - pr) +
+          '" y1="' +
+          y(0) +
+          '" y2="' +
+          y(0) +
+          '" stroke="var(--mut)" stroke-width="1.5" stroke-dasharray="6 4"/>';
+      (opts.marks || []).forEach((mk) => {
+        s +=
+          '<line x1="' +
+          x(mk.i) +
+          '" x2="' +
+          x(mk.i) +
+          '" y1="' +
+          pt +
+          '" y2="' +
+          (pt + ih) +
+          '" stroke="var(--mut)" stroke-dasharray="3 3"/><text x="' +
+          (x(mk.i) + 4) +
+          '" y="' +
+          (pt + 10) +
+          '">' +
+          esc(mk.t) +
+          '</text>';
+      });
+      const step = Math.ceil(k / Math.floor(iw / 48));
+      // la dernière date est toujours écrite, calée au bord ; celle d'avant s'efface si elle la touche
+      labels.forEach((l, i) => {
+        const bout = i === k - 1 && k > 1;
+        if (!bout && (i % step !== 0 || (k > 1 && x(k - 1) - x(i) < 62))) return;
+        s +=
+          '<text x="' +
+          (bout ? W - 2 : x(i)) +
+          '" y="' +
+          (H - 8) +
+          '" text-anchor="' +
+          (bout ? 'end' : 'middle') +
+          '">' +
+          esc(l) +
+          '</text>';
+      });
+      series.forEach((se) => {
+        const pts = se.v.map((v, i) => x(i) + ',' + y(v)).join(' ');
+        if (se.area)
+          s +=
+            '<polygon points="' +
+            x(0) +
+            ',' +
+            y(Math.max(mn, 0)) +
+            ' ' +
+            pts +
+            ' ' +
+            x(k - 1) +
+            ',' +
+            y(Math.max(mn, 0)) +
+            '" fill="' +
+            se.color +
+            '" opacity=".12"/>';
+        s +=
+          '<polyline points="' +
+          pts +
+          '" fill="none" stroke="' +
+          se.color +
+          '" stroke-width="2.5" stroke-linejoin="round"' +
+          (se.dash ? ' stroke-dasharray="6 4"' : '') +
+          '/>';
+        se.v.forEach((v, i) => {
+          if (v < 0 && opts.negDots !== false) s += '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="3" fill="var(--bad)"/>';
+        });
+      });
+      s += '<line class="cur" x1="0" x2="0" y1="' + pt + '" y2="' + (pt + ih) + '" stroke="var(--ink)" opacity="0"/>';
+      s += '<rect x="' + pl + '" y="0" width="' + iw + '" height="' + H + '" fill="transparent"/></svg>';
+      el.innerHTML = s;
+      const svg = el.querySelector('svg'),
+        cur = svg.querySelector('.cur');
+      const idx = (ev) => {
+        const b = svg.getBoundingClientRect();
+        const px = ((ev.clientX - b.left) * W) / b.width;
+        return Math.max(0, Math.min(k - 1, Math.round((px - pl) / (iw / Math.max(k - 1, 1)))));
+      };
+      const show = (i) => {
+        const b = svg.getBoundingClientRect();
+        const sc = b.width / W;
+        cur.setAttribute('x1', x(i));
+        cur.setAttribute('x2', x(i));
+        cur.setAttribute('opacity', '.4');
+        let h = '<b>' + esc((opts.titles || labels)[i]) + '</b>';
+        series.forEach((se) => {
+          h += '<br>' + esc(se.name) + ' : ' + eur(se.v[i]);
+        });
+        if (opts.extra && opts.extra[i]) h += '<br>' + opts.extra[i];
+        tipShow(el, x(i) * sc, y(Math.max(...series.map((se) => se.v[i]))) * sc, h);
+      };
+      svg.addEventListener('pointermove', (ev) => show(idx(ev)));
+      svg.addEventListener('click', (ev) => show(idx(ev)));
+      svg.addEventListener('pointerleave', () => {
+        tipHide(el);
+        cur.setAttribute('opacity', '0');
+      });
+    }
+    onResize(draw);
+    return draw;
+  }
+
+  function donut(el, parts, onPick, mot) {
+    const tot = sum(parts, (p) => p.v) || 1;
+    let a = -Math.PI / 2,
+      s = '<svg viewBox="0 0 220 220" style="max-width:240px;margin:0 auto" role="img" aria-label="répartition">';
+    parts.forEach((p, i) => {
+      const f = p.v / tot,
+        a2 = a + f * Math.PI * 2;
+      const L = f > 0.5 ? 1 : 0;
+      const P = (t, r) => 110 + r * Math.cos(t) + ' ' + (110 + r * Math.sin(t));
+      s +=
+        '<path data-i="' +
+        i +
+        '" d="M ' +
+        P(a, 100) +
+        ' A 100 100 0 ' +
+        L +
+        ' 1 ' +
+        P(a2 - 0.0001, 100) +
+        ' L ' +
+        P(a2 - 0.0001, 62) +
+        ' A 62 62 0 ' +
+        L +
+        ' 0 ' +
+        P(a, 62) +
+        ' Z" fill="' +
+        p.color +
+        '" stroke="var(--card)" stroke-width="2" style="cursor:pointer"/>';
+      a = a2;
+    });
+    s +=
+      '<text x="110" y="106" text-anchor="middle" style="font:700 20px Space Grotesk,Inter,sans-serif;fill:var(--ink)">' +
+      eur0(tot) +
+      '</text><text x="110" y="128" text-anchor="middle">' +
+      (mot || 'dépensés') +
+      '</text></svg>';
+    el.innerHTML = s;
+    el.querySelectorAll('path').forEach((p) => p.addEventListener('click', () => onPick && onPick(+p.getAttribute('data-i'))));
+  }
+  function spark(vals, color) {
+    const W = 90,
+      H = 24,
+      mx = Math.max(...vals, 1);
+    const k = vals.length;
+    const pts = vals.map((v, i) => (k <= 1 ? W / 2 : (i * W) / (k - 1)) + ',' + (H - 2 - (v / mx) * (H - 4))).join(' ');
+    return (
+      '<svg width="' +
+      W +
+      '" height="' +
+      H +
+      '" viewBox="0 0 ' +
+      W +
+      ' ' +
+      H +
+      '" aria-hidden="true"><polyline points="' +
+      pts +
+      '" fill="none" stroke="' +
+      (color || 'var(--c1)') +
+      '" stroke-width="2"/></svg>'
+    );
+  }
+  function gauge(p, mark, color, center, label, sub) {
+    const r = 52,
+      c = Math.PI * r,
+      v = Math.max(0, Math.min(p, 1));
+    let s =
+      '<svg viewBox="0 0 140 84" aria-hidden="true"><path d="M18 74 A52 52 0 0 1 122 74" fill="none" stroke="var(--soft)" stroke-width="13" stroke-linecap="round"/><path d="M18 74 A52 52 0 0 1 122 74" fill="none" stroke="' +
+      color +
+      '" stroke-width="13" stroke-linecap="round" stroke-dasharray="' +
+      c * v +
+      ' ' +
+      c +
+      '"/>';
+    if (mark != null) {
+      const t = Math.PI * (1 - Math.max(0, Math.min(mark, 1)));
+      s +=
+        '<line x1="' +
+        (70 + 42 * Math.cos(t)) +
+        '" y1="' +
+        (74 - 42 * Math.sin(t)) +
+        '" x2="' +
+        (70 + 62 * Math.cos(t)) +
+        '" y2="' +
+        (74 - 62 * Math.sin(t)) +
+        '" stroke="var(--ink)" stroke-width="2.5"/>';
+    }
+    s +=
+      '<text x="70" y="70" text-anchor="middle" style="font:700 19px Space Grotesk,Inter,sans-serif;fill:var(--ink)">' +
+      esc(center) +
+      '</text></svg>';
+    return '<div class="gauge">' + s + '<b>' + esc(label) + '</b><small>' + esc(sub) + '</small></div>';
+  }
+  const colorPct = (p) => (p > 1 ? 'var(--bad)' : p >= 0.85 ? 'var(--warn)' : 'var(--g)');
+  const pill = (t, c) => '<span class="pill ' + (c || '') + '">' + esc(t) + '</span>';
+  const row = (l, r, sub, cls) =>
+    '<div class="row ' +
+    (cls || '') +
+    '"><span class="l">' +
+    l +
+    (sub ? '<span class="sub">' + sub + '</span>' : '') +
+    '</span><span class="r">' +
+    r +
+    '</span></div>';
+  // à droite : un montant reste sur une ligne, une phrase peut en prendre plusieurs
+  const det = (sumL, sumR, inner, open) => {
+    const long =
+      String(sumR || '')
+        .replace(/<[^>]+>|&[a-z]+;/g, ' ')
+        .trim().length > 22;
+    return (
+      '<details' +
+      (open ? ' open' : '') +
+      '><summary><span class="l">' +
+      sumL +
+      '</span>' +
+      (sumR ? '<span class="r' + (long ? ' long' : '') + '">' + sumR + '</span>' : '') +
+      '</summary><div class="in">' +
+      inner +
+      '</div></details>'
+    );
+  };
+  const opLine = (o, withDate) =>
+    '<div class="op"><span>' +
+    esc(o.libelle) +
+    '<span class="sub">' +
+    (withDate ? fjj(o.date) + ' · ' : '') +
+    esc(o.cat) +
+    (o.note ? ' · ' + esc(o.note) : '') +
+    '</span></span><span class="r ' +
+    (o.montant > 0 ? 'pos' : '') +
+    '">' +
+    (o.montant > 0 ? '+' : '') +
+    eur(o.montant) +
+    '</span></div>';
+
+  /* ================= dépôt privé : la page lit data.json et écrit tes envois dans ton dépôt GitHub privé ================= */
+  // Le dépôt est privé : seul ton jeton (créé par toi, limité à budget-data) lit tes chiffres. Aucune tâche automatique ne le voit.
+  const DEPOT = {owner: 'evanRaguel', repo: 'budget-data', branch: 'main', dir: 'envois', data: 'data.json'};
+  const DEPOT_API = 'https://api.github.com/repos/' + DEPOT.owner + '/' + DEPOT.repo;
+  const iphone = () => /iPhone|iPad|iPod/.test(navigator.userAgent || '');
+  const tok = () => {
+    try {
+      return localStorage.getItem('budget-tok') || '';
+    } catch (e) {
+      return '';
+    }
+  };
+  // un jeton par appareil : GitHub refuse deux jetons du même nom
+  const TOKEN_URL =
+    'https://github.com/settings/personal-access-tokens/new?name=' +
+    encodeURIComponent('Page budget ' + (iphone() ? 'iPhone' : 'PC') + ' ' + todayISO().slice(8) + '-' + todayISO().slice(5, 7)) +
+    '&description=' +
+    encodeURIComponent('Ma page budget : lit et écrit seulement dans budget-data') +
+    '&target_name=' +
+    DEPOT.owner +
+    '&expires_in=366&contents=write';
+  let OUVERT = false,
+    DEPOT_ERR = '',
+    HORS_LIGNE = false; // OUVERT : la page montre les chiffres de ton dépôt
+  const direct = () => OUVERT && !!tok();
+  const whyGH = (st, verbe) => {
+    if (st === 401) return 'jeton refusé ou expiré';
+    if (st === 403 || st === 404)
+      return (
+        "le jeton n'a pas le droit de " +
+        verbe +
+        ' dans budget-data (choisis « Only select repositories » → budget-data, et « Contents : Read and write »)'
+      );
+    return st >= 500 || st === 429 ? 'GitHub est en panne (erreur ' + st + ')' : 'erreur GitHub ' + st;
+  };
+  let RAW = null,
+    SIMT = 0,
+    SIMS = null;
+  const LS = {
+    get: (k, d) => {
+      try {
+        const v = localStorage.getItem(k);
+        return v == null ? d : JSON.parse(v);
+      } catch (e) {
+        return d;
+      }
+    },
+    set: (k, v) => {
+      try {
+        localStorage.setItem(k, JSON.stringify(v));
+      } catch (e) {}
+    }
+  };
+  const u8b64 = (u) => {
+    let s = '';
+    for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
+  const b64u = (txt) => u8b64(new TextEncoder().encode(txt));
+  const deb64u = (b) => new TextDecoder().decode(Uint8Array.from(atob(String(b).replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+  function gh(path, opt, t, raw) {
+    const h = {Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', Authorization: 'Bearer ' + (t || tok())};
+    if (opt && opt.body) h['Content-Type'] = 'application/json';
+    if (opt && opt.si) h['If-None-Match'] = opt.si;
+    return fetch(DEPOT_API + path, Object.assign({cache: 'no-store'}, opt || {}, {headers: h}));
+  }
+  // « rien de neuf depuis cette version ? » : GitHub répond en un mot, sans renvoyer tout le fichier
+  async function chargerDepot(t, entier) {
+    const garde = entier ? null : copieLocale(),
+      si = garde && LS.get('budget-etag', ''),
+      r = await gh('/contents/' + DEPOT.data + '?ref=' + DEPOT.branch, si ? {si} : null, t, true);
+    if (si && r.status === 304) return garde;
+    if (!r.ok) {
+      const e = new Error('depot');
+      e.status = r.status;
+      // la faute de GitHub, pas celle du jeton : on garde les chiffres de l'appareil
+      e.panne = r.status >= 500 || r.status === 429 || (r.status === 403 && !!r.headers && r.headers.get('x-ratelimit-remaining') === '0');
+      throw e;
+    }
+    const txt = await r.text();
+    if (si && !txt) return chargerDepot(t, true); // un vieux navigateur qui rend le « rien de neuf » en réponse vide
+    const D = JSON.parse(txt);
+    try {
+      localStorage.removeItem('budget-etag'); // la version n'est retenue que si la copie est bien écrite
+      localStorage.setItem('budget-cache', txt);
+      const v = r.headers && r.headers.get && r.headers.get('etag');
+      if (v) LS.set('budget-etag', v);
+    } catch (e) {}
+    return D;
+  }
+  async function testerJeton(t) {
+    try {
+      const m = await gh('', null, t); // le dépôt lui-même : 404 = ce jeton ne le voit pas (dépôt privé)
+      if (!m.ok) return {ok: false, why: whyGH(m.status, 'lire')};
+      const r = await gh('/contents/' + DEPOT.data + '?ref=' + DEPOT.branch, null, t, true);
+      if (r.status === 404)
+        return {ok: false, why: "ton dépôt n'a pas encore tes données : ton agent les y met, réessaie dans quelques minutes"};
+      if (!r.ok) return {ok: false, why: whyGH(r.status, 'lire')};
+      const id = 'ping-' + Date.now().toString(36);
+      const w = await gh(
+        '/contents/' + DEPOT.dir + '/' + id + '.json',
+        {
+          method: 'PUT',
+          body: JSON.stringify({
+            message: 'Test de la page',
+            content: b64u(JSON.stringify({id, type: 'ping', at: new Date().toISOString(), data: {}})),
+            branch: DEPOT.branch
+          })
+        },
+        t
+      );
+      if (!w.ok) return {ok: false, why: whyGH(w.status, 'écrire')};
+      return {ok: true};
+    } catch (e) {
+      return {ok: false, why: 'pas de réseau'};
+    }
+  }
+  const lienPerso = () => location.origin + location.pathname + '#t=' + tok();
+  const qrHTML = (txt) =>
+    window.QR
+      ? '<div style="background:#fff;padding:12px;border-radius:12px;max-width:260px;margin:10px 0">' +
+        window.QR.svg(txt) +
+        "</div><p class=\"note\">Scanne-le avec l'appareil photo de ton iPhone, ouvre le lien dans Safari, puis Partager → « Sur l'écran d'accueil ». Ne montre ce code à personne : il ouvre tes chiffres.</p>"
+      : '<p class="note">QR code indisponible : copie ce lien sur ton iPhone.</p><input type="text" readonly value="' +
+        esc(txt) +
+        '" style="width:100%">';
+  const tokCree = () => {
+    try {
+      return localStorage.getItem('budget-tok-at') || '';
+    } catch (e) {
+      return '';
+    }
+  };
+  const EV = {remote: [], at: 0, err: '', lu: null};
+  // réponses rapides : le robot de ton dépôt privé (GitHub Actions + Claude Code) écrit reponses/<réf>.json 2 à 3 minutes après ta question
+  const REP = {list: LS.get('budget-rep', {}), timer: 0, evts: [], attendait: false};
+  const RAPIDE_MIN = 10; // au-delà, la page renvoie au passage horaire de ton agent
+  // état du robot (reponses/_etat.json, écrit après chaque réponse) : sans ta clé Claude, la page n'annonce pas 2 à 3 minutes
+  REP.etat = LS.get('budget-rep-etat', null);
+  const tms = (s) => Date.parse(s) || 0;
+  const sansCle = () => !!(REP.etat && REP.etat.cle === false);
+  const cleRefusee = () => sansCle() && REP.etat.etat === 'cle_refusee';
+  function poserEtat(x) {
+    if (!x || typeof x.cle !== 'boolean') return false;
+    if (REP.etat && tms(REP.etat.dernier_essai) > tms(x.dernier_essai)) return false; // plus ancien que ce qu'on sait déjà
+    const ch = !REP.etat || REP.etat.cle !== x.cle || REP.etat.etat !== x.etat || REP.etat.message !== x.message;
+    REP.etat = x;
+    LS.set('budget-rep-etat', x);
+    return ch;
+  }
+  async function lireEtatRobot() {
+    if (!direct()) return false;
+    try {
+      const r = await gh('/contents/reponses/_etat.json?ref=' + DEPOT.branch, null, null, true);
+      return r.ok ? poserEtat(JSON.parse(await r.text())) : false;
+    } catch (e) {
+      return false;
+    }
+  }
+  /* ---------- ta banque en direct (robot banque.yml de ton dépôt privé, lecture seule) ---------- */
+  const BANQ = {etat: LS.get('budget-bq-etat', null), ops: LS.get('budget-bq-ops', null)};
+  async function lireBanque() {
+    if (!direct()) return false;
+    const lire = async (f) => {
+      try {
+        const r = await gh('/contents/banque/' + f + '?ref=' + DEPOT.branch, null, null, true);
+        return r.ok ? JSON.parse(await r.text()) : null;
+      } catch (e) {
+        return null;
+      }
+    };
+    const e = await lire('etat.json');
+    if (!e) return false;
+    let ch = !BANQ.etat || BANQ.etat.maj !== e.maj;
+    BANQ.etat = e;
+    LS.set('budget-bq-etat', e);
+    if (e.dernier && (!BANQ.ops || BANQ.ops.maj !== e.dernier)) {
+      const o = await lire('operations.json');
+      if (o && Array.isArray(o.operations)) {
+        BANQ.ops = o;
+        LS.set('budget-bq-ops', o);
+        ch = true;
+      }
+    }
+    return ch;
+  }
+  // opérations lues chez ta banque et pas encore dans tes données : ajoutées tout de suite, jamais deux fois
+  function fusionBanque(D) {
+    const O = BANQ.ops;
+    if (!O || !Array.isArray(O.operations) || !BANQ.etat || !BANQ.etat.dernier) return D;
+    const P = ((BANQ.etat.comptes || []).find((c) => c.principal) || {}).id,
+      T = (D.transactions = D.transactions || []),
+      hm = new Set((D.historique || []).map((h) => h.mois)),
+      pris = new Set(),
+      J = (x, y) => Math.abs(diffDays(String(x).slice(0, 10), String(y).slice(0, 10)));
+    O.operations
+      .filter((o) => (!P || o.compte === P) && !o.connue && !hm.has(String(o.date_banque).slice(0, 7)))
+      .forEach((o) => {
+        if (T.some((t) => t.id === o.id)) return;
+        const d = T.find(
+          (t) =>
+            !t.provisoire &&
+            t.source !== 'page' &&
+            !pris.has(t.id) &&
+            Math.abs(n(t.montant) - n(o.montant)) < 0.01 &&
+            Math.min(J(t.date_banque || t.date, o.date_banque), J(t.date, o.date)) <= 4
+        );
+        if (d) {
+          pris.add(d.id);
+          return;
+        }
+        T.push({
+          id: o.id,
+          date: o.date,
+          date_banque: o.date_banque,
+          libelle: o.marchand ? o.marchand + (o.ville ? ' (' + o.ville + ')' : '') : o.libelle,
+          montant: o.montant,
+          categorie: o.categorie || 'À identifier',
+          source: 'banque',
+          provisoire: !!o.en_attente,
+          note: 'Lu en direct chez ta banque : « ' + o.libelle + ' ».' + (o.pourquoi ? ' Catégorie : ' + o.pourquoi + '.' : '')
+        });
+      });
+    const s = (O.soldes || []).find((x) => x.principal) || (O.soldes || [])[0],
+      so = (D.soldes || [])
+        .slice()
+        .sort((x, y) => String(x.date).localeCompare(String(y.date)))
+        .pop();
+    if (s && (!so || String(s.date) >= String(so.date).slice(0, 10)))
+      D.soldes = (D.soldes || []).concat([
+        {id: 'banque-direct', date: s.date, solde: n(s.montant), source: 'ta banque en direct, lue ' + fdt(O.maj)}
+      ]);
+    return D;
+  }
+
+  // ce qu'une réponse ou une erreur du robot apprend sur ta clé
+  const etatDe = (x) =>
+    x.reponse
+      ? {cle: true, etat: 'ok', message: 'les réponses rapides marchent', dernier_essai: x.repondu_le}
+      : {cle: !/^cle_/.test(x.code || ''), etat: x.code || 'autre', message: x.erreur, dernier_essai: x.ecrit_le};
+  async function lireReponse(id) {
+    try {
+      const r = await gh('/contents/reponses/' + encodeURIComponent(id) + '.json?ref=' + DEPOT.branch, null, null, true);
+      if (!r.ok) return null;
+      const x = JSON.parse(await r.text());
+      return x && x.id === id && (x.reponse || x.erreur) ? x : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  async function suivreReponses() {
+    clearTimeout(REP.timer);
+    REP.timer = 0;
+    if (!direct()) return;
+    const now = Date.now();
+    Object.keys(REP.list).forEach((k) => {
+      const x = REP.list[k];
+      if (!x || now - Date.parse(x.repondu_le || x.ecrit_le || 0) > 3 * 864e5) delete REP.list[k];
+    });
+    const Q = (REP.evts || []).filter(
+      (e) => e.type === 'question' && e.sent === true && !REP.list[e.id] && now - Date.parse(e.at) < 2 * 864e5
+    );
+    let ch = false;
+    for (const e of Q.slice(0, 5)) {
+      const x = await lireReponse(e.id);
+      if (x) {
+        REP.list[e.id] = x;
+        poserEtat(etatDe(x));
+        ch = true;
+      }
+    }
+    LS.set('budget-rep', REP.list);
+    const vivantes = Q.filter((e) => !REP.list[e.id] && Date.now() - Date.parse(e.at) < RAPIDE_MIN * 60e3);
+    if (ch || (REP.attendait && !vivantes.length)) refresh();
+    REP.attendait = vivantes.length > 0;
+    if (vivantes.length && document.visibilityState !== 'hidden') REP.timer = setTimeout(suivreReponses, 10000);
+  }
+  const evLocal = () => LS.get('budget-ev', []);
+  const evSave = (L) => LS.set('budget-ev', L.slice(-200));
+  const evId = () => 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  // un envoi à la fois (deux écritures simultanées sur la branche se gênent : 409), 3 essais si GitHub est occupé
+  let QP = Promise.resolve();
+  function pousser(ev) {
+    const p = QP.then(() => pousser1(ev));
+    QP = p.catch(() => {});
+    return p;
+  }
+  async function pousser1(ev) {
+    if (!direct()) return {ok: false, why: 'dépôt privé pas connecté'};
+    let last = {ok: false, why: 'pas de réseau'};
+    for (let essai = 0; essai < 3; essai++) {
+      if (essai) await new Promise((res) => setTimeout(res, 700 * essai));
+      try {
+        const content = b64u(
+          JSON.stringify({id: ev.id, type: ev.type, at: ev.at, data: ev.data, appareil: iphone() ? 'iPhone' : 'ordinateur'})
+        );
+        const r = await gh('/contents/' + DEPOT.dir + '/' + ev.id + '.json', {
+          method: 'PUT',
+          body: JSON.stringify({message: 'Envoi ' + ev.type + ' ' + ev.id, content, branch: DEPOT.branch})
+        });
+        // 422 : le fichier existe déjà, donc l'envoi est déjà parti
+        if (r.ok || r.status === 422) {
+          const L = evLocal();
+          const x = L.find((e) => e.id === ev.id);
+          if (x) {
+            x.sent = true;
+            evSave(L);
+          }
+          return {ok: true};
+        }
+        last = {ok: false, code: r.status, why: whyGH(r.status, 'écrire')};
+        if (!(r.status === 409 || r.status >= 500)) return last;
+      } catch (e) {
+        last = {ok: false, why: 'pas de réseau'};
+      }
+    }
+    return last;
+  }
+  async function envoyer(type, data) {
+    const ev = {id: evId(), type, at: new Date().toISOString(), data, sent: false};
+    const L = evLocal();
+    L.push(ev);
+    evSave(L);
+    const r = await pousser(ev);
+    refresh();
+    return r;
+  }
+  // plusieurs envois d'un coup : la page les compte tout de suite, ils partent ensuite l'un après l'autre.
+  async function envoyerLot(L) {
+    if (!L.length) return {ok: true, ids: []};
+    const E = L.map((x) => ({id: evId(), type: x.type, at: new Date().toISOString(), data: x.data, sent: false}));
+    evSave(evLocal().concat(E));
+    refresh();
+    let r = {ok: true};
+    for (const ev of E) {
+      r = await pousser(ev);
+      if (!r.ok) break;
+    }
+    refresh();
+    return Object.assign({ids: E.map((ev) => ev.id)}, r);
+  }
+  const bilanEnvoi = (r, okTxt) => (r.ok ? okTxt : 'Pas encore parti (' + r.why + ') : gardé ici, je réessaie tout seul.');
+  async function renvoyer() {
+    for (const ev of evLocal().filter((e) => !e.sent)) {
+      const r = await pousser(ev);
+      if (!r.ok) return;
+    }
+  }
+  async function lireInbox(force) {
+    if (!direct()) return false;
+    if (!force && Date.now() - EV.at < 60000) return false;
+    EV.at = Date.now();
+    try {
+      const r = await gh('/contents/' + DEPOT.dir + '?ref=' + DEPOT.branch);
+      let files = [];
+      if (r.ok) files = (await r.json()).filter((f) => /\.json$/.test(f.name) && !/^ping-/.test(f.name));
+      else if (r.status !== 404) {
+        EV.err = whyGH(r.status, 'lire');
+        return false;
+      }
+      const cache = LS.get('budget-evc', {}),
+        keep = {},
+        out = [];
+      for (const f of files.slice(0, 80)) {
+        let ev = cache[f.sha];
+        if (!ev) {
+          const g = await gh('/contents/' + DEPOT.dir + '/' + encodeURIComponent(f.name) + '?ref=' + DEPOT.branch, null, null, true);
+          if (!g.ok) continue;
+          try {
+            ev = JSON.parse(await g.text());
+          } catch (e) {
+            continue;
+          }
+        }
+        if (ev && ev.id) {
+          keep[f.sha] = ev;
+          out.push(ev);
+        }
+      }
+      LS.set('budget-evc', keep);
+      const sig = (a) =>
+        a
+          .map((e) => e.id)
+          .sort()
+          .join(',');
+      const ch = sig(out) !== sig(EV.remote);
+      EV.remote = out;
+      EV.err = '';
+      EV.lu = new Date();
+      return ch;
+    } catch (e) {
+      EV.err = 'pas de réseau';
+      return false;
+    }
+  }
+  // envois pas encore intégrés par l'agent : ceux du dépôt + ceux gardés sur cet appareil
+  function evenements(D) {
+    const done = new Set(D.inbox_traites || []);
+    const by = {};
+    EV.remote.forEach((e) => {
+      by[e.id] = Object.assign({}, e, {sent: true});
+    });
+    const now = Date.now();
+    const L = evLocal().filter(
+      (e) => !done.has(e.id) && now - Date.parse(e.at) < 30 * 864e5 && !(e.sent && EV.lu && !by[e.id] && now - Date.parse(e.at) > 2 * 864e5)
+    );
+    evSave(L);
+    L.forEach((e) => {
+      if (!by[e.id]) by[e.id] = e;
+    });
+    return Object.keys(by)
+      .map((k) => by[k])
+      .filter((e) => !done.has(e.id) && e.type !== 'ping')
+      .sort((a, b) => (a.at < b.at ? -1 : 1));
+  }
+  const CATS_PLUS = [
+    'Revenus',
+    'Revenus en plus',
+    'Remboursement',
+    'Virement interne',
+    'Restauration rapide',
+    'Abonnements et achats en ligne',
+    'Jeux vidéo',
+    'Shopping et équipement',
+    'Transports',
+    'Cadeaux',
+    'À identifier'
+  ];
+  const categories = (D) =>
+    Array.from(
+      new Set(
+        (D.enveloppes || [])
+          .map((e) => e.categorie)
+          .filter(Boolean)
+          .concat(CATS_PLUS)
+      )
+    ).sort((a, b) => a.localeCompare(b, 'fr'));
+  // une dépense saisie sur la page disparaît dès que la banque l'enregistre (même montant, entre la veille et 4 jours après).
+  // Une opération de la banque en remplace une seule, la plus proche en date, et hérite de la catégorie choisie par Evan.
+  function dedupProvisoires(D) {
+    const T = D.transactions || [],
+      saisie = (t) => t.source === 'page' || (t.provisoire && t.source !== 'banque'),
+      banque = T.filter((t) => !saisie(t)),
+      pris = new Set(),
+      parties = new Set();
+    const paires = [];
+    T.filter(saisie).forEach((t) => {
+      const mt = n(t.montant),
+        d0 = String(t.date || '');
+      banque.forEach((x) => {
+        if ((t.sauf || []).includes(x.id)) return;
+        if (Math.abs(n(x.montant) - mt) < 0.01 && String(x.date) >= addDays(d0, -1) && String(x.date) <= addDays(d0, 4))
+          paires.push({t, x, e: Math.abs(diffDays(x.date, d0))});
+      });
+    });
+    paires
+      .sort((a, b) => a.e - b.e)
+      .forEach(({t, x}) => {
+        if (pris.has(x) || parties.has(t)) return;
+        pris.add(x);
+        parties.add(t);
+        // ce que tu as dit de ta dépense passe avant la lecture automatique du libellé (sauf si tu as corrigé l'opération depuis)
+        if (t.categorie && t.categorie !== 'À identifier' && x.modifie_par !== 'Evan') {
+          x.categorie = t.categorie;
+          x.a_confirmer = false;
+          x.question = '';
+        }
+      });
+    if (parties.size) D.transactions = T.filter((t) => !parties.has(t));
+  }
+  function appliquer(D, E) {
+    D.transactions = D.transactions || [];
+    E.forEach((e) => {
+      const d = e.data || {};
+      if (e.type === 'categorie') {
+        const t = d.id && D.transactions.find((x) => x.id === d.id);
+        if (t)
+          Object.assign(t, {
+            categorie: d.categorie,
+            a_confirmer: false,
+            question: '',
+            precision_evan: d.precision || t.precision_evan || ''
+          });
+        else
+          (D.historique || []).forEach((h) =>
+            (h.operations || []).forEach((o) => {
+              if (o.date === d.date && Math.abs(n(o.montant) - n(d.montant)) < 0.01 && o.libelle === d.libelle) o.categorie = d.categorie;
+            })
+          );
+      } else if (e.type === 'depense') {
+        D.transactions.push({
+          id: e.id,
+          date: d.date,
+          libelle: d.libelle || 'Dépense saisie sur la page',
+          montant: -Math.abs(n(d.montant)),
+          categorie: d.categorie || 'À identifier',
+          source: 'page',
+          provisoire: true,
+          sauf: d.sauf || undefined,
+          note: 'Saisie sur la page, en attente de la banque.'
+        });
+      } else if (e.type === 'annule') {
+        // dépense saisie par erreur (page ou Siri) : seule une opération provisoire est retirée, jamais une opération de la banque
+        D.transactions = D.transactions.filter((t) => !(t.id === d.id && (t.source === 'page' || t.provisoire)));
+      } else if (e.type === 'action') {
+        const a = (D.actions || []).find((x) => x.id === d.id);
+        if (a) a.fait = true;
+      } else if (e.type === 'reponse') {
+        const q = (D.apprendre || []).find((x) => x.id === d.id);
+        if (q && q.statut !== 'répondu') {
+          q.statut = 'envoyé';
+          q.reponse = d.reponse;
+        }
+      } else if (e.type === 'question') {
+        const x = REP.list[e.id];
+        D.questions = (D.questions || []).concat([
+          Object.assign(
+            {id: e.id, texte: d.texte, date: e.at, statut: 'envoyée', appareil: d.appareil || null},
+            x && x.reponse
+              ? {
+                  statut: 'répondu',
+                  reponse: x.reponse,
+                  repondu_le: x.repondu_le,
+                  rapide: true,
+                  verdict: x.verdict,
+                  change: x.change,
+                  apprend: x.apprend
+                }
+              : x && x.erreur
+                ? {erreur_rapide: x.erreur, erreur_code: x.code || ''}
+                : {}
+          )
+        ]);
+      } else if (e.type === 'solde' && d.solde != null) {
+        const w = new Date(e.at),
+          jour = new Intl.DateTimeFormat('en-CA', {timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit'}).format(w);
+        const h = w.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit', timeZone: TZ}).replace(':', ' h ');
+        D.soldes = (D.soldes || []).concat([
+          {id: e.id, date: jour, solde: n(d.solde), solde_banque: n(d.solde), source: 'toi, appli de ta banque à ' + h}
+        ]);
+      }
+    });
+    dedupProvisoires(D);
+    return D;
+  }
+  function refresh() {
+    if (!RAW) return;
+    const D = JSON.parse(JSON.stringify(RAW));
+    D.events = evenements(RAW);
+    REP.evts = D.events;
+    fusionBanque(D);
+    appliquer(D, D.events);
+    render(D);
+    route();
+  }
+  function toast(msg) {
+    let t = $('toast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'toast';
+      t.className = 'toast';
+      document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toast.h);
+    toast.h = setTimeout(() => {
+      t.hidden = true;
+    }, 4000);
+  }
+  // prochain passage de l'agent qui lit tes envois : toutes les heures à h 27, de 7 h 27 à 23 h 27 (heure de Guadeloupe = UTC−4 toute l'année)
+  function prochainPassage() {
+    const now = new Date(Date.now() - 4 * 3600e3),
+      mins = now.getUTCHours() * 60 + now.getUTCMinutes();
+    const T = Array.from({length: 17}, (_, i) => (7 + i) * 60 + 27),
+      t = T.find((x) => x > mins + 2),
+      v = t == null ? T[0] : t;
+    return Math.floor(v / 60) + ' h ' + String(v % 60).padStart(2, '0') + (t == null ? ' demain' : '');
+  }
+  // mise à jour manquée ? data.json doit avoir été refait après chaque passage complet (8 h 27, 13 h 27, 21 h 27), à 45 min près
+  function enRetard(gen) {
+    const loc = Date.now() - 4 * 3600e3,
+      now = new Date(loc),
+      mins = now.getUTCHours() * 60 + now.getUTCMinutes();
+    const T = [8 * 60 + 27, 13 * 60 + 27, 21 * 60 + 27].filter((x) => x + 45 <= mins);
+    const dernier = T.length ? T[T.length - 1] : 21 * 60 + 27 - 1440; // hier soir
+    const jour0 = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) + 4 * 3600e3;
+    return Date.parse(gen) < jour0 + (dernier - 5) * 60e3;
+  }
+  const fdt = (s) => {
+    if (!s) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(s))) return fj(String(s));
+    const d = new Date(s);
+    if (isNaN(d)) return esc(String(s));
+    return (
+      d.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', timeZone: TZ}) +
+      ' à ' +
+      d.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit', timeZone: TZ}).replace(':', ' h ')
+    );
+  };
+  const evLabel = (e) => {
+    const d = e.data || {};
+    if (e.type === 'question') return 'Question : ' + (d.texte || '');
+    if (e.type === 'reponse') return 'Réponse « ' + (d.reponse || '') + ' » à : ' + (d.question || d.id || '');
+    if (e.type === 'categorie')
+      return 'Catégorie : ' + (d.libelle || '') + ' → ' + (d.categorie || '') + (d.precision ? ' (' + d.precision + ')' : '');
+    if (e.type === 'action') return 'Fait : ' + (d.texte || d.id || '');
+    if (e.type === 'depense')
+      return (
+        'Dépense : ' +
+        eur(n(d.montant)) +
+        (d.libelle ? ' · ' + d.libelle : '') +
+        ' (' +
+        (d.categorie || '') +
+        ')' +
+        (/Siri/.test(e.appareil || '') ? ', dictée à Siri' : '')
+      );
+    if (e.type === 'annule')
+      return (
+        'Annulation : ' +
+        eur(n(d.montant)) +
+        (d.libelle ? ' · ' + d.libelle : '') +
+        (/^\d{4}-\d{2}-\d{2}/.test(String(d.date || '')) ? ' du ' + fj(String(d.date).slice(0, 10)) : '') +
+        ' retirée'
+      );
+    if (e.type === 'solde')
+      return (
+        'Solde de ta banque : ' + eur(n(d.solde)) + (d.ecart ? ' (écart de ' + eur(n(d.ecart)) + ' avec ta page)' : ' (égal à ta page)')
+      );
+    if (e.type === 'releve')
+      return (
+        'Relevé CSV : ' +
+        plural(n(d.nb), 'opération') +
+        (d.du ? ' du ' + fj(d.du) + ' au ' + fj(d.au) : '') +
+        (d.manquantes && d.manquantes.length ? ', ' + plural(d.manquantes.length, 'manquante') : '')
+      );
+    if (e.type === 'ticket')
+      return 'Ticket de caisse' + (d.magasin ? ' : ' + d.magasin : '') + (d.montant ? ' (' + eur(n(d.montant)) + ')' : '');
+    return e.type;
+  };
+  const installee = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+
+  /* bouton « changer la catégorie » : formulaire dans la page (canal direct) ou mail déjà rempli */
+  const catBtn = (o, label) =>
+    '<button type="button" class="ghost catbtn" data-id="' +
+    esc(o.id || '') +
+    '" data-l="' +
+    esc(o.libelle) +
+    '" data-d="' +
+    esc(o.date) +
+    '" data-m="' +
+    n(o.montant) +
+    '" data-c="' +
+    esc(o.cat) +
+    '">' +
+    label +
+    '</button>';
+  document.addEventListener('click', (ev) => {
+    const b = ev.target && ev.target.closest ? ev.target.closest('.catbtn') : null;
+    if (!b) return;
+    ev.preventDefault();
+    const o = {
+      id: b.getAttribute('data-id'),
+      libelle: b.getAttribute('data-l'),
+      date: b.getAttribute('data-d'),
+      montant: n(b.getAttribute('data-m')),
+      cat: b.getAttribute('data-c')
+    };
+    const nx = b.nextElementSibling;
+    if (nx && nx.classList.contains('catf')) {
+      nx.remove();
+      return;
+    }
+    const f = document.createElement('div');
+    f.className = 'catf';
+    f.innerHTML =
+      '<select>' +
+      categories(RAW || {})
+        .map((c) => '<option' + (c === o.cat ? ' selected' : '') + '>' + esc(c) + '</option>')
+        .join('') +
+      '</select><input type="text" placeholder="Précision (facultatif) : ex. deux paquets, cadeau pour…"><button type="button">Envoyer à mon agent</button>';
+    b.insertAdjacentElement('afterend', f);
+    f.querySelector('button').addEventListener('click', async () => {
+      f.querySelector('button').disabled = true;
+      const r = await envoyer('categorie', {
+        id: o.id,
+        mois: o.id ? undefined : o.mois,
+        libelle: o.libelle,
+        date: o.date,
+        montant: o.montant,
+        ancienne: o.cat,
+        categorie: f.querySelector('select').value,
+        precision: f.querySelector('input').value.trim()
+      });
+      toast(bilanEnvoi(r, 'Catégorie changée, comptée tout de suite.'));
+    });
+  });
+
+  /* ---------- Agent ---------- */
+  // ligne « Réponses en 2 à 3 minutes » de l'onglet Agent, d'après le dernier passage du robot
+  const SECRETS_URL = 'https://github.com/' + DEPOT.owner + '/' + DEPOT.repo + '/settings/secrets/actions';
+  function etatRapide() {
+    const E = REP.etat;
+    if (!E) return '';
+    const a = (u, t) => '<a href="' + u + '" target="_blank" rel="noopener">' + t + '</a>';
+    if (E.cle === false)
+      return row(
+        'Réponses en 2 à 3 minutes',
+        cleRefusee() ? pill('en panne', 'bad') : pill('pas encore', 'mut'),
+        cleRefusee()
+          ? '<span class="neg">Ta clé Claude est refusée ou expirée</span> : sur ton PC, tape « claude setup-token », puis remplace CLAUDE_CODE_OAUTH_TOKEN dans ' +
+              a(SECRETS_URL, 'ton dépôt') +
+              ". D'ici là, je te réponds au prochain passage"
+          : 'Il manque ta clé Claude : sur ton PC, tape « claude setup-token », puis colle la clé dans ' +
+              a(SECRETS_URL + '/new', 'ton dépôt') +
+              " sous le nom CLAUDE_CODE_OAUTH_TOKEN. D'ici là, je te réponds au prochain passage"
+      );
+    return row(
+      'Réponses en 2 à 3 minutes',
+      pill('en marche', ''),
+      E.etat === 'ok'
+        ? 'avec ton abonnement Claude, dépenses en attente comprises'
+        : 'dernier essai : ' + esc(E.message || '') + (E.dernier_essai ? ' (' + fdt(E.dernier_essai) + ')' : '')
+    );
+  }
+  function renderAgent(M) {
+    const E = M.D.events || [];
+    const hhmm = (d) => d.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit', timeZone: TZ}).replace(':', ' h ');
+    let c;
+    {
+      const cree = tokCree(),
+        fin = cree ? addDays(cree, 365) : '',
+        reste = fin ? Math.round((Date.parse(fin) - Date.now()) / 864e5) : 999;
+      c =
+        '<h2>Ton dépôt privé : connecté</h2><p class="note">Tes réponses, questions, catégories, actions faites et dépenses partent tout de suite dans ton dépôt GitHub privé, visible par toi seul, et comptent déjà sur cette page. Tes questions ont leur réponse ici ' +
+        (sansCle() ? 'au prochain passage de ton agent, vers ' + prochainPassage() : 'en 2 à 3 minutes') +
+        ". Ton agent lit le reste toutes les heures, de 7 h 27 à 23 h 27, l'intègre à tes données et t'envoie une notification dans Claude.</p>" +
+        row(
+          'En attente de ton agent',
+          String(E.length),
+          E.length ? 'déjà comptés ici ; intégrés vers ' + prochainPassage() : 'rien en attente'
+        ) +
+        row(
+          'Prochain passage de ton agent',
+          prochainPassage(),
+          "puis toutes les heures jusqu'à 23 h 27 ; alertes de ta banque lues 14 minutes avant chaque passage"
+        ) +
+        etatRapide() +
+        row(
+          'Dernière lecture de ton dépôt',
+          EV.lu ? hhmm(EV.lu) : '—',
+          EV.err
+            ? '<span class="neg">' + esc(EV.err) + '</span>'
+            : HORS_LIGNE
+              ? '<span class="neg">' + esc(DEPOT_ERR) + ' : chiffres gardés sur cet appareil</span>'
+              : "privé : ton jeton seul l'ouvre"
+        ) +
+        (fin
+          ? row(
+              'Ton jeton',
+              "jusqu'au " +
+                new Date(fin + 'T12:00:00Z').toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric', timeZone: TZ}) +
+                ' environ',
+              reste < 31
+                ? '<span class="neg">Bientôt expiré : recrée-le avec <a href="' +
+                    TOKEN_URL +
+                    '" target="_blank" rel="noopener">ce lien</a> et colle-le ici.</span>'
+                : "GitHub le désactive au bout d'un an ; je te préviens ici un mois avant"
+            )
+          : '') +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="ghost" id="gh-test">Tester</button>' +
+        (iphone() ? '' : '<button type="button" class="ghost" id="gh-qr">QR code pour ton iPhone</button>') +
+        '<button type="button" class="ghost" id="gh-off">Retirer le jeton de cet appareil</button></div><div id="gh-qrbox" hidden></div>' +
+        '<div class="two" style="grid-template-columns:1fr auto;margin-top:10px"><input type="password" id="gh-tok" autocomplete="off" placeholder="Nouveau jeton (github_pat_…)"><button type="button" id="gh-on">Remplacer</button></div><p class="note" id="gh-msg" style="margin-top:8px"></p>';
+    }
+    if (!installee())
+      c +=
+        "<h3>Installe ta page comme une appli</h3><p class=\"note\">Sur iPhone : bouton Partager, puis « Sur l'écran d'accueil ». Elle s'ouvre alors en plein écran, même sans réseau, et Safari ne peut plus effacer ton accès après 7 jours sans visite. L'appli installée a son propre stockage : ouvre-la depuis le QR code de ton PC (touche Q), pas depuis une page déjà ouverte.</p>";
+    $('canal').innerHTML = c;
+    const msg = (t) => {
+      if ($('gh-msg')) $('gh-msg').textContent = t;
+    };
+    if ($('gh-on'))
+      $('gh-on').onclick = async () => {
+        $('gh-on').disabled = true;
+        const bon = await essayerJeton($('gh-tok').value, msg);
+        $('gh-on').disabled = false;
+        if (!bon) return;
+        toast('Dépôt privé connecté sur cet appareil.');
+        LOADED = '';
+        start();
+      };
+    if ($('gh-test'))
+      $('gh-test').onclick = async () => {
+        msg('Test en cours…');
+        const r = await testerJeton(tok());
+        msg(r.ok ? 'Tout marche : ton dépôt privé répond, en lecture et en écriture.' : 'Échec : ' + r.why + '.');
+      };
+    if ($('gh-qr'))
+      $('gh-qr').onclick = () => {
+        const b = $('gh-qrbox');
+        if (!b.hidden) {
+          b.hidden = true;
+          b.innerHTML = '';
+          return;
+        }
+        b.innerHTML = qrHTML(lienPerso());
+        b.hidden = false;
+      };
+    if ($('gh-off'))
+      $('gh-off').onclick = () => {
+        const b = $('gh-off');
+        if (b.dataset.sure) {
+          retirerJeton();
+          location.reload();
+          return;
+        }
+        b.dataset.sure = '1';
+        b.textContent = 'Touche encore pour confirmer';
+        if (installee()) msg("L'icône de l'écran d'accueil garde ton lien : supprime-la aussi.");
+        setTimeout(() => {
+          b.dataset.sure = '';
+          b.textContent = 'Retirer le jeton de cet appareil';
+        }, 5000);
+      };
+    // discussion
+    const Q = (M.D.questions || [])
+      .slice()
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
+      .slice(0, 40);
+    const attente = (q) => {
+      if (q.erreur_rapide && q.erreur_code !== 'cle_absente')
+        return (
+          'Réponse rapide impossible : ' + q.erreur_rapide + '. Je te réponds ici au prochain passage, vers ' + prochainPassage() + '.'
+        );
+      if (q.statut !== 'envoyée') return 'Réponse en préparation.';
+      if (q.erreur_code === 'cle_absente' || sansCle())
+        return 'Reçu. Je te réponds ici au prochain passage, vers ' + prochainPassage() + ', avec tes vrais chiffres.';
+      if (Date.now() - Date.parse(q.date) < RAPIDE_MIN * 60e3)
+        return 'Reçu. Ta réponse arrive ici dans 2 à 3 minutes, avec les chiffres de cette page.';
+      return "La réponse rapide n'est pas arrivée. Je te réponds ici au prochain passage, vers " + prochainPassage() + '.';
+    };
+    $('convo').innerHTML = Q.length
+      ? Q.map(
+          (q) =>
+            '<div class="bub me">' +
+            esc(q.texte || q.question || '') +
+            '<small>' +
+            fdt(q.date) +
+            '</small></div>' +
+            (q.reponse
+              ? '<div class="bub ai">' +
+                esc(q.reponse) +
+                '<small>' +
+                (q.repondu_le ? 'ton agent, ' + fdt(q.repondu_le) : 'ton agent') +
+                (q.rapide || q.par === 'réponse rapide' ? ' · réponse rapide' : '') +
+                '</small></div>'
+              : '<div class="bub ai wait">' + esc(attente(q)) + '</div>')
+        ).join('')
+      : '<p class="note">Pas encore de question. Pose la première dans « Pose ta question ».</p>';
+    const local = (e) => !e.sent && evLocal().some((x) => x.id === e.id);
+    $('pending').innerHTML = E.length
+      ? E.map((e) =>
+          row(
+            esc(evLabel(e)),
+            e.sent ? pill('envoyé', 'mut') : pill('pas encore parti', 'warn'),
+            fdt(e.at) + (local(e) ? ' · <a href="#" class="evdel" data-id="' + esc(e.id) + '">retirer</a>' : '')
+          )
+        ).join('')
+      : '<p class="note">Rien en attente.</p>';
+    $('pending')
+      .querySelectorAll('.evdel')
+      .forEach((a) =>
+        a.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          evSave(evLocal().filter((e) => e.id !== a.getAttribute('data-id')));
+          refresh();
+        })
+      );
+    const passage = 'Je te réponds ici au prochain passage, vers ' + prochainPassage() + ', avec tes vrais chiffres';
+    $('asknote').textContent =
+      'Elle part tout de suite dans ton dépôt privé. ' +
+      (!sansCle()
+        ? 'Ta réponse arrive ici en 2 à 3 minutes, avec les chiffres de cette page (dépenses en attente comprises).'
+        : passage +
+          (cleRefusee()
+            ? '. Les réponses en 2 à 3 minutes sont en panne : détails plus haut.'
+            : ' (en 2 à 3 minutes dès que ta clé Claude sera dans GitHub).')) +
+      " Pour « je peux me l'acheter ? », la réponse instantanée est dans Aujourd'hui.";
+    $('asksend').onclick = async () => {
+      const q = $('ask').value.trim();
+      if (!q) {
+        $('ask').focus();
+        return;
+      }
+      $('asksend').disabled = true;
+      const r = await envoyer('question', {texte: q});
+      $('asksend').disabled = false;
+      if (r.ok) $('ask').value = '';
+      if (r.ok) suivreReponses();
+      toast(bilanEnvoi(r, 'Question comptée.'));
+    };
+    if (!$('dcat').options.length)
+      $('dcat').innerHTML = categories(M.D)
+        .map((x) => '<option' + (x === 'À identifier' ? ' selected' : '') + '>' + esc(x) + '</option>')
+        .join('');
+    if (!$('ddate').value) $('ddate').value = M.today;
+    $('dnote').textContent =
+      "Comptée tout de suite dans tes calculs (fin de mois, enveloppes), puis remplacée par l'opération de la banque quand elle arrive.";
+    $('dsend').onclick = async () => {
+      const mt = n($('dmt').value);
+      if (!(mt > 0)) {
+        $('dmt').focus();
+        return;
+      }
+      $('dsend').disabled = true;
+      const r = await envoyer('depense', {
+        montant: r2(mt),
+        date: $('ddate').value || M.today,
+        libelle: $('dlib').value.trim(),
+        categorie: $('dcat').value
+      });
+      $('dsend').disabled = false;
+      $('dmt').value = '';
+      $('dlib').value = '';
+      toast(bilanEnvoi(r, 'Ajoutée : ' + eur(mt) + ', déjà comptée.'));
+    };
+  }
+
+  /* ---------- fiabilité des données ---------- */
+  function renderFiab(M) {
+    const D = M.D,
+      now = Date.now();
+    const gen = D.generated_at ? Date.parse(D.generated_at) : 0,
+      hGen = gen ? (now - gen) / 3600e3 : 99;
+    const lvl = (x, a, b) => (x <= a ? '' : x <= b ? 'warn' : 'bad');
+    const dot = (c) => '<span class="dot ' + c + '"></span>';
+    const bankT = (D.transactions || [])
+      .filter((t) => t.source !== 'page' && !t.provisoire)
+      .map((t) => String(t.date))
+      .sort();
+    const lastOp = bankT[bankT.length - 1] || '';
+    const dSolde = M.soldeDate ? diffDays(String(M.soldeDate).slice(0, 10), M.today) : 99,
+      dOp = lastOp ? diffDays(lastOp, M.today) : 99;
+    const verif = M.ops.filter((o) => o.src === 't' && (o.a_confirmer || o.cat === 'À identifier')).length;
+    const prov = (D.transactions || []).filter((t) => t.provisoire);
+    const E = D.events || [];
+    const C = D.controles || null;
+    const ago = (h) =>
+      h < 1
+        ? 'il y a ' + Math.max(1, Math.round(h * 60)) + ' min'
+        : h < 48
+          ? 'il y a ' + Math.round(h) + ' h'
+          : 'il y a ' + Math.round(h / 24) + ' jours';
+    const so = (M.soldes || [])[M.soldes.length - 1] || {};
+    let h =
+      '<h2>Fiabilité de tes chiffres</h2><p class="note">Ce sur quoi reposent les calculs, et depuis quand. Rouge = à vérifier avant de te fier aux chiffres.</p>';
+    const tard = gen && enRetard(gen);
+    h += row(
+      dot(tard || HORS_LIGNE ? (hGen > 26 ? 'bad' : 'warn') : '') + 'Données mises à jour',
+      gen ? ago(hGen) : '—',
+      HORS_LIGNE
+        ? '<span class="neg">Hors ligne (' + esc(DEPOT_ERR) + ') : chiffres gardés sur cet appareil, rafraîchis dès que ça revient.</span>'
+        : tard
+          ? '<span class="neg">Une mise à jour a été manquée (prévues à 8 h 27, 13 h 27 et 21 h 27, après la lecture des alertes de ta banque).</span>'
+          : "refaites dès qu'une opération de ta banque ou un envoi arrive (lus toutes les heures de 7 h 27 à 23 h 27), et toujours à 8 h 27, 13 h 27 et 21 h 27"
+    );
+    h += row(
+      dot(lvl(dSolde, 1, 3)) + 'Dernier solde connu',
+      M.soldeDate ? fj(String(M.soldeDate).slice(0, 10)) : '—',
+      esc(so.source || '') + (M.provisoire ? ' · moins ' + eur(M.provisoire) + ' saisis sur la page' : '')
+    );
+    h += row(
+      dot(lvl(dOp, 2, 5)) + 'Dernière opération de la banque',
+      lastOp ? fj(lastOp) : '—',
+      dOp > 5 ? 'aucune alerte bancaire depuis ' + dOp + ' jours' : "mails d'alerte de ta banque"
+    );
+    h += row(
+      dot(verif ? 'warn' : '') + 'Opérations à identifier',
+      String(verif),
+      verif ? 'dans Opérations, « À vérifier avec toi »' : 'tout est classé'
+    );
+    if (prov.length)
+      h += row(
+        dot('warn') + 'Dépenses saisies, pas encore à la banque',
+        eur(-sum(prov, (t) => n(t.montant))),
+        plural(prov.length, 'saisie')
+      );
+    h += row(
+      dot(E.some((e) => !e.sent) ? 'warn' : '') + 'Envois en attente de ton agent',
+      String(E.length),
+      E.some((e) => !e.sent) ? 'certains pas encore partis : renvoyés à la prochaine ouverture' : 'envoi direct actif'
+    );
+    if (C)
+      h += row(
+        dot((C.avertissements || []).length ? 'warn' : '') + 'Contrôles automatiques',
+        (C.nb || 0) + ' passés',
+        (C.avertissements || []).length
+          ? (C.avertissements || []).slice(0, 4).map(esc).join(' · ')
+          : 'aucune incohérence trouvée avant publication'
+      );
+    h += row(
+      dot(installee() ? '' : 'warn') + "Appli sur l'écran d'accueil",
+      installee() ? 'oui' : 'non',
+      installee() ? 'hors ligne possible, accès gardé' : "Partager, puis « Sur l'écran d'accueil »"
+    );
+    $('fiab').innerHTML = h;
+    return hGen;
+  }
+
+  /* ---------- simulateur « et si… » (même moteur que le reste de la page) ---------- */
+  // les charges fixes déjà décidées mais pas encore commencées : lues dans les enveloppes, jamais écrites ici
+  function chargesFutures(M) {
+    return (M.D.enveloppes || [])
+      .filter((e) => e.type === 'fixe' && e.debut && String(e.debut).slice(0, 7) > M.cur)
+      .map((e) => ({nom: String(e.categorie).replace(/\s*\(.*\)$/, ''), montant: n(e.budget), mois: String(e.debut).slice(0, 7)}))
+      .sort((a, b) => (a.mois < b.mois ? -1 : 1));
+  }
+  function simDefaut(M) {
+    const env = (M.D.enveloppes || []).find((e) => /^Loyer/.test(e.categorie || ''));
+    const hire = (M.profil.revenus || []).find((r) => n(r.net) >= 1500);
+    return {
+      vie: M.plan.env,
+      extra: 0,
+      extraDu: nextM(M.cur),
+      depart: env && env.debut ? String(env.debut) : 'jamais',
+      loyer: env ? n(env.budget) : 400,
+      embauche: hire ? n(hire.net) : 2000,
+      hausse: Math.round((M.traj.infl || 0) * 100),
+      achat: 0,
+      achatM: M.cur
+    };
+  }
+  function simuler(M, S) {
+    const D = JSON.parse(JSON.stringify(M.D));
+    D.sim = {vie: S.vie, extra: S.extra, extraDu: S.extraDu, extraAu: S.extraAu, paye: S.paye, plus: S.plus, vieM: S.vieM}; // plus : sommes par mois avec leurs dates ; vieM : vie courante changée entre deux dates
+    D.enveloppes = D.enveloppes || [];
+    D.echeances = D.echeances || [];
+    let env = D.enveloppes.find((e) => /^Loyer/.test(e.categorie || ''));
+    if (!env && S.depart !== 'jamais') {
+      env = {id: 'sim-loyer', categorie: 'Loyer (ta part)', type: 'fixe'};
+      D.enveloppes.push(env);
+    }
+    if (env) {
+      env.debut = S.depart === 'jamais' ? '2999-01' : S.depart;
+      env.budget = S.loyer;
+    }
+    const pf = (D.profil || []).find((p) => p.id === 'evan') || (D.profil || [])[0];
+    if (pf) {
+      let rv = pf.revenus;
+      if (typeof rv === 'string') {
+        try {
+          rv = JSON.parse(rv);
+        } catch (e) {
+          rv = [];
+        }
+      }
+      pf.revenus = (rv || []).map((r) => (n(r.net) >= 1500 ? Object.assign({}, r, {net: S.embauche}) : r));
+      if (S.embaucheM) {
+        // embauché plus tôt ou plus tard que prévu : le salaire d'avant s'arrête la veille
+        const h = pf.revenus.findIndex((r) => n(r.net) >= 1500),
+          x = S.embaucheM;
+        if (h >= 0)
+          pf.revenus = pf.revenus
+            .map((r, i) =>
+              i === h
+                ? Object.assign({}, r, {du: x})
+                : i === h - 1
+                  ? Object.assign({}, r, {au: prevM(x)})
+                  : i < h && String(r.au || '') >= x
+                    ? Object.assign({}, r, {au: prevM(x)})
+                    : r
+            )
+            .filter((r, i) => i >= h || String(r.du || '') < x);
+      }
+      pf.hausse_train_de_vie_embauche = S.hausse / 100;
+    }
+    if (S.achat)
+      D.echeances.push({
+        id: 'sim-achat',
+        type: 'charge',
+        date: S.achatM <= M.cur ? addDays(M.today, 1) : S.achatM + '-15',
+        beneficiaire: '',
+        objet: 'Achat simulé',
+        montant: S.achat,
+        statut: 'à payer'
+      });
+    return buildModel(D);
+  }
+  // le creux d'une trajectoire : combien de fins de mois sous zéro, la plus basse, et ce qu'il faudrait en plus chaque mois pour ne plus y passer
+  function creux(mois, V, jusque) {
+    const N = Math.min(V.length, jusque == null ? V.length : jusque),
+      L = [];
+    let i = 0,
+      plus = 0;
+    for (let k = 0; k < N; k++) {
+      if (V[k] < V[i]) i = k;
+      if (V[k] >= 0) continue;
+      L.push(k);
+      plus = Math.max(plus, -V[k] / (k + 1)); // une somme ajoutée chaque mois compte k + 1 fois à la fin du mois k
+    }
+    return L.length ? {n: L.length, i, m: mois[i], v: V[i], de: L[0], a: L[L.length - 1], plus: Math.ceil(plus - 1e-9)} : null;
+  }
+  const trajMin = (T, from) => {
+    let i0 = Math.max(0, T.months.indexOf(from)),
+      mi = i0;
+    for (let i = i0; i < T.A.length; i++) if (T.A[i] < T.A[mi]) mi = i;
+    return {v: T.A[mi], m: T.months[mi]};
+  };
+  function renderSimu(M) {
+    const S0 = simDefaut(M);
+    if (!SIMS || SIMS.cur !== M.cur) SIMS = Object.assign({cur: M.cur}, S0);
+    const S = SIMS;
+    const months = [];
+    let m = M.cur;
+    for (let i = 0; i < 37; i++) {
+      months.push(m);
+      m = nextM(m);
+    }
+    const sl = (id, lab, min, max, step, val, f) =>
+      '<div class="sl"><label for="s-' +
+      id +
+      '"><span>' +
+      lab +
+      '</span><b id="sv-' +
+      id +
+      '">' +
+      f(val) +
+      '</b></label><input type="range" id="s-' +
+      id +
+      '" min="' +
+      min +
+      '" max="' +
+      max +
+      '" step="' +
+      step +
+      '" value="' +
+      val +
+      '"></div>';
+    const sel = (id, lab, opts, val) =>
+      '<div class="sl"><label for="s-' +
+      id +
+      '"><span>' +
+      lab +
+      '</span></label><select id="s-' +
+      id +
+      '">' +
+      opts
+        .map((o) => '<option value="' + o[0] + '"' + (String(o[0]) === String(val) ? ' selected' : '') + '>' + o[1] + '</option>')
+        .join('') +
+      '</select></div>';
+    const pctf = (v) => v + ' %';
+    let h =
+      '<h2>Et si… ? Ton simulateur</h2><p class="note">Bouge un réglage : je refais tous les calculs (plan, fin de mois, trajectoire) avec le même moteur que le reste de la page. Rien n\'est modifié dans tes données.</p><div class="simg"><div>';
+    h +=
+      sl('vie', 'Vie courante par mois', 150, 1000, 5, Math.round(S.vie), eur0) +
+      sl('extra', 'Revenu en plus par mois', 0, 800, 10, S.extra, eur0) +
+      sel(
+        'extraDu',
+        'Ce revenu en plus commence en',
+        months.slice(1, 25).map((x) => [x, fml(x)]),
+        S.extraDu
+      );
+    h +=
+      sel('depart', 'Date de ton déménagement', [['jamais', 'Pas avant 2035']].concat(months.slice(1).map((x) => [x, fml(x)])), S.depart) +
+      sl('loyer', 'Ta part de loyer', 0, 800, 10, S.loyer, eur0) +
+      '</div><div>';
+    h +=
+      sl('embauche', "Salaire net à l'embauche (" + fml(M.traj.hireM) + ')', 1200, 3500, 50, S.embauche, eur0) +
+      sl('hausse', "Hausse de ton train de vie à l'embauche", 0, 100, 5, S.hausse, pctf);
+    h +=
+      '<div class="sl"><label for="s-achat"><span>Achat ou dépense exceptionnelle</span></label><div class="two"><input id="s-achat" type="number" min="0" step="10" inputmode="decimal" placeholder="Montant" value="' +
+      (S.achat || '') +
+      '"><select id="s-achatM">' +
+      months
+        .slice(0, 25)
+        .map(
+          (x) =>
+            '<option value="' + x + '"' + (x === S.achatM ? ' selected' : '') + '>' + (x === M.cur ? 'maintenant' : fml(x)) + '</option>'
+        )
+        .join('') +
+      '</select></div></div>';
+    h += '<button type="button" class="ghost" id="s-reset" style="margin-top:8px">Revenir à ta situation actuelle</button></div></div>';
+    h +=
+      '<div id="simres" style="margin-top:12px"></div><div class="chips" id="s-h"><button type="button" data-h="embauche"' +
+      (S.h !== 'tout' ? ' class="on"' : '') +
+      '>Jusqu\'à l\'embauche</button><button type="button" data-h="tout"' +
+      (S.h === 'tout' ? ' class="on"' : '') +
+      '>Jusqu\'en 2034</button></div><div class="chart" id="simchart"></div><div class="legend"><span><i class="ln" style="background:var(--mut)"></i>Ta situation actuelle (enveloppes tenues)</span><span><i class="ln" style="background:var(--g)"></i>Ton scénario</span></div>';
+    $('simu').innerHTML = h;
+    const T = M.traj;
+    const ser = [
+      {name: 'Actuel', color: 'var(--mut)', v: [], dash: true},
+      {name: 'Ton scénario', color: 'var(--g)', v: [], area: true}
+    ];
+    let draw = null,
+      cut = 0,
+      A2 = T.A;
+    const mk = () => {
+      cut = S.h === 'tout' ? T.months.length : Math.max(2, T.months.indexOf(T.hireM) + 1);
+      ser[0].v = T.A.slice(0, cut);
+      ser[1].v = A2.slice(0, cut);
+      const ms = T.months.slice(0, cut);
+      draw = lineChart(
+        $('simchart'),
+        ms.map((x) => (x.slice(5) === '01' ? x.slice(0, 4) : fm(x))),
+        ser,
+        {titles: ms.map((x) => fml(x)), zero: true, negDots: true, h: 240, label: 'simulation'}
+      );
+    };
+    mk();
+    $('s-h')
+      .querySelectorAll('button')
+      .forEach((b) =>
+        b.addEventListener('click', () => {
+          S.h = b.getAttribute('data-h');
+          $('s-h')
+            .querySelectorAll('button')
+            .forEach((x) => x.classList.toggle('on', x === b));
+          mk();
+        })
+      );
+    const go = () => {
+      const M2 = simuler(M, S),
+        T2 = M2.traj;
+      A2 = T2.A;
+      ser[1].v = A2.slice(0, cut);
+      if (draw) draw();
+      const at = (TT, mm) => TT.at(TT.A, mm),
+        lastI = T2.A.length - 1;
+      const f10 = T2.first(T2.A, 10000),
+        f10b = T.first(T.A, 10000),
+        lo = trajMin(T2, T2.months[0]),
+        lob = trajMin(T, T.months[0]);
+      const k = (lab, v, b, f, sub) =>
+        '<div class="kpi"><span>' +
+        lab +
+        '</span><div class="num ' +
+        (typeof v === 'number' && v < 0 ? 'neg' : '') +
+        '">' +
+        (typeof v === 'number' ? f(v) : v) +
+        '</div><small>' +
+        (b == null || f(v) === f(b) ? "comme aujourd'hui" : "aujourd'hui : " + (typeof b === 'number' ? f(b) : b)) +
+        (sub ? ' · ' + sub : '') +
+        '</small></div>';
+      const P = M2.plan,
+        r0 = P.rows[0],
+        rN = P.rows[P.rows.length - 1];
+      let o = '<div class="kpis">';
+      o += k(
+        'Vie courante tenable, ' + fm(r0.m) + ' → ' + fm(rN.m),
+        P.base.v,
+        M.plan.base.v,
+        eur0,
+        'le mois qui décide : ' + MOISL[+P.base.worst.slice(5, 7) - 1]
+      );
+      o += k("Par jour jusqu'à la paye", M2.fdm.parJour, M.fdm.parJour, eur);
+      o += k('Point le plus bas du compte', lo.v, lob.v, eur0, fml(lo.m));
+      o += k('Ton compte en ' + fml(prevM(T2.hireM)), at(T2, prevM(T2.hireM)), at(T, prevM(T.hireM)), eur0);
+      o += k('10 000 € atteints', f10 ? fml(f10) : 'pas avant 2035', f10b ? fml(f10b) : 'pas avant 2035', (x) => x);
+      o += k('Fin 2034', T2.A[lastI], T.A[T.A.length - 1], eur0);
+      o += '</div>';
+      const neg = T2.months.filter((x, i) => T2.A[i] < 0);
+      o +=
+        '<div class="msg ' +
+        (neg.length ? 'warn' : '') +
+        '">' +
+        (neg.length
+          ? 'Avec ces réglages, ton compte passe sous zéro pendant <b>' +
+            plural(neg.length, 'mois') +
+            '</b> (pire : ' +
+            eur0(lo.v) +
+            ' en ' +
+            fml(lo.m) +
+            '), sans compter aucune aide. Il faut ' +
+            eur0(-lo.v) +
+            " de plus d'ici là, ou moins de dépenses."
+          : "Avec ces réglages, ton compte ne passe jamais sous zéro jusqu'en 2035, sans aucune aide.") +
+        '</div>';
+      $('simres').innerHTML = o;
+    };
+    const bind = (id, key, conv, fmtv) => {
+      const el = $('s-' + id);
+      if (!el) return;
+      el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => {
+        S[key] = conv(el);
+        if (fmtv && $('sv-' + id)) $('sv-' + id).textContent = fmtv(S[key]);
+        clearTimeout(SIMT);
+        SIMT = setTimeout(go, 90);
+      });
+    };
+    const num = (el) => n(el.value),
+      str = (el) => el.value;
+    bind('vie', 'vie', num, eur0);
+    bind('extra', 'extra', num, eur0);
+    bind('extraDu', 'extraDu', str);
+    bind('depart', 'depart', str);
+    bind('loyer', 'loyer', num, eur0);
+    bind('embauche', 'embauche', num, eur0);
+    bind('hausse', 'hausse', num, pctf);
+    bind('achat', 'achat', num);
+    bind('achatM', 'achatM', str);
+    $('s-reset').onclick = () => {
+      SIMS = null;
+      renderSimu(M);
+    };
+    go();
+  }
+
+  /* ================= rendu ================= */
+  let DERNIER = null; // dernier modèle calculé
+  const infoRendu = () => ({horsLigne: HORS_LIGNE, enVerif: EN_VERIF, pourquoi: DEPOT_ERR, lu: EV.lu});
+  function render(D) {
+    const M = buildModel(D);
+    vivants(M);
+    window.__M = DERNIER = M;
+    // la coque affiche le modèle tout de suite ; les dossiers complets se préparent après, quand rien ne presse
+    if (window.NEO && window.NEO.rendre) {
+      window.NEO.rendre(M, infoRendu());
+      return;
+    }
+    partsClassique(M).forEach((f) => f());
+  }
+  /* Les chiffres qui bougent, dans les textes écrits par l'agent. Il écrit « reste sous {par_jour} par jour » : la page met le chiffre du moment,
+     donc un conseil du 18 décembre n'affiche jamais un montant du 18 décembre. Un nombre après un moins retire cette somme : {par_jour-80}. */
+  const juste = (v) => (r2(v) % 1 ? eur(v) : eur0(v)); // « 12 € », mais « 12,50 € »
+  const JETONS = {
+    par_jour: (M, moins) => eur(Math.max(0, r2((M.fdm.reste - moins) / Math.max(1, M.fdm.jours)))),
+    reste: (M, moins) => eur(r2(M.fdm.reste - moins)),
+    solde: (M, moins) => eur(r2(M.solde - moins)),
+    paye: (M) => fj(M.payDate),
+    prochaine_paye: (M) => eur0(M.proj.rows[0] ? M.proj.rows[0].salaire : M.salaire),
+    dettes: (M) => juste(M.dettes.reste),
+    frais_12_mois: (M) => juste(window.BUDGET_PLUS4_API ? window.BUDGET_PLUS4_API.fraisBancaires(M).totEvit : 0),
+    tenable: (M) => eur0(M.plan.base.v),
+    rythme_reel: (M) => eur0(M.plan.reel),
+    enveloppes: (M) => eur0(M.plan.env),
+    mois_decisif: (M) => fml(M.plan.base.worst),
+    // par poste : {depense:Essence}, {enveloppe:Essence}, {reste_enveloppe:Essence}
+    depense: (M, moins, c) => eur0((M.stat[M.cur].cat || {})[c] || 0),
+    enveloppe: (M, moins, c) => eur0(budgetDe(M, c)),
+    reste_enveloppe: (M, moins, c) => juste(Math.max(0, budgetDe(M, c) - ((M.stat[M.cur].cat || {})[c] || 0))),
+    // {manque:2027-02} : ce qui sort ce mois-là de plus que ce qui entre, enveloppes tenues
+    manque: (M, moins, m) => {
+      const l = M.plan.rows.find((x) => x.m === m);
+      return l ? eur0(Math.max(0, l.fixe + l.ech + l.det + l.varA - l.salaire)) : '';
+    }
+  };
+  const budgetDe = (M, c) => n(((M.D.enveloppes || []).find((e) => e.categorie === c) || {}).budget);
+  function vivants(M) {
+    const remplir = (t) =>
+        t.replace(/\{([a-z_0-9]+)(?::([^{}]{1,40}))?(?:-(\d+(?:[.,]\d+)?))?\}/g, (tout, k, c, moins) => {
+          try {
+            return JETONS[k] ? JETONS[k](M, moins ? n(moins.replace(',', '.')) : 0, c) : '';
+          } catch (e) {
+            return '';
+          }
+        }),
+      visiter = (o) => {
+        if (!o || typeof o !== 'object') return;
+        Object.keys(o).forEach((k) => {
+          if (typeof o[k] === 'string') {
+            if (o[k].indexOf('{') >= 0) o[k] = remplir(o[k]); // un texte JSON n'a jamais de {mot} nu : il ne risque rien
+          } else visiter(o[k]);
+        });
+      };
+    ['actions', 'veille', 'alertes', 'objectifs'].forEach((c) => visiter(M.D[c]));
+  }
+  // les écrans détaillés, un morceau à la fois ; avec v, seulement l'écran demandé (la page n'en prépare aucun d'avance)
+  const VUES = () => [
+    ['accueil', renderAccueil],
+    ['cap', renderCap],
+    ['mois', renderMois],
+    ['ops', renderOps],
+    ['avenir', renderAvenir],
+    ['analyse', renderAnalyse],
+    ['conseil', renderConseil],
+    ['veille', renderVeille],
+    ['bilans', renderBilans],
+    ['agent', renderAgent]
+  ];
+  function partsClassique(M, v) {
+    return [
+      () => {
+        oublierVue(v);
+        renderTete(M);
+      }
+    ].concat(
+      VUES()
+        .filter((x) => !v || x[0] === v)
+        .map((x) => () => dansVue(x[0], () => x[1](M))),
+      (window.BUDGET_PLUS || []).map((f) => () => {
+        try {
+          f(M, v);
+        } catch (e) {
+          console.error(e);
+        }
+      }),
+      [() => renderPied(M)]
+    );
+  }
+  function renderTete(M) {
+    const F = M.fdm,
+      D = M.D;
+    const gen = D.generated_at ? new Date(D.generated_at) : null;
+    $('maj').textContent =
+      (gen
+        ? 'Mis à jour le ' +
+          gen.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ}) +
+          ' à ' +
+          gen.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit', timeZone: TZ})
+        : '') +
+      ' · solde du ' +
+      fj(M.soldeDate || M.today);
+    $('h-solde').textContent = eur(M.solde);
+    const best = F.scen[0];
+    $('lede').innerHTML =
+      "Une fois payé tout ce qui doit tomber d'ici la paye (<b>" +
+      eur(F.tot) +
+      '</b>), il te reste <b>' +
+      eur(F.reste) +
+      '</b> pour ' +
+      plural(F.jours, 'jour') +
+      ', soit <b>' +
+      eur(F.parJour) +
+      " par jour</b> jusqu'au " +
+      fjj(M.payDate) +
+      '.';
+  }
+  function renderPied(M) {
+    const hGen = renderFiab(M);
+    if (hGen > 12) $('maj').insertAdjacentHTML('beforeend', ' <span class="pill bad">données de plus de 12 h</span>');
+    const nE = (M.D.events || []).length;
+    if (nE) $('maj').insertAdjacentHTML('beforeend', ' <span class="pill mut">' + plural(nE, 'envoi') + ' en attente de ton agent</span>');
+    $('foot').textContent =
+      'Données lues dans ton dépôt GitHub privé. ' +
+      plural(M.ops.length, 'opération') +
+      ' ' +
+      deM(M.months[0]) +
+      " à aujourd'hui. Les calculs sont refaits à chaque ouverture.";
+  }
+
+  /* ---------- Aujourd'hui ---------- */
+  function renderAccueil(M) {
+    const F = M.fdm;
+    // un projet se lit sur sa propre ligne : il pèse bien plus lourd qu'un prélèvement
+    const projets = F.list.filter((o) => PROJETS.some((p) => String(o.label).toLowerCase().includes(p.slice(0, 5).toLowerCase())));
+    const autres = F.list.filter((o) => projets.indexOf(o) < 0);
+    let h =
+      '<h2>Ta fin de mois, en vrai</h2><p class="note">Calculé à partir de ton solde réel, de chaque paiement qui doit encore passer avant ta paye (attendue entre le ' +
+      fj(M.payDateMin) +
+      ' et le ' +
+      fj(M.payDate) +
+      ', je prends la date la plus tardive), et de ta façon de dépenser au quotidien (tabac, courses, essence, restos, sorties).</p>';
+    h +=
+      '<div class="flow">' +
+      row(
+        "Sur ton compte aujourd'hui",
+        eur(M.solde),
+        M.soldeBanque && M.soldeBanque !== M.solde
+          ? 'la banque affiche ' + eur(M.soldeBanque) + ' : ' + eur(M.soldeBanque - M.solde) + ' sont déjà engagés (carte en attente)'
+          : ''
+      );
+    projets.forEach((o) => {
+      h += row('− ' + esc(o.label), '−' + eur(o.montant), 'au plus tard le ' + fjj(o.date), 'minus');
+    });
+    if (autres.length)
+      h += row(
+        '− ' + plural(autres.length, 'autre paiement', 'autres paiements') + ' avant la paye',
+        '−' + eur(sum(autres, (o) => o.montant)),
+        autres.map((o) => esc(o.label) + ' ' + eur(o.montant) + ' (' + fj(o.date) + ')').join(', '),
+        'minus'
+      );
+    h +=
+      row(
+        "= Il te reste pour vivre jusqu'à la paye",
+        '<span class="big ' + (F.reste < 0 ? 'neg' : '') + '">' + eur(F.reste) + '</span>',
+        plural(F.jours, 'jour') + ' → ' + eur(F.parJour) + ' par jour',
+        'tot'
+      ) + '</div>';
+    h +=
+      '<h3>Comment tu arrives à la paye</h3><p class="note">Ton argent vraiment libre (solde moins tout ce qui doit encore tomber), jour par jour, selon ton rythme de dépense. Sous la ligne de zéro : découvert le jour de la paye. Touche la courbe pour lire une date.</p><div class="chart" id="fdmchart"></div><div class="legend">' +
+      F.scen
+        .map((s) => '<span><i class="ln" style="background:' + s.color + '"></i>' + esc(s.nom) + ' (' + eur(s.parJour) + '/jour)</span>')
+        .join('') +
+      '</div>';
+    h +=
+      '<div class="stack" style="margin-top:10px">' +
+      F.scen
+        .map((s) => {
+          const c = s.soldePaye < 0 ? 'bad' : s.soldePaye < 30 ? 'warn' : '';
+          return (
+            '<div class="msg ' +
+            c +
+            '"><b>' +
+            esc(s.nom.charAt(0).toUpperCase() + s.nom.slice(1)) +
+            '</b> (' +
+            eur(s.parJour) +
+            ' par jour) : il restera <b>' +
+            eur(s.soldePaye) +
+            '</b> le ' +
+            fj(M.payDate) +
+            (s.soldePaye < 0
+              ? ', donc découvert : il faudrait ' +
+                eur(-s.soldePaye) +
+                (F.reste > 0
+                  ? ' de plus, ou descendre à ' + eur(F.reste / F.jours) + ' par jour.'
+                  : ' de plus : même sans rien dépenser, le compte ne tient pas.')
+              : s.soldePaye < 30
+                ? ', très juste : un seul imprévu et tu passes dans le rouge.'
+                : '.') +
+            '</div>'
+          );
+        })
+        .join('') +
+      '</div>';
+    const S = suites(M),
+      hab = F.scen.find((s) => s.id === 'hab');
+    if (S && hab)
+      h +=
+        '<p class="note" style="margin-top:10px">« ' +
+        esc(hab.nom.replace(/^./, (x) => x.toUpperCase())) +
+        " » compte tout, même les imprévus : c'est ce que tu as dépensé dans les " +
+        S.n +
+        " moments de ton passé qui ressemblent le plus à aujourd'hui. Les autres rythmes ne comptent que tes dépenses de tous les jours. À ta façon habituelle, " +
+        sousZero(S.risqueDes(0, 0), 1) +
+        ' avant ta paye. Noël arrive : chaque cadeau se retire directement des ' +
+        eur(F.reste) +
+        '.</p>';
+    $('fdm').innerHTML = h;
+    // courbe jour par jour
+    const days = [];
+    for (let i = 0; i <= F.jours; i++) days.push(addDays(M.today, i));
+    const series = F.scen.map((s) => ({name: s.nom, color: s.color, v: days.map((d, i) => r2(F.reste - s.parJour * i))}));
+    const extra = days.map((d) => {
+      const l = F.list.filter((o) => o.date === d);
+      return l.length ? l.map((o) => esc(o.label) + ' −' + eur(o.montant)).join('<br>') : '';
+    });
+    lineChart(
+      $('fdmchart'),
+      days.map((d) => fjs(d)),
+      series,
+      {
+        titles: days.map(fjj),
+        extra: extra.map((x) => (x ? 'Ce jour-là : ' + x + ' (déjà déduit)' : '')),
+        zero: true,
+        label: "argent libre jusqu'à la paye"
+      }
+    );
+    // obligations détaillées
+    $('oblig').innerHTML = F.list.length
+      ? F.list.map((o) => row(esc(o.label), eur(o.montant), fjj(o.date) + ' · ' + esc(o.note) + (o.sure ? '' : ' (estimé)'))).join('') +
+        row('Total', eur(F.tot), '', 'tot')
+      : '<p class="note">Rien d\'autre ne doit passer avant la paye.</p>';
+    const pasvu = M.rec.filter((r) => r.statut === 'pas vu');
+    if (pasvu.length)
+      $('oblig').innerHTML +=
+        '<p class="note" style="margin-top:8px">Pas vu ce mois-ci alors que d\'habitude oui : ' +
+        pasvu.map((r) => avecPrix(r.libelle, r.montant) + ', vers le ' + r.jour).join(' ; ') +
+        ". Je ne le compte pas ; s'il passe quand même, retire-le de ton reste.</p>";
+    // simulateur
+    $('sim').oninput = () => {
+      clearTimeout(SIMT);
+      SIMT = setTimeout(() => {
+        const v = n($('sim').value);
+        if (!v) {
+          $('simout').textContent = "Entre un montant pour voir l'effet sur ta fin de mois, ton plan et ta trajectoire.";
+          return;
+        }
+        const G = finDeMois(M, v);
+        const s0 = G.scen[0],
+          s1 = G.scen[1];
+        const Jg = jugerAchat(M, v),
+          ok = Jg ? Jg.verdict === 'oui' : s0.soldePaye >= 30 && s1.soldePaye >= 0,
+          juste = Jg ? Jg.verdict === 'juste' : s0.soldePaye >= 0;
+        let h =
+          '<div class="msg ' +
+          (ok ? '' : juste ? 'warn' : 'bad') +
+          '"><b>' +
+          (ok ? 'Oui, ça passe.' : juste ? 'Possible, mais tu finis très juste.' : 'Non, pas avant la paye.') +
+          '</b> ' +
+          (Jg ? chances(Jg.auj.risque).replace(/^./, (x) => x.toUpperCase()) + " de passer sous zéro d'ici là. " : '') +
+          'Avec ' +
+          eur(v) +
+          ' en plus, il te reste ' +
+          eur(G.reste) +
+          " jusqu'au " +
+          fj(M.payDate) +
+          ' (' +
+          eur(G.parJour) +
+          ' par jour au lieu de ' +
+          eur(M.fdm.parJour) +
+          '). ' +
+          esc(s0.nom.charAt(0).toUpperCase() + s0.nom.slice(1)) +
+          ', tu arrives à la paye avec ' +
+          eur(s0.soldePaye) +
+          ' ; ' +
+          esc(s1.nom) +
+          ', avec ' +
+          eur(s1.soldePaye) +
+          '.' +
+          (!ok && v > 30 ? ' Si ça peut attendre le ' + fj(M.payDate) + ', attends.' : '') +
+          '</div>';
+        if (v >= 30) {
+          const M2 = simuler(M, Object.assign(simDefaut(M), {achat: v, achatM: M.cur}));
+          const T = M.traj;
+          let quand = null;
+          for (let i = 0; i < T.A.length && !quand; i++) {
+            let mn = Infinity;
+            for (let j = i; j < T.A.length; j++) mn = Math.min(mn, T.A[j]);
+            if (mn - v >= 0) quand = T.months[i];
+          }
+          h +=
+            '<p style="margin:8px 0 0">De ' +
+            fml(M.plan.rows[0].m) +
+            ' à ' +
+            fml(M.plan.rows[M.plan.rows.length - 1].m) +
+            ', ta vie courante tenable passe de <b>' +
+            eur0(M.plan.base.v) +
+            '</b> à <b>' +
+            eur0(M2.plan.base.v) +
+            ' par mois</b>.</p>';
+          h +=
+            '<p class="note" style="margin:6px 0 0">' +
+            (quand
+              ? 'Sans jamais faire passer ton compte sous zéro (enveloppes tenues, sans aucune aide) : possible à partir de <b>' +
+                fml(quand) +
+                '</b>.'
+              : 'Enveloppes tenues et sans revenu en plus, ta trajectoire ne le permet pas sans passer sous zéro avant 2035.') +
+            " Pour tester d'autres réglages : Mon cap, « Et si… ? ».</p>";
+        }
+        $('simout').innerHTML = h;
+      }, 150);
+    };
+    // conseil du jour
+    const T = tips(M);
+    const pick = T.length ? T[hash(M.today) % Math.min(T.length, 6)] : null;
+    // question du jour
+    const nq = renderQuestions(M, $('qdj'), true);
+    $('qdj').hidden = !nq;
+    if (nq)
+      $('qdj').insertAdjacentHTML(
+        'afterbegin',
+        '<h2>Ma question du jour</h2><p class="note">Pour mieux te conseiller. Ta réponse part directement à ton agent et compte tout de suite.' +
+          (nq > 1 ? ' Encore ' + (nq - 1) + ' dans Mon cap.' : '') +
+          '</p>'
+      );
+    $('tipday').innerHTML =
+      '<h2>Le conseil du jour</h2>' +
+      (pick
+        ? '<p style="margin:6px 0 0"><b>' +
+          esc(pick.titre) +
+          '</b></p><p style="margin:6px 0 0">' +
+          pick.texte +
+          '</p><p class="note" style="margin-top:8px">Un autre demain. Tous mes constats sont dans « Conseiller ».</p>'
+        : '<p class="note">Rien à signaler.</p>');
+    // alertes
+    const al = (M.D.alertes || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const col = {urgent: 'var(--bad)', attention: 'var(--warn)', info: 'var(--c1)'};
+    $('alertes').innerHTML = al.length
+      ? al
+          .map(
+            (a) =>
+              '<div class="al"><span class="dot" style="background:' +
+              (col[a.niveau] || 'var(--c1)') +
+              '"></span><div>' +
+              esc(a.message) +
+              '<span class="sub">' +
+              fj(String(a.date).slice(0, 10)) +
+              '</span></div></div>'
+          )
+          .join('')
+      : '<p class="note">Aucune alerte.</p>';
+    // actions
+    const act = (M.D.actions || []).slice().sort((a, b) => a.fait - b.fait || String(a.echeance).localeCompare(String(b.echeance)));
+    $('actions').innerHTML =
+      act
+        .map((a) => {
+          const late = !a.fait && a.echeance && a.echeance < M.today;
+          return (
+            '<label class="chk' +
+            (a.fait ? ' done' : '') +
+            '"><input type="checkbox" data-id="' +
+            esc(a.id) +
+            '"' +
+            (a.fait ? ' checked disabled' : '') +
+            '><span>' +
+            esc(a.texte) +
+            '<span class="sub">' +
+            (a.fait
+              ? 'fait'
+              : late
+                ? '<span class="neg">en retard, prévu le ' + fj(a.echeance) + '</span>'
+                : 'avant le ' + fjj(a.echeance)) +
+            '</span></span></label>'
+          );
+        })
+        .join('') || '<p class="note">Aucune action.</p>';
+    $('actions')
+      .querySelectorAll('input[type=checkbox]:not([disabled])')
+      .forEach((c) =>
+        c.addEventListener('change', () => {
+          if (!c.checked) return;
+          const a = act.find((x) => x.id === c.getAttribute('data-id'));
+          envoyer('action', {id: a.id, texte: a.texte}).then((r) => toast(bilanEnvoi(r, 'Noté. Une de moins.')));
+        })
+      );
+    if ($('actnote')) $('actnote').textContent = "Coche quand c'est fait : ton agent est prévenu tout de suite.";
+  }
+
+  /* ---------- Mon mois ---------- */
+  function renderMois(M) {
+    const s = M.stat[M.cur];
+    const D = M.D;
+    const fixesPayees = sum(
+      M.rec.filter((r) => r.paid),
+      (r) => -r.paid.montant
+    );
+    $('mkpis').innerHTML = [
+      [
+        'Entré ce mois-ci',
+        eur0(s.salaire + s.aides + s.extra),
+        'salaire ' +
+          eur0(s.salaire) +
+          (s.aides ? ' + aides ' + eur0(s.aides) : '') +
+          (s.extra ? ' + en plus ' + eur0(s.extra) : '') +
+          (s.prets ? ' ; prêt de ' + eur0(s.prets) + ' à part (à rendre)' : '')
+      ],
+      ['Dépensé (vie + charges)', eur0(s.dep), plural(s.nb, 'opération') + ', hors projets et dettes'],
+      [
+        'Projets et dettes',
+        eur0(s.projets + s.dettes),
+        (s.projets ? 'projets ' + eur0(s.projets) : '') + (s.dettes ? ' · rendu ' + eur0(s.dettes) : '')
+      ],
+      ['Pris sur ton épargne', eur0(s.epargneIn), s.epargneIn ? 'virements de ton épargne vers ce compte' : 'rien ce mois-ci']
+    ]
+      .map((k) => '<div class="kpi"><span>' + k[0] + '</span><div class="num">' + k[1] + '</div><small>' + esc(k[2]) + '</small></div>')
+      .join('');
+    // flux
+    const debut = M.finMois[prevM(M.cur)];
+    let f = '';
+    if (debut != null) f += row('Solde au 1er ' + MOISL[+M.cur.slice(5, 7) - 1], eur(debut));
+    f += row('+ Salaire', '+' + eur(s.salaire));
+    if (s.aides)
+      f += row(
+        '+ Aides reçues',
+        '+' + eur(s.aides),
+        [
+          ...new Set(
+            s.ops
+              .filter((o) => o.k === 'revenu' && o.cat !== 'Revenus' && o.cat !== 'Salaire' && o.cat !== 'Revenus en plus')
+              .map((o) => o.cat)
+          )
+        ].join(', ')
+      );
+    if (s.extra) f += row('+ Revenus en plus', '+' + eur(s.extra), 'gagné en plus du salaire');
+    if (s.prets) f += row('+ Prêt reçu', '+' + eur(s.prets), 'à rendre : compté dans tes dettes, pas dans tes revenus');
+    if (s.epargneIn) f += row('+ Ramené de ton épargne', '+' + eur(s.epargneIn), 'venu de ton épargne');
+    const refunds = sum(
+      s.ops.filter((o) => o.k === 'rembachat'),
+      (o) => o.montant
+    );
+    GROUPES.forEach((g) => {
+      const v = s.grp[g.nom] || 0;
+      if (v)
+        f += row(
+          '− ' + g.nom,
+          '−' + eur(v),
+          g.nom === 'Projets et dettes' ? 'projets ' + eur(s.projets) + ', remboursements ' + eur(s.dettes) : '',
+          'minus'
+        );
+    });
+    if (s.epargneOut) f += row('− Mis de côté', '−' + eur(s.epargneOut));
+    const calc = (debut || 0) + s.salaire + s.aides + s.extra + s.prets + s.epargneIn - s.dep - s.projets - s.dettes - s.epargneOut;
+    f += row(
+      "= Solde aujourd'hui",
+      eur(M.solde),
+      debut != null && Math.abs(calc - M.solde) > 1
+        ? '⚠ ' +
+            eur(Math.abs(M.solde - calc)) +
+            " d'écart entre ce calcul (" +
+            eur(calc) +
+            ') et ton vrai solde : le solde de départ vient de ton relevé et une opération est sans doute comptée en double ou manquante. Je vérifie au prochain passage ; ton vrai solde est celui de la banque.'
+        : '',
+      'tot'
+    );
+    $('flow').innerHTML = f;
+    $('flownote').textContent = refunds
+      ? "Les remboursements d'achats (" + eur(refunds) + ') sont déduits des postes concernés.'
+      : "Entrées et sorties depuis le 1er, dans l'ordre.";
+    // charges fixes
+    const byCat = {};
+    M.rec.forEach((r) => (byCat[r.cat] = byCat[r.cat] || []).push(r));
+    const envF = (D.enveloppes || []).filter((e) => e.type === 'fixe');
+    let fx = '';
+    Object.keys(byCat).forEach((c) => {
+      const L = byCat[c];
+      const tot = sum(L, (r) => r.montant);
+      const e = envF.find((x) => x.categorie === c);
+      let inner = L.map((r) => {
+        const st =
+          r.statut === 'payé'
+            ? pill('payé le ' + fj(r.paid.date))
+            : r.statut === 'pas vu'
+              ? pill('pas vu ce mois-ci', 'warn')
+              : r.statut === 'imminent'
+                ? pill('imminent', 'warn')
+                : pill('attendu vers le ' + r.jour, 'mut');
+        return row(
+          esc(r.libelle),
+          eur(r.paid ? -r.paid.montant : r.montant),
+          'chaque mois vers le ' + r.jour + ' · vu en ' + r.mois.map(fm).join(', ') + ' ' + st
+        );
+      }).join('');
+      if (e && Math.abs(n(e.budget) - tot) > 1)
+        inner +=
+          '<div class="msg warn" style="margin-top:6px">Ton budget prévoit ' +
+          eur(n(e.budget)) +
+          ' pour « ' +
+          esc(c) +
+          ' », mais tes relevés montrent ' +
+          plural(L.length, 'prélèvement') +
+          ' pour ' +
+          eur(tot) +
+          " par mois. J'utilise le vrai montant dans tous les calculs.</div>";
+      const payes = L.filter((r) => r.statut === 'payé').length;
+      fx += det(esc(c) + '<span class="sub">' + payes + '/' + L.length + ' passé' + (payes > 1 ? 's' : '') + '</span>', eur(tot), inner);
+    });
+    envF
+      .filter((e) => !byCat[e.categorie])
+      .forEach((e) => {
+        fx += row(
+          esc(e.categorie),
+          eur(n(e.budget)),
+          e.debut && e.debut > M.cur ? 'commence en ' + fml(e.debut) : 'pas encore vu sur tes relevés'
+        );
+      });
+    fx += row('Total des charges fixes par mois', eur(sum(M.rec, (r) => r.montant)), 'payé ce mois-ci : ' + eur(fixesPayees), 'tot');
+    $('fixes').innerHTML = fx;
+    // enveloppes variables
+    const envV = (D.enveloppes || [])
+      .filter((e) => e.type === 'variable' && (!e.debut || e.debut <= M.cur))
+      .sort((a, b) => n(a.ordre) - n(b.ordre));
+    const prog = M.day / dim(M.cur),
+      jr = dim(M.cur) - M.day;
+    let ev = '';
+    envV.forEach((e) => {
+      const ops = s.ops.filter((o) => o.cat === e.categorie && (o.k === 'depense' || o.k === 'rembachat'));
+      const d = -sum(ops, (o) => o.montant),
+        b = n(e.budget),
+        p = b ? d / b : 0;
+      const proj = QUOTIDIEN.indexOf(e.categorie) >= 0 ? (d / Math.max(M.day, 1)) * dim(M.cur) : d;
+      let st;
+      if (d > b) st = '<span class="neg">dépassée de ' + eur(d - b) + '</span>';
+      else if (QUOTIDIEN.indexOf(e.categorie) >= 0 && proj > b * 1.05)
+        st = '<span class="warnc">à ce rythme : ' + eur0(proj) + ' fin ' + MOIS[+M.cur.slice(5, 7) - 1] + '</span>';
+      else st = 'reste ' + eur(b - d) + (jr > 0 && QUOTIDIEN.indexOf(e.categorie) >= 0 ? ' (' + eur((b - d) / jr) + '/jour)' : '');
+      const inner = ops.length
+        ? ops
+            .slice()
+            .reverse()
+            .map((o) => opLine(o, true))
+            .join('')
+        : '<p class="note">Aucune opération ce mois-ci.</p>';
+      ev += det(
+        esc(e.categorie) +
+          '<span class="sub">' +
+          st +
+          '</span><div class="bar"><i style="width:' +
+          Math.min(p, 1) * 100 +
+          '%;background:' +
+          colorPct(p) +
+          '"></i><u style="left:' +
+          prog * 100 +
+          '%"></u></div>',
+        eur0(d) + ' / ' + eur0(b),
+        inner
+      );
+    });
+    const known = new Set((D.enveloppes || []).map((e) => e.categorie));
+    const hors = {};
+    s.ops
+      .filter((o) => (o.k === 'depense' || o.k === 'rembachat') && !known.has(o.cat) && !M.rec.some((r) => r.cat === o.cat))
+      .forEach((o) => {
+        (hors[o.cat] = hors[o.cat] || []).push(o);
+      });
+    Object.keys(hors).forEach((c) => {
+      const t = -sum(hors[c], (o) => o.montant);
+      if (t > 0.5)
+        ev += det(
+          esc(c) + '<span class="sub"><span class="warnc">hors enveloppe</span></span>',
+          eur(t),
+          hors[c].map((o) => opLine(o, true)).join('')
+        );
+    });
+    $('env').innerHTML = ev;
+    // donut par catégorie
+    const parts = Object.keys(s.cat)
+      .filter((c) => s.cat[c] > 0)
+      .map((c) => ({c, v: s.cat[c]}))
+      .sort((a, b) => b.v - a.v);
+    const top = parts.slice(0, 7);
+    const rest = parts.slice(7);
+    if (rest.length) top.push({c: 'Autres postes', v: sum(rest, (p) => p.v), list: rest.map((p) => p.c)});
+    top.forEach((p, i) => {
+      p.color = COLORS[i % COLORS.length];
+      p.name = p.c;
+    });
+    const showCat = (i) => {
+      const p = top[i];
+      const cats = p.list || [p.c];
+      const L = s.ops.filter((o) => cats.indexOf(o.cat) >= 0 && o.montant < 0);
+      $('donutdet').innerHTML =
+        '<h3>' +
+        esc(p.c) +
+        ' : ' +
+        eur(p.v) +
+        ' (' +
+        pct(p.v / sum(top, (x) => x.v)) +
+        ')</h3>' +
+        L.slice()
+          .reverse()
+          .map((o) => opLine(o, true))
+          .join('');
+    };
+    donut($('donut'), top, showCat, s.projets > 0.004 ? 'vie et projets' : 'dépensés');
+    $('donutdet').innerHTML =
+      '<div class="legend">' +
+      top.map((p, i) => '<span><i style="background:' + p.color + '"></i>' + esc(p.c) + ' ' + eur0(p.v) + '</span>').join('') +
+      '</div>' +
+      (s.projets > 0.004
+        ? '<p class="note">' +
+          eur0(s.dep) +
+          ' pour vivre et ' +
+          eur0(s.projets) +
+          ' de projets payés à part.' +
+          (s.dettes > 0.004 ? ' Les ' + eur0(s.dettes) + ' de dettes rendues ne sont pas dans ce cercle.' : '') +
+          '</p>'
+        : '');
+  }
+
+  /* ---------- Opérations ---------- */
+  function renderOps(M) {
+    const v = M.ops.filter((o) => o.src === 't' && (o.a_confirmer || ((o.cat === 'À identifier' || o.cat === 'Autre') && !o.precision)));
+    $('verifcard').hidden = !v.length;
+    $('verif').innerHTML = v
+      .map(
+        (o) =>
+          '<div class="op"><span>' +
+          esc(o.libelle) +
+          '<span class="sub">' +
+          fjj(o.date) +
+          ' · ' +
+          esc(o.question || "Je ne sais pas ce que c'est.") +
+          '</span>' +
+          catBtn(o, 'Répondre') +
+          '</span><span class="r">' +
+          eur(o.montant) +
+          '</span></div>'
+      )
+      .join('');
+    const months = M.months.slice().reverse();
+    $('opmois').innerHTML =
+      '<option value="all">Tous les mois</option>' +
+      months.map((m) => '<option value="' + m + '"' + (m === M.cur ? ' selected' : '') + '>' + fml(m) + '</option>').join('');
+    const cats = Array.from(new Set(M.ops.map((o) => o.cat))).sort((a, b) => a.localeCompare(b, 'fr'));
+    $('opcat').innerHTML = '<option value="">Toutes les catégories</option>' + cats.map((c) => '<option>' + esc(c) + '</option>').join('');
+    const draw = () => {
+      const m = $('opmois').value,
+        c = $('opcat').value,
+        q = $('opq').value.trim().toLowerCase();
+      let L = M.ops.filter(
+        (o) => (m === 'all' || o.mois === m) && (!c || o.cat === c) && (!q || (o.libelle + ' ' + o.cat).toLowerCase().indexOf(q) >= 0)
+      );
+      L = L.slice().reverse();
+      const out = -sum(
+          L.filter((o) => o.montant < 0 && !isInterne(o.cat)),
+          (o) => o.montant
+        ),
+        inn = sum(
+          L.filter((o) => o.montant > 0 && !isInterne(o.cat)),
+          (o) => o.montant
+        );
+      const S = decoupe(L);
+      $('opsum').innerHTML =
+        esc(
+          plural(L.length, 'opération') +
+            ' · sorti du compte ' +
+            eur(out) +
+            ' · entré ' +
+            eur(inn) +
+            (L.length > 300 ? ' · 300 premières affichées' : '')
+        ) + (S.projets + S.dettes > 0.004 ? '<br>' + esc(S.dit + '.') : '');
+      let h = '',
+        curD = '';
+      L.slice(0, 300).forEach((o) => {
+        if (o.date !== curD) {
+          curD = o.date;
+          const tot = sum(
+            L.filter((x) => x.date === curD && !isInterne(x.cat)),
+            (x) => x.montant
+          );
+          h +=
+            '<div class="day"><span>' +
+            JOURSL[wd(curD)] +
+            ' ' +
+            fj(curD) +
+            ' ' +
+            curD.slice(0, 4) +
+            '</span><span>' +
+            eur(tot) +
+            '</span></div>';
+        }
+        const inner =
+          '<p class="note" style="margin:0 0 6px">' + esc(o.note || 'Catégorie : ' + o.cat) + '</p>' + catBtn(o, 'Changer la catégorie');
+        h += det(
+          esc(o.libelle) + '<span class="sub">' + esc(o.cat) + '</span>',
+          '<span class="' + (o.montant > 0 ? 'pos' : '') + '">' + (o.montant > 0 ? '+' : '') + eur(o.montant) + '</span>',
+          inner
+        );
+      });
+      $('ops').innerHTML = h || '<p class="note">Aucune opération.</p>';
+    };
+    $('opmois').onchange = draw;
+    $('opcat').onchange = draw;
+    $('opq').oninput = draw;
+    draw();
+  }
+
+  /* ---------- À venir ---------- */
+  function renderAvenir(M) {
+    const P = M.proj;
+    $('projnote').innerHTML =
+      "Départ : ce qu'il te restera à la paye du " +
+      fj(M.payDate) +
+      ' au rythme actuel (' +
+      eur(P.base) +
+      '). Chaque mois : + salaire prévu (' +
+      eur0(P.rows[0].salaire) +
+      ' en ' +
+      fml(P.rows[0].m) +
+      '), − charges fixes, − échéances et dettes, − vie courante. <b>Sans</b> aucune aide ni épargne. Deux hypothèses de vie courante : tes enveloppes (' +
+      eur0(P.budVar) +
+      '/mois) ou ce que tu dépenses vraiment ces derniers mois (' +
+      eur0(P.reel) +
+      '/mois).';
+    const labels = ['paye'].concat(P.rows.map((r) => fm(r.m)));
+    lineChart(
+      $('projchart'),
+      labels,
+      [
+        {name: 'Si tu tiens tes enveloppes', color: 'var(--g)', v: [P.base].concat(P.rows.map((r) => r.finA)), area: true},
+        {
+          name: 'Si tu dépenses comme ces derniers mois',
+          color: 'var(--c8)',
+          v: [M.fdm.scen[1].soldePaye].concat(P.rows.map((r) => r.finB)),
+          dash: true
+        }
+      ],
+      {titles: ['À la paye du ' + fj(M.payDate)].concat(P.rows.map((r) => 'Fin ' + fml(r.m))), zero: true, label: 'projection'}
+    );
+    $('projleg').innerHTML =
+      '<span><i class="ln" style="background:var(--g)"></i>Si tu tiens tes enveloppes</span><span><i class="ln" style="background:var(--c8)"></i>Si tu dépenses comme ces derniers mois</span>';
+    $('projtab').innerHTML = P.rows
+      .map((r, i) => {
+        const inner =
+          row('Début du mois', eur(r.debutA)) +
+          row('+ Salaire', '+' + eur(r.salaire)) +
+          r.obl.map((o) => row('− ' + esc(o.label), '−' + eur(o.montant), fj(o.date) + ' · ' + esc(o.note), 'minus')).join('') +
+          row(
+            '− Vie courante (enveloppes)',
+            '−' + eur(r.varA),
+            'courses, essence, tabac, ' + (PERSO.enfant ? esc(PERSO.enfant) + ', ' : '') + 'santé, sorties…',
+            'minus'
+          ) +
+          row('= Fin du mois', eur(r.finA), 'au rythme réel : ' + eur(r.finB), 'tot');
+        const c = r.finA < 0 ? 'neg' : r.finA < 50 ? 'warnc' : '';
+        return det(
+          '<b>' +
+            fml(r.m) +
+            '</b><span class="sub">fixes ' +
+            eur0(r.fixe) +
+            (r.ech ? ' · échéances ' + eur0(r.ech) : '') +
+            (r.det ? ' · dettes ' + eur0(r.det) : '') +
+            '</span>',
+          '<span class="' + c + '">' + eur0(r.finA) + '</span>',
+          inner,
+          i === 0
+        );
+      })
+      .join('');
+    const neg = P.rows.find((r) => r.finA < 0),
+      trou = neg && creux(M.traj.months, M.traj.A);
+    if (neg)
+      $('projtab').innerHTML +=
+        '<div class="msg bad" style="margin-top:10px">Même en tenant tes enveloppes, ton compte passe sous zéro fin ' +
+        fml(neg.m) +
+        ' (' +
+        eur(neg.finA) +
+        ').' +
+        (trou
+          ? ' Il manque ' +
+            eur0(trou.plus) +
+            ' par mois pour ne plus jamais y passer : en plus de tes revenus, ou en moins dans ta vie courante.' +
+            (window.NEO && window.NEO.creux
+              ? '<div class="d-boutons"><button type="button" class="d-bt" data-act="creux">Voir le creux et comment le passer</button></div>'
+              : ' Le plan chiffré est dans « Mon cap ».')
+          : '') +
+        '</div>';
+    // dettes
+    const Dt = M.dettes;
+    let d = gauge(
+      Dt.rendu / (Dt.rendu + Dt.reste || 1),
+      null,
+      'var(--g)',
+      pct(Dt.rendu / (Dt.rendu + Dt.reste || 1)),
+      'déjà rendu',
+      eur0(Dt.rendu) + ' sur ' + eur0(Dt.rendu + Dt.reste)
+    );
+    d = '<div class="gauges">' + d + '</div>';
+    d += Dt.list
+      .map((c) => {
+        const p = c.total ? c.rendu / c.total : 0;
+        const nx = c.prochaines[0];
+        return det(
+          esc(c.nom) +
+            '<span class="sub">' +
+            (c.reste ? 'prochain : ' + eur(n(nx.montant)) + ' le ' + fj(nx.date) : 'soldé') +
+            '</span><div class="bar"><i style="width:' +
+            p * 100 +
+            '%;background:var(--g)"></i></div>',
+          c.reste ? 'reste ' + eur0(c.reste) : pill('soldé'),
+          (c.faits || []).map((o) => row('Rendu : ' + esc(o.libelle), eur(-o.montant), fj(o.date))).join('') +
+            c.prochaines.map((e) => row(esc(e.objet), eur(n(e.montant)), fjj(e.date))).join('')
+        );
+      })
+      .join('');
+    $('dettes').innerHTML = d;
+    // prochains paiements
+    const nx = obligations(M, M.today, addDays(M.today, 60));
+    $('next').innerHTML =
+      nx.map((o) => row(esc(o.label), eur(o.montant), fjj(o.date) + ' · ' + esc(o.note))).join('') || '<p class="note">Rien.</p>';
+    // échéancier
+    const E = (M.D.echeances || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const byM = {};
+    E.forEach((e) => (byM[String(e.date).slice(0, 7)] = byM[String(e.date).slice(0, 7)] || []).push(e));
+    $('echeancier').innerHTML = Object.keys(byM)
+      .map((m) =>
+        det(
+          fml(m),
+          eur(sum(byM[m], (e) => n(e.montant))),
+          byM[m]
+            .map((e) => row(esc(e.objet), eur(n(e.montant)), fj(e.date) + ' · ' + esc(e.beneficiaire || '') + ' · ' + esc(e.statut || '')))
+            .join('')
+        )
+      )
+      .join('');
+  }
+
+  /* ---------- Analyse ---------- */
+  function periodes(M) {
+    const ms = M.months.filter((m) => m < M.cur);
+    const firstSal = (M.ops.find((o) => (o.cat === 'Revenus' || o.cat === 'Salaire') && o.montant > 300) || {}).mois;
+    const P = [];
+    if (firstSal) P.push({id: 'app', nom: 'Depuis ton apprentissage (' + fm(firstSal) + ' →)', ms: ms.filter((m) => m >= firstSal)});
+    P.push({id: '3', nom: '3 derniers mois', ms: ms.slice(-3)});
+    P.push({id: '12', nom: '12 derniers mois', ms: ms.slice(-12)});
+    // où tu vis maintenant : lu dans tes passages en magasin (neo/base.js), jamais écrit à la main
+    const sj = window.NEO && window.NEO.sejours ? window.NEO.sejours(M) : [],
+      la = sj.length > 1 && sj[sj.length - 1],
+      rm = la && la.ici ? la.a.slice(0, 7) : null;
+    if (rm && rm > ms[0]) P.push({id: 'gpe', nom: 'Depuis ton retour ' + la.nom + ' (' + fm(rm) + ' →)', ms: ms.filter((m) => m >= rm)});
+    if (rm && ms[0] < rm)
+      P.push({id: 'avant', nom: 'Avant ton retour (' + fm(ms[0]) + ' – ' + fm(prevM(rm)) + ')', ms: ms.filter((m) => m < rm)});
+    P.push({id: 'all', nom: "Tout l'historique (" + ms.length + ' mois)', ms});
+    return P.filter((p) => p.ms.length);
+  }
+  function renderAnalyse(M) {
+    const P = periodes(M);
+    $('per').innerHTML = P.map(
+      (p, i) => '<option value="' + i + '"' + (p.id === '12' ? ' selected' : '') + '>' + esc(p.nom) + '</option>'
+    ).join('');
+    const draw = () => {
+      const p = P[+$('per').value] || P[0];
+      const ms = p.ms.concat([M.cur]);
+      const mode = $('permode').value;
+      const avg = (f) => sum(p.ms, (m) => f(M.stat[m])) / p.ms.length;
+      $('pernote').innerHTML =
+        'Sur ' +
+        plural(p.ms.length, 'mois complet') +
+        ' : tu dépenses en moyenne <b>' +
+        eur0(avg((s) => s.dep)) +
+        '</b> par mois (hors projets et dettes), pour <b>' +
+        eur0(avg((s) => s.salaire)) +
+        '</b> de salaire et <b>' +
+        eur0(avg((s) => s.aides)) +
+        "</b> d'aides. Le mois en cours est la dernière barre (incomplet). Touche un mois pour le détail.";
+      const rows = ms.map((m) => {
+        const s = M.stat[m];
+        return mode === 'groupes'
+          ? {
+              label: fm(m),
+              title: fml(m) + (m === M.cur ? ' (en cours)' : ''),
+              parts: GROUPES.map((g) => ({name: g.nom, v: r2(s.grp[g.nom] || 0), color: g.color})),
+              lines: [{name: 'Salaire + aides', v: r2(s.salaire + s.aides), color: 'var(--ink)'}]
+            }
+          : {
+              label: fm(m),
+              title: fml(m),
+              parts: [
+                {name: 'Dépenses', v: r2(s.dep), color: 'var(--c1)'},
+                {name: 'Projets et dettes', v: r2(s.projets + s.dettes), color: 'var(--c7)'}
+              ],
+              lines: [
+                {name: 'Salaire', v: r2(s.salaire), color: 'var(--g)'},
+                {name: 'Aides', v: r2(s.aides), color: 'var(--c6)'},
+                {name: "Pris sur l'épargne", v: r2(s.epargneIn), color: 'var(--c8)', dash: true}
+              ]
+            };
+      });
+      $('histleg').innerHTML =
+        mode === 'groupes'
+          ? GROUPES.map((g) => '<span><i style="background:' + g.color + '"></i>' + g.nom + '</span>').join('') +
+            '<span><i class="ln" style="background:var(--ink)"></i>Salaire + aides</span>'
+          : '<span><i style="background:var(--c1)"></i>Dépenses</span><span><i style="background:var(--c7)"></i>Projets et dettes</span><span><i class="ln" style="background:var(--g)"></i>Salaire</span><span><i class="ln" style="background:var(--c6)"></i>Aides</span><span><i class="ln" style="background:var(--c8)"></i>Pris sur l\'épargne</span>';
+      const pickMonth = (i) => {
+        const m = ms[i],
+          s = M.stat[m];
+        const cats = Object.keys(s.cat)
+          .filter((c) => s.cat[c] > 0)
+          .sort((a, b) => s.cat[b] - s.cat[a]);
+        const mx = s.cat[cats[0]] || 1;
+        $('histdet').innerHTML =
+          '<h3>' +
+          fml(m) +
+          ' : ' +
+          eur(s.dep + s.projets) +
+          ' dépensés' +
+          (M.finMois[m] != null ? ', fini à ' + eur(M.finMois[m]) : '') +
+          '</h3>' +
+          cats
+            .map((c) =>
+              det(
+                esc(c) + '<div class="bar"><i style="width:' + (s.cat[c] / mx) * 100 + '%;background:' + groupOf(c).color + '"></i></div>',
+                eur(s.cat[c]),
+                s.ops
+                  .filter((o) => o.cat === c)
+                  .map((o) => opLine(o, true))
+                  .join('')
+              )
+            )
+            .join('');
+      };
+      $('histdet').innerHTML = '';
+      stackChart($('histchart'), rows, {onPick: pickMonth, label: 'dépenses mensuelles'});
+      renderHabitudes(M, p);
+    };
+    $('per').onchange = draw;
+    $('permode').onchange = draw;
+    draw();
+    renderProfil(M);
+    // solde
+    const ms = M.months.filter((m) => M.finMois[m] != null);
+    lineChart($('soldechart'), ms.map(fm), [{name: 'Solde fin de mois', color: 'var(--c1)', v: ms.map((m) => M.finMois[m]), area: true}], {
+      titles: ms.map(fml),
+      zero: true,
+      label: 'solde'
+    });
+  }
+  function renderHabitudes(M, p) {
+    const ms = p.ms;
+    const k = ms.length;
+    const prevMs = M.months.filter((m) => m < ms[0]).slice(-k);
+    const cats = {};
+    ms.forEach((m) =>
+      Object.keys(M.stat[m].cat).forEach((c) => {
+        cats[c] = cats[c] || {c, vals: [], tot: 0, nb: 0};
+      })
+    );
+    Object.values(cats).forEach((o) => {
+      o.vals = ms.map((m) => Math.max(M.stat[m].cat[o.c] || 0, 0));
+      o.tot = sum(o.vals);
+      o.avg = o.tot / k;
+      o.nb = sum(ms, (m) => M.stat[m].ops.filter((x) => x.cat === o.c && x.montant < 0).length);
+      o.prev = prevMs.length ? sum(prevMs, (m) => Math.max(M.stat[m].cat[o.c] || 0, 0)) / prevMs.length : null;
+      o.cur = Math.max(M.stat[M.cur].cat[o.c] || 0, 0);
+    });
+    const L = Object.values(cats)
+      .filter((o) => o.avg >= 1)
+      .sort((a, b) => b.avg - a.avg);
+    const totAvg = sum(L, (o) => o.avg);
+    $('habnote').innerHTML =
+      esc(p.nom) +
+      ' : moyenne par mois de chaque poste, son évolution par rapport aux ' +
+      plural(prevMs.length, 'mois') +
+      " d'avant, et où tu en es ce mois-ci. Touche une ligne pour voir où part l'argent. Change la période en haut pour comparer ta vie d'avant et celle d'aujourd'hui.";
+    let h =
+      '<table class="tbl"><thead><tr><th>Poste</th><th>Par mois</th><th class="hm">Part</th><th>Évolution</th><th>Courbe</th><th>Ce mois</th></tr></thead><tbody>';
+    L.forEach((o, i) => {
+      const ev = o.prev ? (o.avg - o.prev) / o.prev : null;
+      const evs =
+        ev == null
+          ? '<span class="mini">nouveau</span>'
+          : '<span class="' +
+            (ev > 0.15 ? 'neg' : ev < -0.15 ? 'pos' : '') +
+            '">' +
+            (ev > 0 ? '+' : '') +
+            Math.round(ev * 100) +
+            ' %</span>';
+      h +=
+        '<tr class="click" data-i="' +
+        i +
+        '"><td><button type="button" class="lnk hab-b" aria-expanded="false">' +
+        esc(o.c) +
+        '</button><span class="sub">' +
+        dec(o.nb / k) +
+        ' fois/mois</span></td><td>' +
+        eur0(o.avg) +
+        '</td><td class="hm">' +
+        pct(o.avg / totAvg) +
+        '</td><td>' +
+        evs +
+        '</td><td>' +
+        spark(o.vals, groupOf(o.c).color) +
+        '</td><td class="' +
+        (o.cur > o.avg * 1.1 ? 'warnc' : '') +
+        '">' +
+        eur0(o.cur) +
+        '</td></tr><tr hidden data-d="' +
+        i +
+        '"><td colspan="6"></td></tr>';
+    });
+    h += '</tbody></table>';
+    $('hab').innerHTML = h;
+    $('hab')
+      .querySelectorAll('tr.click')
+      .forEach((tr) =>
+        tr.addEventListener('click', () => {
+          const i = +tr.getAttribute('data-i'),
+            o = L[i],
+            dr = $('hab').querySelector('tr[data-d="' + i + '"]');
+          tr.querySelector('.hab-b').setAttribute('aria-expanded', String(dr.hidden));
+          if (!dr.hidden) {
+            dr.hidden = true;
+            tr.classList.remove('sel');
+            return;
+          }
+          const ops = M.ops.filter((x) => x.cat === o.c && ms.indexOf(x.mois) >= 0 && x.montant < 0);
+          const mer = {};
+          ops.forEach((x) => {
+            const key = merchant(x.libelle);
+            mer[key] = mer[key] || {n: 0, t: 0};
+            mer[key].n++;
+            mer[key].t -= x.montant;
+          });
+          const top = Object.keys(mer)
+            .sort((a, b) => mer[b].t - mer[a].t)
+            .slice(0, 8);
+          dr.firstChild.innerHTML =
+            '<div style="padding:4px 0 10px"><b>Où :</b>' +
+            top
+              .map((m) => row(esc(m), eur(mer[m].t), plural(mer[m].n, 'fois') + ' · ' + eur(mer[m].t / mer[m].n) + ' en moyenne'))
+              .join('') +
+            '<p class="mini">Plus gros mois : ' +
+            fml(ms[o.vals.indexOf(Math.max(...o.vals))]) +
+            ' (' +
+            eur0(Math.max(...o.vals)) +
+            ').</p></div>';
+          dr.hidden = false;
+          tr.classList.add('sel');
+        })
+      );
+  }
+  /* audit au centime : solde calculé (fin du dernier mois de l'historique + chaque opération depuis) contre le dernier solde de la banque */
+  function auditSolde(D, M, hm) {
+    const H = (D.historique || [])
+      .filter((h) => h.solde_fin != null && /^\d{4}-\d{2}$/.test(String(h.mois)))
+      .sort((a, b) => String(a.mois).localeCompare(String(b.mois)));
+    const h = H[H.length - 1],
+      so = M.soldes || [],
+      s = so[so.length - 1];
+    if (!h || !s) return null;
+    const T = (D.transactions || []).filter((t) => !hm.has(String(t.date_banque || t.date).slice(0, 7)));
+    const bank = T.filter((t) => t.source !== 'page' && !t.provisoire),
+      prov = T.filter((t) => t.source === 'page' || t.provisoire);
+    const c = (x) => Math.round(n(x) * 100);
+    const calcC = c(h.solde_fin) + bank.reduce((a, t) => a + c(t.montant), 0);
+    const banqueC = c(s.solde_banque != null ? s.solde_banque : s.solde),
+      ecartC = banqueC - calcC;
+    const sd = String(s.date || '').slice(0, 10),
+      db = (t) => String(t.date_banque || t.date).slice(0, 10);
+    let attente = [],
+      explique = ecartC === 0;
+    if (!explique) {
+      // la banque n'a pas encore passé : toutes les opérations datées après son solde, plus une combinaison de celles des 4 jours d'avant
+      const apres = bank.filter((t) => db(t) > sd);
+      const autour = bank
+        .filter((t) => db(t) <= sd && db(t) >= addDays(sd, -4))
+        .sort((a, b) => db(b).localeCompare(db(a)))
+        .slice(0, 14);
+      const cible = -ecartC - apres.reduce((a, t) => a + c(t.montant), 0);
+      let best = -1,
+        bestK = 99;
+      for (let mask = 0; mask < 1 << autour.length; mask++) {
+        let v = 0,
+          k = 0;
+        for (let i = 0; i < autour.length; i++)
+          if (mask & (1 << i)) {
+            v += c(autour[i].montant);
+            k++;
+          }
+        if (v === cible && k < bestK) {
+          best = mask;
+          bestK = k;
+        }
+      }
+      if (best >= 0) {
+        explique = true;
+        attente = apres.concat(autour.filter((_, i) => best & (1 << i)));
+      }
+    }
+    return {
+      baseMois: h.mois,
+      base: n(h.solde_fin),
+      nb: bank.length,
+      calcule: calcC / 100,
+      banque: banqueC / 100,
+      date: sd,
+      source: s.source || '',
+      ecart: ecartC / 100,
+      explique,
+      attente,
+      provisoire: r2(sum(prov, (t) => -n(t.montant)))
+    };
+  }
+  // le nom de l'enseigne, le même que partout dans la page ; à défaut, les premiers mots du relevé
+  function merchant(l) {
+    const r = window.MARCHANDS ? window.MARCHANDS.lire(l) : null;
+    if (r && r.marchand) return r.marchand;
+    let s = String(l || '')
+      .toUpperCase()
+      .replace(/^(PRLV SEPA|VIR INST|VIR|CB|PAIEMENT|\d+ PAIEMENTS \d+)\s+/g, '')
+      .replace(/SUMUP \*/g, '')
+      .replace(/\s+—.*$/, '')
+      .replace(/\s*\(.*\)\s*/g, ' ')
+      .replace(/CARTE \d+/g, '')
+      .replace(/\d[\d ,.]*\s*(USD|EUR|\$)?/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const w = s.split(' ').slice(0, 2).join(' ');
+    return w ? w.charAt(0) + w.slice(1).toLowerCase() : 'Inconnu';
+  }
+  function renderProfil(M) {
+    const ms12 = M.months.filter((m) => m < M.cur).slice(-12);
+    const S = ms12.map((m) => M.stat[m]);
+    const sal = sum(S, (s) => s.salaire),
+      aid = sum(S, (s) => s.aides),
+      ep = sum(S, (s) => s.epargneIn);
+    const tot = sal + aid + ep || 1;
+    $('srcnote').textContent = 'Sur les 12 derniers mois complets, tout ce qui est entré sur ton compte courant.';
+    const aideOps = M.ops.filter((o) => o.k === 'revenu' && o.cat !== 'Revenus' && ms12.indexOf(o.mois) >= 0);
+    const bySrc = {};
+    aideOps.forEach((o) => {
+      bySrc[o.cat] = (bySrc[o.cat] || 0) + o.montant;
+    });
+    let h = [
+      ['Salaire', sal, 'var(--g)'],
+      ['Aides (' + Object.keys(bySrc).join(', ') + ')' + (M.aideFinie && aid ? ' : finies' : ''), aid, 'var(--c6)'],
+      ['Ton épargne ramenée', ep, 'var(--c8)']
+    ]
+      .map((x) =>
+        row(
+          esc(x[0]) + '<div class="bar"><i style="width:' + (x[1] / tot) * 100 + '%;background:' + x[2] + '"></i></div>',
+          eur0(x[1]),
+          pct(x[1] / tot) + ' · ' + eur0(x[1] / 12) + ' par mois'
+        )
+      )
+      .join('');
+    const recent = M.months
+      .filter((m) => m < M.cur)
+      .slice(-3)
+      .map((m) => M.stat[m]);
+    const sal3 = sum(recent, (s) => s.salaire) / 3,
+      dep3 = sum(recent, (s) => s.dep) / 3,
+      aid3 = sum(recent, (s) => s.aides + s.epargneIn) / 3;
+    h +=
+      '<div class="msg ' +
+      (dep3 > sal3 ? 'warn' : '') +
+      '" style="margin-top:10px">Ces 3 derniers mois : ' +
+      eur0(dep3) +
+      ' de dépenses par mois pour ' +
+      eur0(sal3) +
+      ' de salaire. ' +
+      (dep3 > sal3
+        ? M.aideFinie
+          ? "L'écart (" +
+            eur0(dep3 - sal3) +
+            '/mois) était payé par ton épargne et les dernières aides reçues (' +
+            eur0(aid3) +
+            '/mois). Ces aides sont finies depuis ton salaire' +
+            (/vid/i.test(String(M.profil.epargne || '')) ? ' et ton épargne est vide' : '') +
+            ' : ton salaire doit tout porter dès maintenant.'
+          : "L'écart (" +
+            eur0(dep3 - sal3) +
+            '/mois) est couvert par des aides et ton épargne (' +
+            eur0(aid3) +
+            '/mois). En juin, une fois parti avec un loyer, ce coussin ne sera plus là.'
+        : 'Ton salaire couvre tes dépenses.') +
+      '</div>';
+    $('sources').innerHTML = h;
+    // profil
+    const all = M.ops.filter((o) => o.k === 'depense' && o.montant < 0 && ms12.indexOf(o.mois) >= 0);
+    const petits = all.filter((o) => -o.montant < 15);
+    const ff = all.filter((o) => o.cat === 'Restauration rapide');
+    const tab = all.filter((o) => o.cat === 'Tabac');
+    const red = M.months.filter((m) => m < M.cur && M.finMois[m] != null && M.finMois[m] < 0);
+    const low = M.months.filter((m) => m < M.cur && M.finMois[m] != null && M.finMois[m] >= 0 && M.finMois[m] < 50);
+    const zero = (() => {
+      let k = 0;
+      for (let i = 1; i <= M.day; i++) {
+        const d = mdate(M.cur, i);
+        if (!M.ops.some((o) => o.date === d && o.k === 'depense' && o.montant < 0)) k++;
+      }
+      return k;
+    })();
+    $('profil').innerHTML = [
+      row(
+        'Petits achats (moins de 15 €)',
+        eur0(-sum(petits, (o) => o.montant) / 12) + '/mois',
+        Math.round(petits.length / 12) + ' par mois en moyenne : ' + pct(petits.length / Math.max(all.length, 1)) + ' de tes paiements'
+      ),
+      row(
+        'Restauration rapide',
+        eur0(-sum(ff, (o) => o.montant) / 12) + '/mois',
+        dec(ff.length / 12) + ' fois par mois, ' + eur(-sum(ff, (o) => o.montant) / Math.max(ff.length, 1)) + ' en moyenne'
+      ),
+      row(
+        'Tabac',
+        eur0(-sum(tab, (o) => o.montant) / 12) + '/mois',
+        dec(tab.length / 12) + ' achats par mois · ' + eur0(-sum(tab, (o) => o.montant)) + ' sur 12 mois'
+      ),
+      row('Mois finis dans le rouge', String(red.length), red.length ? red.map(fm).join(', ') : 'aucun'),
+      row('Mois finis entre 0 et 50 €', String(low.length), 'sur ' + M.months.filter((m) => m < M.cur).length + ' mois'),
+      row('Jours sans dépense ce mois-ci', zero + ' / ' + M.day, 'un jour sans rien acheter = un jour où ton reste ne bouge pas')
+    ].join('');
+    // marchands
+    const mer = {};
+    all.forEach((o) => {
+      const k = merchant(o.libelle);
+      mer[k] = mer[k] || {n: 0, t: 0, cat: o.cat};
+      mer[k].n++;
+      mer[k].t -= o.montant;
+    });
+    const tm = Object.keys(mer)
+      .sort((a, b) => mer[b].n - mer[a].n)
+      .slice(0, 10);
+    $('topm').innerHTML =
+      '<p class="note">Sur 12 mois, classés par nombre de passages.</p>' +
+      tm
+        .map((k) =>
+          row(
+            esc(k),
+            plural(mer[k].n, 'fois'),
+            esc(mer[k].cat) + ' · ' + eur0(mer[k].t) + ' au total · ' + eur(mer[k].t / mer[k].n) + ' par passage'
+          )
+        )
+        .join('');
+    // jours de semaine
+    const wdT = [0, 0, 0, 0, 0, 0, 0];
+    all.forEach((o) => {
+      wdT[wd(o.date)] -= o.montant;
+    });
+    const order = [1, 2, 3, 4, 5, 6, 0];
+    const nbW = 52;
+    stackChart(
+      $('wdchart'),
+      order.map((i) => ({
+        label: JOURS[i],
+        title: JOURSL[i],
+        parts: [{name: 'En moyenne', v: r2(wdT[i] / nbW), color: i === 0 || i === 6 ? 'var(--c2)' : 'var(--c1)'}]
+      })),
+      {h: 180, label: 'jours de la semaine'}
+    );
+    const we = (wdT[0] + wdT[6]) / (sum(wdT) || 1);
+    const maxI = wdT.indexOf(Math.max(...wdT));
+    $('wdnote').textContent =
+      'Le ' +
+      JOURSL[maxI] +
+      ' est ton jour le plus cher (' +
+      eur0(wdT[maxI] / nbW) +
+      ' en moyenne). Le week-end pèse ' +
+      pct(we) +
+      ' de tes dépenses pour 2 jours sur 7.';
+  }
+
+  /* ---------- Conseiller : constats calculés ---------- */
+  // le prix maximum de ton carburant, lu dans la fiche de veille vérifiée ; rien si elle n'est pas du mois en cours
+  function prixCarburant(M) {
+    const v = (M.D.veille || []).find((x) => x.carburant && x.carburant.prix),
+      c = v && v.carburant;
+    if (!c || String(c.du).slice(0, 7) !== M.cur) return '';
+    const d = n(c.avant) ? Math.round((n(c.avant) / n(c.prix) - 1) * 100) : 0;
+    return (
+      'Le ' +
+      esc(c.type) +
+      ' est plafonné à ' +
+      eur(c.prix) +
+      ' le litre ce mois-ci' +
+      (d
+        ? ' (' + eur(c.avant) + " le mois d'avant) : à budget égal, tu roules " + Math.abs(d) + ' % de ' + (d > 0 ? 'plus' : 'moins')
+        : '') +
+      '. '
+    );
+  }
+  function tips(M) {
+    const T = [];
+    const s = M.stat[M.cur];
+    const pm = prevM(M.cur);
+    const sp = M.stat[pm] || {cat: {}, ops: []};
+    const ms3 = [pm, prevM(pm), prevM(prevM(pm))];
+    const cat3 = (c) => sum(ms3, (m) => (M.stat[m] ? Math.max(M.stat[m].cat[c] || 0, 0) : 0)) / 3;
+    const F = M.fdm;
+    // 1. reste réel vs rythme
+    const sc = F.hab;
+    const pd = (M.D.echeances || [])
+      .filter((e) => e.type === 'dette' && e.statut !== 'payé' && String(e.date).slice(0, 10) > M.today)
+      .sort((x, y) => (x.date < y.date ? -1 : 1))[0];
+    T.push({
+      poids: Math.abs(sc.soldePaye) + 50,
+      titre: "Ton vrai budget jusqu'à la paye : " + eur(F.parJour) + ' par jour',
+      texte:
+        (sc.id === 'hab'
+          ? 'Dans les moments qui ressemblent à celui-ci, tu dépenses ' + eur(sc.parJour) + ' par jour, tout compris. '
+          : 'Tu dépenses en ce moment ' + eur(sc.parJour) + ' par jour pour le quotidien. ') +
+        (sc.parJour <= F.parJour
+          ? 'Tu es en dessous : à ce rythme, il te restera environ ' +
+            eur0(sc.soldePaye) +
+            ' le ' +
+            fj(M.payDate) +
+            '.' +
+            (pd
+              ? ' Ce surplus peut servir à ta prochaine dette : ' +
+                eur(n(pd.montant)) +
+                (pd.beneficiaire ? ' à ' + esc(pd.beneficiaire) : '') +
+                ' le ' +
+                fj(String(pd.date).slice(0, 10)) +
+                '.'
+              : '')
+          : "C'est " +
+            eur(sc.parJour - F.parJour) +
+            ' de trop par jour : à ce rythme tu arrives à ' +
+            eur0(sc.soldePaye) +
+            ' le ' +
+            fj(M.payDate) +
+            '.')
+    });
+    // 2. tabac
+    const tabOps = s.ops.filter((o) => o.cat === 'Tabac' && o.montant < 0);
+    if (tabOps.length) {
+      const t = -sum(tabOps, (o) => o.montant);
+      const perMonth = (t / M.day) * 30.4;
+      const prix = t / tabOps.length;
+      T.push({
+        poids: perMonth * 0.3,
+        titre: 'Tabac : ' + plural(tabOps.length, 'paquet') + ' depuis le 1er',
+        texte:
+          'Soit ' +
+          eur(t) +
+          ' (un paquet tous les ' +
+          (Math.round((M.day / tabOps.length) * 10) / 10).toString().replace('.', ',') +
+          ' jours, ' +
+          eur(prix) +
+          ' en moyenne). Projeté sur un an : ' +
+          eur0(perMonth * 12) +
+          '. Un paquet de moins par semaine = environ ' +
+          eur0((prix * 52) / 12) +
+          ' par mois.'
+      });
+    }
+    // 3. restauration rapide
+    const ffC = cat3('Restauration rapide');
+    const ffNow = Math.max(s.cat['Restauration rapide'] || 0, 0);
+    if (ffC > 20)
+      T.push({
+        poids: ffC * 0.6,
+        titre: 'Fast-food : ' + eur0(ffC) + ' par mois en moyenne ces 3 derniers mois',
+        texte:
+          'Ce mois-ci tu en es à ' +
+          eur0(ffNow) +
+          '. ' +
+          (ffNow < (ffC * M.day) / 30
+            ? "Bien plus bas que d'habitude : c'est ce qui rend décembre tenable."
+            : "Au même niveau que d'habitude.") +
+          ' Revenir à ' +
+          eur0(30) +
+          ' par mois libère ' +
+          eur0(Math.max(ffC - 30, 0)) +
+          ' chaque mois.'
+      });
+    // 4. dépendance à l'épargne et aux aides
+    const dep3 = sum(ms3, (m) => (M.stat[m] ? M.stat[m].dep : 0)) / 3,
+      sal3 = sum(ms3, (m) => (M.stat[m] ? M.stat[m].salaire : 0)) / 3,
+      ep3 = sum(ms3, (m) => (M.stat[m] ? M.stat[m].epargneIn : 0));
+    if (ep3 > 50)
+      T.push({
+        poids: ep3 / 3,
+        titre:
+          eur0(ep3) +
+          ' pris sur ton épargne en 3 mois' +
+          (/vid/i.test(String(M.profil.epargne || '')) ? ' : elle est vide maintenant' : ''),
+        texte:
+          'Tes dépenses (' +
+          eur0(dep3) +
+          '/mois) dépassaient ton salaire (' +
+          eur0(sal3) +
+          "/mois) ; ton épargne comblait l'écart (" +
+          eur0(ep3 / 3) +
+          " par mois). À partir de janvier, ce filet n'existe plus" +
+          (M.aideFinie ? ', et aucune aide ne complète plus ton salaire' : '') +
+          " : ta vie courante tenable jusqu'en " +
+          MOISL[+M.plan.rows[M.plan.rows.length - 1].m.slice(5, 7) - 1] +
+          ' est de ' +
+          eur0(M.plan.base.v) +
+          ' par mois (détail dans Mon cap).'
+      });
+    // 5. charges fixes / salaire
+    const fixe = sum(M.rec, (r) => r.montant),
+      aVenir = chargesFutures(M),
+      levier = window.PISTES ? window.PISTES.trouver(M, 'free-caraibe') : null;
+    T.push({
+      poids: fixe * 0.2,
+      titre: 'Tes charges fixes : ' + eur0(fixe) + ' par mois (' + pct(fixe / (M.salaire || 1)) + ' de ton salaire)',
+      texte:
+        'Détail : ' +
+        M.rec.map((r) => esc(r.libelle) + ' ' + eur(r.montant)).join(', ') +
+        '.' +
+        (aVenir.length
+          ? ' Déjà prévu en plus : ' +
+            aVenir.map((x) => esc(x.nom) + ' ' + juste(x.montant) + ' dès ' + fml(x.mois)).join(', ') +
+            '. Tes charges fixes feront alors ' +
+            eur0(fixe + sum(aVenir, (x) => x.montant)) +
+            ' par mois.'
+          : '') +
+        (levier && levier.mois > 0
+          ? " Le plus gros levier : ton forfait, jusqu'à " + eur0(levier.mois) + ' de moins par mois (écran Gagner).'
+          : '')
+    });
+    // 6. Claude
+    const cl = M.rec.find((r) => /claude/i.test(r.cat));
+    if (cl)
+      T.push({
+        poids: 30,
+        titre: 'Claude Max : ' + eur(cl.montant) + ' ce mois-ci (100 $)',
+        texte:
+          'Le montant suit le dollar : ' +
+          M.ops
+            .filter((o) => o.cat === cl.cat && o.montant < -50)
+            .slice(-3)
+            .map((o) => eur(-o.montant) + ' en ' + fm(o.mois))
+            .join(', ') +
+          ". C'est " +
+          pct(cl.montant / (M.salaire || 1)) +
+          ' de ton salaire.' +
+          (/claude/i.test(JSON.stringify(M.profil.intouchables || ''))
+            ? " Tu m'as dit que tu en as besoin : je n'y touche pas, je surveille seulement le dollar."
+            : '')
+      });
+    // 7. frais bancaires évitables
+    const fi = window.BUDGET_PLUS4_API && window.BUDGET_PLUS4_API.fraisBancaires(M), // le même tri que la fiche des frais : un seul total partout
+      fr = fi ? fi.evit : [];
+    if (fr.length)
+      T.push({
+        poids: fi.totEvit,
+        titre: eur(fi.totEvit) + " de frais d'incident en 12 mois",
+        texte:
+          plural(fr.length, 'commission') +
+          ' (' +
+          fr.map((o) => fj(o.date)).join(', ') +
+          ') : à chaque fois le compte était à sec avant la paye. Garde 20 € de marge la dernière semaine du mois et ça disparaît.'
+      });
+    // 8. petits achats
+    const petits = s.ops.filter((o) => o.k === 'depense' && o.montant < 0 && -o.montant < 15);
+    if (petits.length >= 5)
+      T.push({
+        poids: -sum(petits, (o) => o.montant) * 0.4,
+        titre: plural(petits.length, 'petit achat', 'petits achats') + ' de moins de 15 € ce mois-ci',
+        texte:
+          'Ensemble : ' +
+          eur(-sum(petits, (o) => o.montant)) +
+          ". Pris un par un ils ne se voient pas ; c'est " +
+          pct(-sum(petits, (o) => o.montant) / Math.max(s.dep, 1)) +
+          ' de ce que tu as dépensé.'
+      });
+    // 9. prélèvement pas vu
+    M.rec
+      .filter((r) => r.statut === 'pas vu')
+      .forEach((r) =>
+        T.push({
+          poids: 25,
+          titre: avecPrix(r.libelle, r.montant) + " n'est pas passé ce mois-ci",
+          texte:
+            "D'habitude vers le " +
+            r.jour +
+            ' (vu en ' +
+            r.mois.map(fm).join(', ') +
+            "). Soit tu l'as arrêté (dis-le moi), soit il va arriver en retard."
+        })
+      );
+    // 10. essence
+    const ess = s.ops.filter((o) => o.cat === 'Essence' && o.montant < 0);
+    if (ess.length)
+      T.push({
+        poids: 12,
+        titre: 'Essence : ' + eur(-sum(ess, (o) => o.montant)) + ' en ' + plural(ess.length, 'plein') + ' ce mois-ci',
+        texte: prixCarburant(M) + 'Moyenne des 3 derniers mois : ' + eur0(cat3('Essence')) + '.'
+      });
+    // 11. jours sans dépense
+    let z = 0;
+    for (let i = 1; i <= M.day; i++) {
+      const d = mdate(M.cur, i);
+      if (!M.ops.some((o) => o.date === d && o.k === 'depense' && o.montant < 0)) z++;
+    }
+    T.push({
+      poids: 8,
+      titre: plural(z, 'jour') + ' sans aucune dépense ce mois-ci',
+      texte:
+        'Sur ' +
+        M.day +
+        " jours. Chaque jour sans dépense jusqu'au " +
+        fj(M.payDate) +
+        ' ajoute ' +
+        eur(F.parJour) +
+        ' à ta marge de fin de mois.'
+    });
+    // 12. l'aide d'un proche
+    const aid3 = sum(ms3, (m) => (M.stat[m] ? M.stat[m].aides : 0)) / 3;
+    if (aid3 > 50 && !M.aideFinie)
+      T.push({
+        poids: aid3 * 0.3,
+        titre: 'Tu reçois ' + eur0(aid3) + " d'aide par mois en moyenne (3 derniers mois)",
+        texte:
+          'Sans cette aide, tes 3 derniers mois auraient fini en moyenne ' +
+          eur0(aid3) +
+          " plus bas. C'est l'argent à remplacer avant d'avoir ton propre loyer."
+      });
+    // 13. dépense la plus chère du mois
+    const big = s.ops.filter((o) => o.k === 'depense' && o.montant < 0).sort((a, b) => a.montant - b.montant)[0];
+    if (big)
+      T.push({
+        poids: 10,
+        titre: 'Ta plus grosse dépense du mois : ' + esc(big.libelle) + ' (' + eur(-big.montant) + ')',
+        texte: 'Le ' + fj(big.date) + ', catégorie ' + esc(big.cat) + '. ' + (big.note ? esc(big.note) : '')
+      });
+    // 14. dettes
+    const Dt = M.dettes;
+    const nx = Dt.list
+      .filter((c) => c.reste)
+      .map((c) => c.prochaines[0])
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)))[0];
+    if (nx)
+      T.push({
+        poids: n(nx.montant) * 0.3,
+        titre: 'Prochain remboursement : ' + eur(n(nx.montant)) + ' à ' + esc(nx.beneficiaire) + ' le ' + fj(nx.date),
+        texte: 'Tu as déjà rendu ' + eur0(Dt.rendu) + ', il reste ' + eur0(Dt.reste) + '. ' + preparer(M, nx)
+      });
+    return T.sort((a, b) => b.poids - a.poids);
+  }
+  // ce qu'il faut garder pour payer une dette sans finir sous zéro : le mois du paiement, face à la paye de ce mois-là
+  function preparer(M, x) {
+    const k = M.proj.rows.findIndex((r) => r.m === String(x.date).slice(0, 7)),
+      r = M.proj.rows[k];
+    if (!r) return "C'est déjà retiré de ce qu'il te reste.";
+    const manque = r2(r.debutA - r.finA),
+      quand = MOISL[+prevM(r.m).slice(5) - 1];
+    if (manque <= 0) return 'La paye de ' + MOISL[+r.m.slice(5) - 1] + ' suffit à la payer, si tu tiens tes enveloppes.';
+    return (
+      'Ce mois-là sort ' +
+      eur0(manque) +
+      " de plus qu'il n'entre : garde au moins cette somme à la fin " +
+      (/^[aeiouhéâ]/i.test(quand) ? "d'" : 'de ') +
+      quand +
+      '. ' +
+      (r.debutA >= manque
+        ? "En tenant tes enveloppes, il t'en restera " + eur0(r.debutA) + ' : ça passe.'
+        : "Même en tenant tes enveloppes, il ne t'en resterait que " + eur0(r.debutA) + '.')
+    );
+  }
+  function renderConseil(M) {
+    const T = tips(M);
+    $('tips').innerHTML = T.map((t, i) => det('<b>' + esc(t.titre) + '</b>', '', '<p style="margin:0">' + t.texte + '</p>', i < 3)).join(
+      ''
+    );
+    $('goagent').onclick = () => {
+      route('agent');
+      scrollTo(0, 0);
+    };
+    const k = (M.D.connaissances || []).slice(0, 40);
+    $('savoir').innerHTML = k.length
+      ? k
+          .map((c) =>
+            row(
+              esc(c.motif || c.sujet || c.titre || c.id),
+              esc(/^[—-]?$/.test(c.categorie || '') ? '' : c.categorie),
+              esc(c.explication || c.texte || '')
+            )
+          )
+          .join('')
+      : '<p class="note">Salaire ' +
+        eur(M.salaire) +
+        ' (apprentissage), paye entre le ' +
+        fj(M.payDateMin) +
+        ' et le ' +
+        fj(M.payDate) +
+        '.</p>';
+  }
+
+  /* ---------- Mon cap ---------- */
+  function liberte(M) {
+    const P = M.proj,
+      complete = M.months.filter((m) => m < M.cur);
+    const ms6 = complete.slice(-6),
+      ms3 = complete.slice(-3);
+    const st = (ms, f) => sum(ms, (m) => (M.stat[m] ? f(M.stat[m]) : 0));
+    const sal6 = st(ms6, (s) => s.salaire),
+      aid6 = st(ms6, (s) => s.aides);
+    const in3 = st(ms3, (s) => s.salaire + s.aides + s.extra),
+      out3 = st(ms3, (s) => s.dep + s.projets + s.dettes);
+    const fixeType = P.rows[1] ? P.rows[1].fixe : sum(M.rec, (r) => r.montant);
+    const depMois = fixeType + P.budVar;
+    const extra12 = sum(
+      M.ops.filter((o) => o.k === 'revenu' && o.cat === 'Revenus en plus' && o.date >= addDays(M.today, -365)),
+      (o) => o.montant
+    );
+    const finDettes = M.dettes.list.reduce((a, c) => c.prochaines.reduce((x, e) => (String(e.date) > x ? String(e.date) : x), a), '');
+    return {
+      ms6,
+      ms3,
+      sal6,
+      aid6,
+      partAides: sal6 + aid6 > 0 ? aid6 / (sal6 + aid6) : 0,
+      in3,
+      out3,
+      taux: in3 > 0 ? (in3 - out3) / in3 : 0,
+      depMois,
+      parJourNormal: depMois / 30.4,
+      jours: Math.max(0, Math.floor(M.fdm.reste / (depMois / 30.4))),
+      extra12,
+      finDettes
+    };
+  }
+  function objectifs(M, Lb) {
+    const T = M.traj,
+      PL = M.plan,
+      Dt = M.dettes;
+    const list = (M.D.objectifs || []).slice().sort((a, b) => n(a.ordre) - n(b.ordre));
+    const quand = (mm) => (mm ? fml(mm) + (ageAt(M, mm) != null ? ' (à ' + ageAt(M, mm) + ' ans)' : '') : 'pas avant 2035');
+    return list.map((o) => {
+      const R = {o, pct: 0, val: '', txt: '', c: 'var(--g)'};
+      if (o.type === 'plan') {
+        const fin5 = PL.rows[PL.rows.length - 1];
+        R.pct = Math.min(1, PL.base.v / (PL.env || 1));
+        R.c = PL.base.v >= PL.env ? 'var(--g)' : 'var(--warn)';
+        R.val = eur0(PL.base.v) + '/mois tenables';
+        R.txt =
+          "Pour ne jamais passer sous 20 € jusqu'en " +
+          MOISL[+fin5.m.slice(5, 7) - 1] +
+          ', ta vie courante doit rester sous ' +
+          eur0(PL.base.v) +
+          ' par mois. Tes enveloppes en prévoient ' +
+          eur0(PL.env) +
+          ' : ' +
+          (PL.base.v >= PL.env
+            ? 'ça passe.'
+            : 'il manque ' + eur0(PL.env - PL.base.v) + ' par mois, le mois qui coince est ' + MOISL[+PL.base.worst.slice(5, 7) - 1] + '.');
+      } else if (o.type === 'dettes') {
+        const tot = Dt.rendu + Dt.reste;
+        R.pct = tot ? Dt.rendu / tot : 1;
+        R.val = eur0(Dt.reste) + ' à rendre';
+        R.txt =
+          'Déjà rendu : ' +
+          eur0(Dt.rendu) +
+          ' sur ' +
+          eur0(tot) +
+          '. ' +
+          (Lb.finDettes ? 'Au rythme prévu, tout est remboursé en ' + fml(Lb.finDettes.slice(0, 7)) + '.' : 'Plus aucune échéance prévue.');
+      } else if (o.type === 'coussin') {
+        const cible = n(o.cible) || Math.round(Lb.depMois / 10) * 10,
+          val = Math.max(0, M.fdm.reste);
+        const iH = T.months.findIndex((mm) => mm >= T.hireM);
+        const after = T.months.findIndex((mm, i) => T.A[i] >= cible && mm > (Lb.finDettes || '').slice(0, 7));
+        R.pct = Math.min(1, val / cible);
+        R.c = 'var(--c1)';
+        R.val = eur0(val) + ' / ' + eur0(cible);
+        R.txt =
+          'Un mois de dépenses normales (charges fixes + enveloppes) = ' +
+          eur0(cible) +
+          ". Aujourd'hui ton argent vraiment libre est de " +
+          eur0(val) +
+          ', soit ' +
+          plural(Lb.jours, 'jour') +
+          " d'avance. " +
+          (after >= 0
+            ? "Avec tes enveloppes tenues, tu l'atteins durablement en " + quand(T.months[after]) + '.'
+            : "Avec ton salaire d'apprenti et tes enveloppes, tu ne l'atteins pas avant " + (iH >= 0 ? "l'embauche" : '2035') + '.');
+      } else if (o.type === 'extra') {
+        const cible = n(o.cible) || 100;
+        R.pct = Math.min(1, Lb.extra12 / cible);
+        R.c = 'var(--c7)';
+        R.val = eur0(Lb.extra12) + ' en 12 mois';
+        R.txt =
+          Lb.extra12 > 0
+            ? 'Bravo : ' + eur0(Lb.extra12) + ' gagnés en plus de ton salaire sur 12 mois.'
+            : 'Rien encore. La plus rapide : une prime de bienvenue bancaire (80 à 180 €, voir Veille). Ensuite : corriger du code pour des IA si tu trouves 2 à 5 h par semaine.';
+      } else if (o.type === 'autonomie' && M.aideFinie) {
+        R.pct = 1;
+        R.c = 'var(--g)';
+        R.val = 'Atteint';
+        R.txt =
+          "Tu ne reçois plus d'aide depuis que tu as ton salaire" +
+          (M.aide.depuis ? ' (plus rien depuis ' + fml(String(M.aide.depuis)) + ')' : '') +
+          '. Les derniers virements : ' +
+          eur0(Lb.aid6) +
+          ' sur tes 6 derniers mois complets.' +
+          (M.D.transactions || [])
+            .filter((t) => isPret(t.categorie) && n(t.montant) > 0)
+            .map((t) => ' Les ' + eur0(n(t.montant)) + ' du ' + fj(t.date) + ' sont un prêt, compté dans tes dettes.')
+            .join('') +
+          ' Toutes mes prévisions sont faites sans aide : ton salaire porte tout.';
+      } else if (o.type === 'autonomie') {
+        R.pct = Math.max(0, 1 - Lb.partAides);
+        R.c = Lb.partAides > 0.3 ? 'var(--warn)' : 'var(--g)';
+        R.val = pct(Lb.partAides) + ' de tes entrées';
+        R.txt =
+          'Sur tes 6 derniers mois complets, tu as reçu ' +
+          eur0(Lb.aid6) +
+          " d'aide (" +
+          eur0(Lb.aid6 / Math.max(Lb.ms6.length, 1)) +
+          ' par mois en moyenne), contre ' +
+          eur0(Lb.sal6) +
+          ' de salaire. Objectif : 0 %. Toutes mes prévisions sont faites sans cette aide.';
+      } else if (o.type === 'patrimoine') {
+        const cible = n(o.cible);
+        const dA = T.first(T.A, cible),
+          dB = T.first(T.B, cible);
+        const best = Math.max(...T.A);
+        R.pct = Math.max(0, Math.min(1, Math.max(M.fdm.reste, 0) / cible));
+        R.c = 'var(--c3)';
+        R.val = dA ? fml(dA) : 'après 2034';
+        R.txt =
+          'Si tu tiens tes enveloppes (et que ton train de vie ne monte que de ' +
+          pct(T.infl) +
+          " à l'embauche) : " +
+          quand(dA) +
+          '. Au rythme de tes derniers mois : ' +
+          quand(dB) +
+          '.' +
+          (!dA ? ' Fin 2034, tu aurais ' + eur0(best) + '.' : '') +
+          " Sans aucun placement : l'argent qui dort.";
+      } else {
+        R.txt = esc(o.pourquoi || '');
+      }
+      return R;
+    });
+  }
+  function renderQuestions(M, el, only) {
+    const fini = (q) => (q.statut === 'répondu' || q.statut === 'envoyé' ? 1 : 0);
+    const Q = (M.D.apprendre || []).slice().sort((a, b) => fini(a) - fini(b) || n(a.ordre) - n(b.ordre));
+    const pend = Q.filter((q) => !fini(q));
+    const list = only ? pend.slice(0, 1) : Q;
+    if (!list.length) {
+      el.innerHTML = only ? '' : '<p class="note">Aucune question pour l\'instant.</p>';
+      return 0;
+    }
+    const choix = (q) =>
+      Array.isArray(q.choix)
+        ? q.choix
+        : typeof q.choix === 'string' && q.choix
+          ? (() => {
+              try {
+                return JSON.parse(q.choix);
+              } catch (e) {
+                return [];
+              }
+            })()
+          : [];
+    el.innerHTML = list
+      .map((q) => {
+        if (q.statut === 'envoyé')
+          return det(
+            '<span>' + esc(q.question) + '</span>',
+            pill('envoyé', 'mut'),
+            '<p style="margin:0"><b>Ta réponse :</b> ' +
+              esc(q.reponse || '') +
+              '</p><p class="note" style="margin-top:6px">Reçue et comptée ici. Je l\'intègre à tes calculs au prochain passage, vers ' +
+              prochainPassage() +
+              '.</p>'
+          );
+        if (q.statut === 'répondu')
+          return det(
+            '<span>' + esc(q.question) + '</span>',
+            pill('répondu'),
+            '<p style="margin:0"><b>Ta réponse :</b> ' +
+              esc(q.reponse || '') +
+              '</p>' +
+              (q.retenu ? '<p class="note" style="margin-top:6px">Ce que j\'en ai retenu : ' + esc(q.retenu) + '</p>' : '')
+          );
+        return (
+          '<div class="qd" data-id="' +
+          esc(q.id) +
+          '"><p style="margin:0 0 4px"><b>' +
+          esc(q.question) +
+          '</b></p><p class="note" style="margin:0 0 8px">' +
+          esc(q.pourquoi || '') +
+          '</p><div class="chips">' +
+          choix(q)
+            .map((c) => '<button type="button" data-c="' + esc(c) + '">' + esc(c) + '</button>')
+            .join('') +
+          '</div><div class="two" style="grid-template-columns:1fr auto"><input type="text" placeholder="Ou écris ta réponse…"><button type="button" class="send">Envoyer</button></div></div>'
+        );
+      })
+      .join('');
+    el.querySelectorAll('.qd').forEach((d) => {
+      const q = list.find((x) => x.id === d.getAttribute('data-id'));
+      const go = (rep) => {
+        if (!rep) {
+          d.querySelector('input').focus();
+          return;
+        }
+        envoyer('reponse', {id: q.id, question: q.question, reponse: rep}).then((r) => toast(bilanEnvoi(r, 'Réponse comptée.')));
+      };
+      d.querySelectorAll('button[data-c]').forEach((b) => b.addEventListener('click', () => go(b.getAttribute('data-c'))));
+      d.querySelector('.send').addEventListener('click', () => go(d.querySelector('input').value.trim()));
+    });
+    return pend.length;
+  }
+  function renderCap(M) {
+    const pf = M.profil,
+      T = M.traj,
+      PL = M.plan,
+      P = M.proj,
+      Lb = liberte(M);
+    // 1. ton cap
+    let h = '<h2>Ton cap</h2>' + (pf.objectif_vie ? '<p class="quote">« ' + esc(pf.objectif_vie) + ' »</p>' : '');
+    h +=
+      '<p class="note">En chiffres, ça veut dire : ne plus jamais finir à sec, ne dépendre de personne, puis creuser l\'écart entre ce qui rentre et ce qui sort, et le garder. Voici où tu en es aujourd\'hui (recalculé à chaque mise à jour).</p>';
+    const tauxTxt = Lb.taux >= 0 ? pct(Lb.taux) + ' gardés' : pct(-Lb.taux) + ' de trop';
+    const sal29 = M.salaireMois(T.hireM);
+    h +=
+      '<div class="kpis">' +
+      '<div class="kpi"><span>Jours d\'avance</span><div class="num ' +
+      (Lb.jours < 15 ? 'neg' : '') +
+      '">' +
+      plural(Lb.jours, 'jour') +
+      "</div><small>si ta paye s'arrêtait : " +
+      eur0(Math.max(M.fdm.reste, 0)) +
+      ' libres ÷ ' +
+      eur0(Lb.parJourNormal) +
+      ' par jour de dépenses normales</small></div>' +
+      (M.aideFinie
+        ? '<div class="kpi"><span>Aides reçues</span><div class="num">Finies</div><small>plus rien depuis ton salaire' +
+          (Lb.aid6 ? ' (les derniers virements : ' + eur0(Lb.aid6) + ' sur ' + Lb.ms6.length + ' mois)' : '') +
+          '</small></div>'
+        : '<div class="kpi"><span>Aides reçues</span><div class="num ' +
+          (Lb.partAides > 0.3 ? 'warnc' : '') +
+          '">' +
+          pct(Lb.partAides) +
+          '</div><small>de tes entrées sur ' +
+          Lb.ms6.length +
+          ' mois (' +
+          eur0(Lb.aid6) +
+          ')</small></div>') +
+      '<div class="kpi"><span>Épargne (3 derniers mois)</span><div class="num ' +
+      (Lb.taux < 0 ? 'neg' : 'pos') +
+      '">' +
+      tauxTxt +
+      '</div><small>' +
+      eur0(Lb.in3) +
+      ' entrés, ' +
+      eur0(Lb.out3) +
+      ' sortis' +
+      (Lb.taux < 0 ? ' : ton épargne a comblé' : '') +
+      '</small></div>' +
+      '<div class="kpi"><span>Dettes restantes</span><div class="num">' +
+      eur0(M.dettes.reste) +
+      '</div><small>' +
+      (Lb.finDettes ? 'finies en ' + fml(Lb.finDettes.slice(0, 7)) : 'aucune') +
+      '</small></div>' +
+      '<div class="kpi"><span>Gagné en plus du salaire</span><div class="num">' +
+      eur0(Lb.extra12) +
+      '</div><small>sur 12 mois</small></div>' +
+      '<div class="kpi"><span>Ton salaire en ' +
+      T.hireM.slice(0, 4) +
+      '</span><div class="num pos">' +
+      eur0(sal29) +
+      '</div><small>net par mois si tu es embauché (hypothèse), contre ' +
+      eur0(M.salaireMois(M.payDate.slice(0, 7))) +
+      " aujourd'hui</small></div>" +
+      '</div>';
+    $('cap').innerHTML = h;
+    // 2. plan des 5 prochains mois
+    const r0 = PL.rows[0],
+      rN = PL.rows[PL.rows.length - 1];
+    let p =
+      '<h2>' +
+      MOISL[+r0.m.slice(5, 7) - 1].replace(/^./, (c) => c.toUpperCase()) +
+      ' → ' +
+      MOISL[+rN.m.slice(5, 7) - 1] +
+      ' : ton plan sans épargne</h2>';
+    p +=
+      '<p class="note">Ton salaire seul (≈ ' +
+      eur0(r0.salaire) +
+      "), tes charges fixes, tes remboursements, et ce qu'il te restera à la paye du " +
+      fj(M.payDate) +
+      ' au rythme actuel (' +
+      eur0(P.base) +
+      '). La question : combien tu peux dépenser chaque mois pour tout le reste (tabac, essence, courses, sorties, santé…) sans jamais passer sous 20 € ?</p>';
+    p +=
+      '<div class="big">' +
+      eur0(PL.base.v) +
+      ' <span style="font-size:18px;font-weight:600">par mois</span></div><p class="note" style="margin-top:4px">de vie courante, au maximum, ' +
+      deM(r0.m) +
+      ' à ' +
+      fml(rN.m) +
+      '. Le mois qui décide : ' +
+      fml(PL.base.worst) +
+      '.</p>';
+    const mx = Math.max(PL.env, PL.reel, PL.base.v) * 1.05;
+    const barre = (lab, v, c, sub) =>
+      '<div style="margin:10px 0"><div class="row" style="border:0;padding:0"><span class="l">' +
+      lab +
+      (sub ? '<span class="sub">' + sub + '</span>' : '') +
+      '</span><span class="r">' +
+      eur0(v) +
+      '</span></div><div class="bar"><i style="width:' +
+      (v / mx) * 100 +
+      '%;background:' +
+      c +
+      '"></i><u style="left:' +
+      (PL.base.v / mx) * 100 +
+      '%"></u></div></div>';
+    p += barre('Tenable', PL.base.v, 'var(--g)', 'le trait noir sur chaque barre');
+    p += barre(
+      'Tes enveloppes',
+      PL.env,
+      PL.env > PL.base.v ? 'var(--warn)' : 'var(--c1)',
+      (M.D.enveloppes || [])
+        .filter((e) => e.type === 'variable')
+        .map((e) =>
+          String(e.categorie).toLowerCase() === e.categorie || e.categorie === PERSO.enfant
+            ? e.categorie
+            : e.categorie.charAt(0).toLowerCase() + e.categorie.slice(1)
+        )
+        .join(', ')
+    );
+    p += barre('Ton rythme réel', PL.reel, 'var(--bad)', 'dépenses hors charges fixes, moyenne de tes 2 derniers mois et du mois en cours');
+    const H = M.habitude;
+    if (H && H.mois.length >= 3) {
+      p += barre(
+        'Ton rythme habituel',
+        H.mediane,
+        'var(--c4)',
+        'mois du milieu (médiane) de tes ' +
+          H.mois.length +
+          ' derniers mois complets, sans les dépenses exceptionnelles : ' +
+          eur0(Math.abs(PL.reel - H.mediane)) +
+          ' de ' +
+          (PL.reel > H.mediane ? 'moins' : 'plus') +
+          ' que ton rythme réel'
+      );
+      const X = H.mois.reduce((l, x) => l.concat(x.ops), []).sort((x, y) => x.montant - y.montant);
+      p += det(
+        'Les dépenses exceptionnelles que je mets à part (' + X.length + ')',
+        eur0(H.exceptionnelMois) + ' par mois',
+        '<p class="note">Un achat d\'au moins 60 € et 3 fois plus gros que d\'habitude dans sa catégorie. Il compte dans ton solde, pas dans ton rythme habituel.</p>' +
+          (X.map((o) => row(esc(o.libelle), eur(o.montant), fj(o.date) + ' ' + o.date.slice(0, 4) + ' · ' + esc(o.cat))).join('') ||
+            '<p class="note">Aucune sur ces 6 mois.</p>')
+      );
+    }
+    const gapE = PL.env - PL.base.v,
+      gapR = PL.reel - PL.base.v;
+    p +=
+      '<div class="msg ' +
+      (gapR > 0 ? 'bad' : '') +
+      '" style="margin-top:8px">' +
+      (gapR > 0
+        ? 'Zéro camouflage : ton rythme réel dépasse de <b>' +
+          eur0(gapR) +
+          " par mois</b> ce que ton salaire peut porter sur cette période. Cet écart, c'est ce que ton épargne et les aides payaient. "
+        : '') +
+      (gapE > 0
+        ? 'Même tes enveloppes dépassent de ' + eur0(gapE) + ' par mois.'
+        : 'Tes enveloppes passent, avec ' + eur0(-gapE) + ' de marge par mois.') +
+      '</div>';
+    p += '<h3>Les leviers, chiffrés</h3>';
+    const lev = [];
+    // les pistes encore ouvertes, avec ce que chacune apporte sur ces mois-là
+    const nbM = PL.rows.length,
+      surLePlan = (q) => {
+        if (q.fin && M.today > q.fin) return 0;
+        const du = (q.gainDu && q.gainDu > M.today ? q.gainDu : M.today).slice(0, 7);
+        return du > rN.m ? 0 : q.unique + q.mois * PL.rows.filter((r) => r.m >= du).length;
+      },
+      pistes = (window.PISTES ? window.PISTES.liste(M) : [])
+        .filter((q) => q.active && !q.inconnu)
+        .map((q) => ({q, v: surLePlan(q) / nbM}))
+        .filter((x) => x.v >= 1)
+        .sort((x, y) => y.v * y.q.cert - x.v * x.q.cert),
+      attendu = sum(pistes, (x) => x.v * x.q.cert);
+    p += lev.map((l) => row(esc(l[0]), l[1], esc(l[2]))).join('');
+    p += pistes
+      .slice(0, 8)
+      .map((x) =>
+        row(
+          window.NEO
+            ? '<button type="button" class="n-lien" data-act="cr-piste" data-id="' + esc(x.q.id) + '">' + esc(x.q.nom) + '</button>'
+            : esc(x.q.nom),
+          '+' + eur0(x.v) + '/mois',
+          esc(x.q.titre) +
+            '. ' +
+            Math.round(x.q.cert * 10) +
+            ' chances sur 10' +
+            (x.q.mois ? '' : ', ' + eur(x.q.unique) + ' une seule fois, répartis sur ' + nbM + ' mois') +
+            (x.q.fin && diffDays(M.today, x.q.fin) < 60 ? ", jusqu'au " + fj(x.q.fin) : '')
+        )
+      )
+      .join('');
+    if (pistes.length)
+      p +=
+        '<p class="note">' +
+        (pistes.length > 8 ? 'Et ' + plural(pistes.length - 8, 'autre') + ', plus petites. ' : '') +
+        'Toutes ensemble, chances de réussir comptées : <b>+' +
+        eur0(attendu) +
+        ' par mois</b> ' +
+        deM(r0.m) +
+        ' à ' +
+        fml(rN.m) +
+        (gapE > 0
+          ? attendu >= gapE
+            ? '. Il te manque ' + eur0(gapE) + ' par mois pour tenir tes enveloppes : elles suffisent à les couvrir.'
+            : '. Il te manque ' + eur0(gapE) + ' par mois pour tenir tes enveloppes : elles ne suffisent pas.'
+          : '.') +
+        '</p>';
+    p +=
+      '<h3>Mois par mois</h3><div class="scroll"><table class="tbl"><tr><th>Mois</th><th>Salaire</th><th>Fixes</th><th>Dettes et échéances</th><th>Reste pour vivre</th><th class="hm">Fin si enveloppes</th></tr>' +
+      PL.rows
+        .map((r) => {
+          const rest = r.salaire - r.fixe - r.ech - r.det;
+          return (
+            '<tr><td>' +
+            fm(r.m) +
+            '</td><td>' +
+            eur0(r.salaire) +
+            '</td><td>' +
+            eur0(r.fixe) +
+            '</td><td>' +
+            eur0(r.ech + r.det) +
+            '</td><td class="' +
+            (rest < PL.env ? 'warnc' : '') +
+            '"><b>' +
+            eur0(rest) +
+            '</b></td><td class="hm ' +
+            (r.finA < 0 ? 'neg' : '') +
+            '">' +
+            eur0(r.finA) +
+            '</td></tr>'
+          );
+        })
+        .join('') +
+      '</table></div>';
+    $('plan').innerHTML = p;
+    renderSimu(M);
+    // 3. objectifs
+    const O = objectifs(M, Lb);
+    $('objs').innerHTML = O.length
+      ? O.map((R, i) =>
+          det(
+            '<b>' +
+              esc(R.o.titre) +
+              '</b><span class="sub">' +
+              R.val +
+              '</span><div class="bar"><i style="width:' +
+              Math.round(R.pct * 100) +
+              '%;background:' +
+              R.c +
+              '"></i></div>',
+            pct(R.pct),
+            '<p style="margin:0">' +
+              R.txt +
+              '</p>' +
+              (R.o.pourquoi ? '<p class="note" style="margin-top:6px">Pourquoi : ' + esc(R.o.pourquoi) + '</p>' : ''),
+            i < 2
+          )
+        ).join('')
+      : '<p class="note">Pas encore d\'objectifs.</p>';
+    // 4. trajectoire
+    const iH = T.months.indexOf(T.hireM),
+      iM = T.months.findIndex((m) => M.salaireMois(m) !== M.salaireMois(T.months[0]) && m < T.hireM);
+    const avg = (arr, a, b) => {
+      const i = T.months.indexOf(a),
+        j = T.months.indexOf(b);
+      return i >= 0 && j > i ? (arr[j] - arr[i]) / (j - i) : null;
+    };
+    const futures = chargesFutures(M),
+      depart = simDefaut(M).depart,
+      preA = avg(T.A, depart === 'jamais' ? T.months[0] : nextM(depart), T.months[iH - 1] || T.months[T.months.length - 1]),
+      postA = avg(T.A, T.hireM, '2034-12'),
+      postB = avg(T.B, T.hireM, '2034-12');
+    let t =
+      '<h2>Ta trajectoire jusqu\'en 2034</h2><p class="note">Ce qui s\'accumule sur ton compte, mois après mois, avec ton salaire prévu (contrat, master, embauche), tes charges fixes' +
+      (futures.length ? ' (' + futures.map((x) => x.nom.toLowerCase() + ' à partir ' + deM(x.mois)).join(', ') + ')' : '') +
+      ", tes remboursements, et deux façons de vivre. Sans aucune aide, sans placement, sans Mobili-Jeune ni primes (pas encore sûrs). À l'embauche, je compte un train de vie " +
+      pct(T.infl) +
+      ' plus haut. Touche la courbe pour lire un mois.</p><div class="chart" id="trajchart"></div><div class="legend"><span><i class="ln" style="background:var(--g)"></i>Si tu tiens tes enveloppes (' +
+      eur0(P.budVar) +
+      '/mois)</span><span><i class="ln" style="background:var(--c8)"></i>Au rythme de tes derniers mois (' +
+      eur0(P.reel) +
+      '/mois)</span></div>';
+    const msgs = [];
+    msgs.push(
+      '<b>' +
+        fml(T.hireM) +
+        ' : ton revenu passe de ' +
+        eur0(M.salaireMois(T.months[iH - 1] || T.hireM)) +
+        ' à ' +
+        eur0(M.salaireMois(T.hireM)) +
+        " net.</b> C'est, de loin, ton plus gros levier : tout ce qui te fait garder (ou mieux payer) à la fin du master vaut plus que n'importe quelle économie."
+    );
+    if (preA != null)
+      msgs.push(
+        "Avant ça, avec ton salaire d'apprenti et le loyer, tu dégages environ <b>" +
+          eur0(preA) +
+          ' par mois</b> en tenant tes enveloppes' +
+          (preA < 50 ? " : quasiment rien. C'est pour ça qu'un revenu en plus, même petit, change tout pendant 3 ans." : '.')
+      );
+    if (postA != null)
+      msgs.push(
+        "Après l'embauche : environ <b>" +
+          eur0(postA) +
+          ' par mois</b> mis de côté si ton train de vie ne monte que de ' +
+          pct(T.infl) +
+          ' ; ' +
+          eur0(postB) +
+          ' par mois si tu gardes le rythme de dépenses de ces derniers mois.'
+      );
+    const lastA = T.A[T.A.length - 1],
+      lastB = T.B[T.B.length - 1];
+    msgs.push(
+      'Fin 2034 (tu auras ' +
+        (ageAt(M, '2034-12') || '') +
+        ' ans) : <b>' +
+        eur0(lastA) +
+        '</b> dans le premier cas, ' +
+        eur0(lastB) +
+        " dans le second. La différence entre les deux, c'est uniquement la vie courante."
+    );
+    const hireR = (pf.revenus || []).find((r) => n(r.net) >= 1500);
+    if (hireR && (n(hireR.bas) || n(hireR.haut))) {
+      const S0 = simDefaut(M),
+        lo = n(hireR.bas) ? simuler(M, Object.assign({}, S0, {embauche: n(hireR.bas)})).traj : null,
+        hi = n(hireR.haut) ? simuler(M, Object.assign({}, S0, {embauche: n(hireR.haut)})).traj : null;
+      msgs.push(
+        "Selon ton salaire d'embauche, fin 2034 : " +
+          [
+            lo ? '<b>' + eur0(lo.A[lo.A.length - 1]) + '</b> à ' + eur0(n(hireR.bas)) + ' net' : '',
+            '<b>' + eur0(lastA) + '</b> à ' + eur0(n(hireR.net)) + ' net (prévu)',
+            hi ? '<b>' + eur0(hi.A[hi.A.length - 1]) + '</b> à ' + eur0(n(hireR.haut)) + ' net' : ''
+          ]
+            .filter(Boolean)
+            .join(', ') +
+          '. Négocier ce salaire pèse plus que toutes les économies réunies.'
+      );
+    }
+    t += '<div class="stack" style="margin-top:10px">' + msgs.map((x) => '<div class="msg">' + x + '</div>').join('') + '</div>';
+    t +=
+      '<h3>Ton salaire prévu</h3>' +
+      (pf.revenus || [])
+        .map((r) =>
+          row(
+            fm(String(r.du)) + ' → ' + (String(r.au) >= '2035' ? '…' : fm(String(r.au))),
+            eur0(n(r.net)) + '/mois',
+            esc(r.base || '') + ' · ' + esc(r.statut || '') + (r.bas ? ' · fourchette ' + eur0(n(r.bas)) + ' à ' + eur0(n(r.haut)) : '')
+          )
+        )
+        .join('');
+    $('traj').innerHTML = t;
+    const idx = T.months.map((m, i) => i).filter((i) => i % 1 === 0);
+    const marks = [];
+    if (iM > 0) marks.push({i: iM, t: 'master'});
+    if (iH > 0) marks.push({i: iH, t: 'embauche'});
+    lineChart(
+      $('trajchart'),
+      T.months.map((m) => (m.slice(5) === '01' ? m.slice(0, 4) : fm(m))),
+      [
+        {name: 'Enveloppes tenues', color: 'var(--g)', v: T.A, area: true},
+        {name: 'Rythme actuel', color: 'var(--c8)', v: T.B, dash: true}
+      ],
+      {
+        titles: T.months.map((m, i) => fml(m) + ' · salaire ' + eur0(T.S[i]) + ' · fixes et dettes ' + eur0(T.O[i])),
+        marks,
+        zero: true,
+        negDots: false,
+        h: 260,
+        label: 'trajectoire'
+      }
+    );
+    // 5. questions
+    renderQuestions(M, $('qlist'), false);
+    // 6. fiche
+    const C = pf.contrat || {},
+      Fo = pf.formation || {},
+      Lo = pf.logement || {},
+      Em = pf.employeur || {};
+    let f = '';
+    if (C.debut)
+      f += row(
+        'Contrat',
+        esc(C.taux || ''),
+        esc(C.type || '') +
+          ' chez ' +
+          esc(Em.nom || '') +
+          ' (' +
+          esc(Em.ville || '') +
+          ', ' +
+          esc(String(Em.effectif || '')) +
+          ' salariés, ' +
+          esc(Em.convention || '') +
+          ') du ' +
+          fj(C.debut) +
+          ' ' +
+          C.debut.slice(0, 4) +
+          ' au ' +
+          fj(C.fin) +
+          ' ' +
+          C.fin.slice(0, 4) +
+          '. ' +
+          esc(C.exclusivite || '')
+      );
+    if (Fo.actuelle) f += row('Formation', '', esc(Fo.actuelle) + '. Ensuite : ' + esc(Fo.suite || ''));
+    if (Lo.actuel)
+      f += row(
+        'Logement',
+        '',
+        esc(Lo.actuel) +
+          ' → ' +
+          esc(Lo.futur || '') +
+          '. Ta part de loyer : ' +
+          esc(Lo.part_loyer || '') +
+          '. Départ : ' +
+          esc(Lo.date_depart || '') +
+          '. APL : ' +
+          esc(Lo.apl || '') +
+          '. Mobili-Jeune : ' +
+          esc(Lo.mobili_jeune || '')
+      );
+    if (pf.epargne) f += row('Épargne', '', esc(pf.epargne));
+    if ((pf.intouchables || []).length)
+      f += row('Intouchables', '', (pf.intouchables || []).map(esc).join(', ') + ' : je ne te proposerai jamais de les couper.');
+    if (pf.temps_dispo) f += row('Ton temps', '', esc(pf.temps_dispo));
+    if ((pf.regles || []).length)
+      f += det(
+        'Mes règles avec toi',
+        '',
+        '<ul style="margin:0;padding-left:18px">' + pf.regles.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>'
+      );
+    if ((M.refus || []).length)
+      f += det(
+        'Ce que tu as refusé (' + M.refus.length + ') : je ne le propose plus',
+        '',
+        M.refus
+          .map((r) => row(esc(r.quoi || ''), '', (r.date ? fj(String(r.date)) : '') + (r.reponse ? ' : « ' + esc(r.reponse) + ' »' : '')))
+          .join('')
+      );
+    if ((pf.faits || []).length)
+      f += det(
+        "Ce que j'ai appris de toi (" + pf.faits.length + ')',
+        '',
+        pf.faits
+          .slice()
+          .reverse()
+          .map((x) => row(esc(x.fait || ''), '', x.date ? fj(x.date) : ''))
+          .join('')
+      );
+    $('fiche').innerHTML = f || '<p class="note">Fiche pas encore remplie.</p>';
+  }
+
+  /* ---------- Veille ---------- */
+  function renderVeille(M) {
+    // trois rayons : ce que tu peux faire maintenant (du plus gros au plus petit), ce qui viendra plus tard, ce qu'il faut savoir
+    const Pi = {},
+      val = (v) => (Pi[v.id] ? Pi[v.id].attendu : 0),
+      rayon = (v) => (!Pi[v.id] ? 2 : Pi[v.id].active ? 0 : Pi[v.id].statut === 'plustard' ? 1 : 2);
+    if (window.PISTES) window.PISTES.liste(M).forEach((q) => (Pi[q.vid] = q));
+    const toutV = (M.D.veille || [])
+      .slice()
+      .sort((a, b) => rayon(a) - rayon(b) || val(b) - val(a) || String(b.date).localeCompare(String(a.date)));
+    const V = toutV.filter((v) => !refuse(M, v.titre, v.id)),
+      non = toutV.filter((v) => refuse(M, v.titre, v.id));
+    const themes = Array.from(new Set(V.map((v) => v.theme).filter(Boolean)));
+    let cur = '';
+    // le même total que la carte au trésor, compté au même endroit
+    const tot = window.PISTES ? window.PISTES.total(M, M.today) : null;
+    $('veillenote').innerHTML =
+      "Ce qui peut faire rentrer de l'argent ou grossir ton compte, avec la source. D'abord ce que tu peux faire maintenant. " +
+      (tot && tot.n
+        ? "À droite, ce que chaque piste peut te rapporter d'ici un an, chances de réussir comptées : <b>" +
+          eur0(tot.attendu) +
+          '</b> en tout (' +
+          eur0(tot.v) +
+          ' si tout marche). '
+        : '') +
+      'Nouvelles infos chaque vendredi soir.';
+    const draw = () => {
+      $('vchips').innerHTML = ['Tout']
+        .concat(themes)
+        .map(
+          (t) => '<button type="button" class="' + ((cur || 'Tout') === t ? 'on' : '') + '" data-t="' + esc(t) + '">' + esc(t) + '</button>'
+        )
+        .join('');
+      $('vchips')
+        .querySelectorAll('button')
+        .forEach(
+          (b) =>
+            (b.onclick = () => {
+              cur = b.getAttribute('data-t') === 'Tout' ? '' : b.getAttribute('data-t');
+              draw();
+            })
+        );
+      const L = V.filter((v) => !cur || v.theme === cur);
+      let r0 = -1;
+      $('veille').innerHTML =
+        L.map((v, i) => {
+          const im = n(v.impact_mensuel),
+            q = Pi[v.id],
+            r = rayon(v),
+            titre = r === r0 ? '' : '<h3>' + ['À faire maintenant', 'Plus tard', 'À savoir'][r] + '</h3>';
+          r0 = r;
+          const badge =
+            r === 2 && window.PISTES && v.impact_type !== 'attention'
+              ? pill('info', 'mut')
+              : r === 1
+                ? pill(q.plusTard || 'plus tard', 'mut')
+                : v.impact_type === 'gain'
+                  ? pill(im ? '+' + eur0(im) + '/mois possible' : '+' + eur0(n(v.impact_unique)) + ' en une fois')
+                  : v.impact_type === 'economie'
+                    ? pill(im ? eur0(im) + '/mois évitables' : eur0(n(v.impact_unique)) + ' évitables en une fois')
+                    : v.impact_type === 'attention'
+                      ? pill('attention', 'warn')
+                      : pill('info', 'mut');
+          const inner =
+            '<p style="margin:0 0 8px">' +
+            esc(v.resume) +
+            '</p>' +
+            (v.pour_toi ? '<div class="msg"><b>Pour toi :</b> ' + esc(v.pour_toi) + '</div>' : '') +
+            (v.action
+              ? '<p style="margin:8px 0 0"><b>À faire :</b> ' +
+                esc(v.action) +
+                (v.quand ? ' <span class="mini">(' + esc(/^\d{4}-\d{2}$/.test(v.quand) ? fml(v.quand) : v.quand) + ')</span>' : '') +
+                '</p>'
+              : '') +
+            (v.lien
+              ? '<p class="mini" style="margin:8px 0 0">Source : <a href="' +
+                esc(v.lien) +
+                '" target="_blank" rel="noopener noreferrer">' +
+                esc(v.source || v.lien) +
+                '</a>, le ' +
+                fj(v.date) +
+                '</p>'
+              : '');
+          return (
+            titre +
+            det(
+              '<span class="vt">' + pill(v.theme || 'Info', 'mut') + badge + '</span><b>' + esc(v.titre) + '</b>',
+              r < 2 && q && q.attendu >= 1 ? eur0(q.attendu) : '',
+              inner,
+              i === 0
+            )
+          );
+        }).join('') || '<p class="note">Pas encore d\'info dans ce thème.</p>';
+      if (non.length && !cur)
+        $('veille').innerHTML += det(
+          '<span class="mini">Pistes que tu as refusées (' + non.length + ') : je ne te les propose plus</span>',
+          '',
+          non
+            .map((v) => {
+              const r = refuse(M, v.titre, v.id);
+              return row(esc(v.titre), '', 'refusé le ' + fj(String(r.date)) + (r.reponse ? ' : « ' + esc(r.reponse) + ' »' : ''));
+            })
+            .join('')
+        );
+    };
+    draw();
+  }
+
+  /* ---------- Bilans ---------- */
+  function bilanHTML(t) {
+    const lines = String(t || '').split(/\n/);
+    let h = '',
+      list = null;
+    const close = () => {
+      if (list) {
+        h += '</' + list + '>';
+        list = null;
+      }
+    };
+    lines.forEach((l, i) => {
+      const s = l.trim();
+      if (!s) {
+        close();
+        return;
+      }
+      let m;
+      if ((m = s.match(/^[•\-–]\s*(.*)$/))) {
+        if (list !== 'ul') {
+          close();
+          h += '<ul>';
+          list = 'ul';
+        }
+        h += '<li>' + esc(m[1]) + '</li>';
+      } else if ((m = s.match(/^\d+[.)]\s*(.*)$/))) {
+        if (list !== 'ol') {
+          close();
+          h += '<ol>';
+          list = 'ol';
+        }
+        h += '<li>' + esc(m[1]) + '</li>';
+      } else if (s.length < 70 && !/[.:!?]$/.test(s) && (lines[i + 1] || '').trim()) {
+        close();
+        h += '<h3>' + esc(s) + '</h3>';
+      } else {
+        close();
+        h += '<p>' + esc(s) + '</p>';
+      }
+    });
+    close();
+    return '<div class="bil">' + h.replace(/(\d[\d\s ]*,\d{2}\s?€)/g, '<b>$1</b>') + '</div>';
+  }
+  function renderBilans(M) {
+    const s = M.stat[M.cur],
+      F = M.fdm,
+      pm = prevM(M.cur),
+      sp = M.stat[pm];
+    const k = [
+      [
+        'Dépensé depuis le 1er',
+        eur0(s.dep),
+        'contre ' + eur0(sp ? (sp.dep * M.day) / dim(pm) : 0) + ' au même jour en ' + MOIS[+pm.slice(5, 7) - 1]
+      ],
+      ["Reste jusqu'à la paye", eur0(F.reste), eur(F.parJour) + ' par jour'],
+      ["À la paye, comme d'habitude", eur0(F.hab.soldePaye), fjj(M.payDate)],
+      ['Dettes restantes', eur0(M.dettes.reste), 'déjà rendu ' + eur0(M.dettes.rendu)]
+    ];
+    let h =
+      '<h2>Bilan en direct : ' +
+      fml(M.cur) +
+      ', jour ' +
+      M.day +
+      '</h2><p class="note">Recalculé à chaque ouverture, à partir des mêmes données que tout le reste de la page.</p><div class="kpis">' +
+      k
+        .map((x) => '<div class="kpi"><span>' + x[0] + '</span><div class="num">' + x[1] + '</div><small>' + esc(x[2]) + '</small></div>')
+        .join('') +
+      '</div>';
+    const cats = Object.keys(s.cat)
+      .filter((c) => s.cat[c] > 0)
+      .sort((a, b) => s.cat[b] - s.cat[a]);
+    h +=
+      '<div class="gauges">' +
+      (M.D.enveloppes || [])
+        .filter((e) => e.type === 'variable' && QUOTIDIEN.indexOf(e.categorie) >= 0)
+        .map((e) => {
+          const d = Math.max(s.cat[e.categorie] || 0, 0),
+            b = n(e.budget);
+          return gauge(
+            b ? d / b : 0,
+            M.day / dim(M.cur),
+            colorPct(b ? d / b : 0),
+            pct(b ? d / b : 0),
+            e.categorie,
+            eur0(d) + ' / ' + eur0(b)
+          );
+        })
+        .join('') +
+      '</div>';
+    h += det(
+      'Tous les postes du mois, comparés au mois dernier au même jour',
+      '',
+      '<table class="tbl"><thead><tr><th>Poste</th><th>Ce mois</th><th>' +
+        MOIS[+pm.slice(5, 7) - 1] +
+        ' (même jour)</th><th>' +
+        MOIS[+pm.slice(5, 7) - 1] +
+        ' entier</th></tr></thead><tbody>' +
+        cats
+          .map((c) => {
+            const same = sp
+              ? -sum(
+                  sp.ops.filter((o) => o.cat === c && dayOf(o.date) <= M.day && o.date.slice(0, 7) === pm),
+                  (o) => o.montant
+                )
+              : 0;
+            return (
+              '<tr><td>' +
+              esc(c) +
+              '</td><td>' +
+              eur0(s.cat[c]) +
+              '</td><td>' +
+              eur0(Math.max(same, 0)) +
+              '</td><td>' +
+              eur0(sp ? Math.max(sp.cat[c] || 0, 0) : 0) +
+              '</td></tr>'
+            );
+          })
+          .join('') +
+        '</tbody></table>'
+    );
+    $('live').innerHTML = h;
+    const B = (M.D.bilans || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    $('bilanslist').innerHTML =
+      B.map((b, i) =>
+        det(
+          '<b>' +
+            esc(b.titre || 'Bilan') +
+            '</b><span class="sub">' +
+            fjj(String(b.date).slice(0, 10)) +
+            ' · ' +
+            esc(b.type || '') +
+            '</span>',
+          '',
+          bilanHTML(b.texte),
+          i === 0
+        )
+      ).join('') || '<p class="note">Pas encore de bilan.</p>';
+  }
+
+  /* ================= navigation et démarrage ================= */
+  let VIEW = 'accueil';
+  function route(v) {
+    if (v && window.NEO && window.NEO.vueDemandee && window.NEO.vueDemandee(v)) return;
+    if (v) VIEW = v;
+    document.querySelectorAll('.view').forEach((x) => x.classList.toggle('on', x.id === 'v-' + VIEW));
+    document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.getAttribute('data-v') === VIEW));
+    redessiner(VIEW);
+  }
+  document.querySelectorAll('.tabs a').forEach((a) =>
+    a.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      route(a.getAttribute('data-v'));
+      scrollTo(0, 0);
+    })
+  );
+  // retour de ta banque après « Relier » : le code passe une seule fois, puis disparaît de l'adresse
+  const RETOUR_BQ = (() => {
+    try {
+      const q = new URLSearchParams(location.search),
+        code = q.get('code'),
+        state = q.get('state'),
+        err = q.get('error');
+      if (!state || (!code && !err)) return null;
+      history.replaceState(null, '', location.pathname + location.hash);
+      return {code, state, err: err ? q.get('error_description') || err : ''};
+    } catch (e) {
+      return null;
+    }
+  })();
+  let LOADED = '',
+    EN_VERIF = false;
+  function afficher(D) {
+    const fresh = D.generated_at !== LOADED;
+    if (fresh) {
+      LOADED = D.generated_at;
+      RAW = D;
+    }
+    $('lock').hidden = true;
+    $('app').hidden = false;
+    if (fresh) refresh();
+    else if (window.NEO && window.NEO.M) {
+      window.NEO.info = infoRendu();
+      window.NEO.etatFrais();
+    }
+    return fresh;
+  }
+  const copieLocale = () => {
+    const c = LS.get('budget-cache', null);
+    return c && c.generated_at ? c : null;
+  };
+  let RENOUE = 0,
+    LECTURE = 0; // le début de la dernière lecture de ton dépôt
+  async function start() {
+    const t = getTok();
+    if (!t) {
+      showLock();
+      return;
+    }
+    clearTimeout(RENOUE);
+    LECTURE = Date.now();
+    // ouverture immédiate avec les derniers chiffres gardés sur l'appareil, puis vérification dans ton dépôt
+    const c = window.NEO && !LOADED ? copieLocale() : null;
+    if (c) {
+      try {
+        OUVERT = EN_VERIF = true;
+        afficher(c);
+      } catch (e) {
+        console.error(e);
+        LOADED = '';
+      }
+    }
+    let D;
+    try {
+      D = await chargerDepot(t);
+    } catch (e) {
+      sansDepot(e);
+      return;
+    }
+    OUVERT = true;
+    DEPOT_ERR = '';
+    HORS_LIGNE = EN_VERIF = false;
+    const fresh = afficher(D);
+    const [chEtat, chBanque] = await Promise.all([lireEtatRobot(), lireBanque(), renvoyer()]);
+    if ((await lireInbox(fresh)) || chEtat || chBanque) refresh();
+    suivreReponses();
+  }
+  // Ton dépôt n'a pas répondu. Panne de réseau ou de GitHub : tes derniers chiffres restent, et la page réessaie seule.
+  // Jeton refusé : les chiffres quittent l'appareil, c'est ce que tu veux si tu l'as supprimé après une perte.
+  function sansDepot(e) {
+    const st = (e && e.status) || 0,
+      panne = !st || e.panne,
+      c = copieLocale();
+    console.error(e);
+    EN_VERIF = false;
+    DEPOT_ERR = st ? whyGH(st, 'lire') : navigator.onLine === false || e instanceof TypeError ? 'pas de réseau' : 'données illisibles';
+    if (panne)
+      RENOUE = setTimeout(() => {
+        if (!document.hidden) start();
+      }, 60000);
+    if (panne && c) {
+      OUVERT = HORS_LIGNE = true;
+      afficher(c);
+      return;
+    }
+    if (panne) {
+      showLock(
+        "Rien n'est encore gardé sur cet appareil, et ton dépôt ne répond pas : " + DEPOT_ERR + ". Ton jeton n'y est pour rien.",
+        true
+      );
+      return;
+    }
+    oublier(false);
+    LOADED = '';
+    OUVERT = false;
+    showLock(
+      st === 401
+        ? "Ton jeton ne marche plus : GitHub le coupe au bout d'un an, ou dès que tu le supprimes. Crée-en un nouveau et colle-le ici."
+        : "Ce jeton n'ouvre pas ton dépôt : " + DEPOT_ERR + '.'
+    );
+  }
+  // Tes données viennent aussi de mails et de sites : un lien ne peut ouvrir qu'une page, un mail, un appel ou un fichier fabriqué ici, jamais lancer du code.
+  const LIENS_OK = /^(https?|mailto|tel|sms|blob):$/;
+  ['click', 'auxclick'].forEach((e) =>
+    document.addEventListener(
+      e,
+      (ev) => {
+        const a = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+        if (a && !LIENS_OK.test(a.protocol)) ev.preventDefault();
+      },
+      true
+    )
+  );
+  // un nouveau jour recompte tout, tout de suite et même sans réseau : au réveil, jamais les chiffres d'hier
+  const nouveauJour = () => {
+    if (OUVERT && DERNIER && !DERNIER.D.sim && !DERNIER.D.today_override && DERNIER.today !== todayISO()) refresh();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !tok() || ($('app').hidden && !$('lockre'))) return;
+    nouveauJour();
+    start();
+  });
+  window.addEventListener('online', () => {
+    if (tok() && (HORS_LIGNE || $('lockre'))) start();
+  });
+  // une page laissée ouverte suit toute seule : un nouveau jour recompte tout, dix minutes sans lecture relisent ton dépôt
+  setInterval(() => {
+    if (document.hidden || !OUVERT || !DERNIER || DERNIER.D.sim) return;
+    nouveauJour();
+    if (Date.now() - LECTURE > 10 * 60000) start();
+  }, 60000);
+  if ('serviceWorker' in navigator && location.protocol === 'https:')
+    navigator.serviceWorker
+      .register('sw.js', {updateViaCache: 'none'})
+      .then((r) => {
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) r.update().catch(() => {});
+        });
+      })
+      .catch(() => {});
+  try {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+  } catch (e) {}
+  /* outils partagés avec plus.js (modules en plus, même moteur) */
+  window.BUDGET = {
+    $,
+    envoyerLot,
+    deM,
+    n,
+    r2,
+    eur,
+    eur0,
+    pct,
+    esc,
+    sum,
+    todayISO,
+    dt,
+    addDays,
+    diffDays,
+    dim,
+    nextM,
+    prevM,
+    wd,
+    dayOf,
+    fjs,
+    fj,
+    fjj,
+    fm,
+    fml,
+    mdate,
+    median,
+    plural,
+    dec,
+    hash,
+    MOIS,
+    MOISL,
+    JOURS,
+    JOURSL,
+    TZ,
+    COLORS,
+    GROUPES,
+    groupOf,
+    PERSO,
+    QUOTIDIEN,
+    REVENUS,
+    isInterne,
+    kind,
+    obligations,
+    finDeMois,
+    simuler,
+    simDefaut,
+    trajMin,
+    creux,
+    vieTenable,
+    lineChart,
+    stackChart,
+    donut,
+    spark,
+    gauge,
+    colorPct,
+    pill,
+    row,
+    det,
+    opLine,
+    onResize,
+    dansVue,
+    redessiner,
+    vue: () => VIEW,
+    tipShow,
+    tipHide,
+    kfmt,
+    niceMax,
+    merchant,
+    envoyer,
+    toast,
+    bilanEnvoi,
+    LS,
+    gh,
+    b64u,
+    deb64u,
+    direct,
+    categories,
+    route,
+    iphone,
+    installee,
+    tok,
+    refresh,
+    ageAt,
+    DEPOT,
+    retirerJeton,
+    TOKEN_URL,
+    auditSolde,
+    refuse,
+    rythmeHabituel,
+    BANQ,
+    lireBanque,
+    RETOUR_BQ,
+    fdt,
+    evId,
+    partsClassique,
+    suivreReponses,
+    prochainPassage,
+    sansCle,
+    avecPrix,
+    preparer,
+    plusBas,
+    nomDu,
+    parNom,
+    nomsDe,
+    decoupe,
+    sorti,
+    evLocal,
+    modele: () => DERNIER,
+    rejouer,
+    suites,
+    jugerAchat,
+    chances,
+    sousZero,
+    SUR,
+    infoRendu,
+    PROJETS,
+    brut: () => RAW,
+    start,
+    acces: {lien: lienPerso, qr: qrHTML}
+  };
+  if (!window.NEO_ATTEND) start(); // sinon la coque donne le départ, une fois tous ses morceaux chargés
+}
