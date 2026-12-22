@@ -8,7 +8,7 @@
   const fmt0 = new Intl.NumberFormat('fr-FR', {style: 'currency', currency: 'EUR', maximumFractionDigits: 0});
   const eur = (x) => fmt.format(x || 0).replace('-', '−');
   const eur0 = (x) => fmt0.format(x || 0).replace('-', '−');
-  const pct = (x) => Math.round(x * 100) + ' %';
+  const pct = (x) => (Math.round(x * 100) < 0 ? '−' : '') + Math.abs(Math.round(x * 100)) + ' %';
   const esc = (s) =>
     String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
   const sum = (a, f) => a.reduce((s, x) => s + (f ? f(x) : x), 0);
@@ -52,7 +52,60 @@
   const fjj = (iso) => JOURSL[wd(iso)] + ' ' + fj(iso);
   const fm = (m) => MOIS[+m.slice(5, 7) - 1] + ' ' + m.slice(2, 4);
   const fml = (m) => MOISL[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4);
-  const deM = (m) => (/^(avr|ao|oct)/.test(fml(m)) ? "d'" : 'de ') + fml(m); // « de mai », « d'août »
+  const deM = (m) => (/^(avr|ao|oct)/.test(fml(m)) ? "d'" : 'de ') + fml(m); // « de mai 2027 », « d'août 2027 »
+  const deMois = (m) => deM(m).replace(/ \d{4}$/, ''); // « de mai », « d'août »
+  const etListe = (L) => (L.length > 1 ? L.slice(0, -1).join(', ') + ' et ' + L[L.length - 1] : L.join('')); // « a, b et c »
+  // une ligne de relevé, telle que la banque l'écrit : tout en majuscules, ou un virement
+  const brute = (t) => /^(VIR|PRLV) /.test(t) || !/[a-zà-ÿ]{3}/.test(String(t).replace(/XXXX\w*/g, ''));
+  // le nom à l'écran d'une opération : un nom déjà écrit pour toi reste entier, une ligne de relevé devient le nom de l'enseigne
+  const clair = (o) => {
+    const t = String(o.libelle || '');
+    return brute(t) && window.NEO && window.NEO.joli ? window.NEO.joli(o) : t;
+  };
+  // pour chercher : sans accents, en minuscules
+  const plat = (s) =>
+    String(s == null ? '' : s)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  // ce qu'il y avait sur le compte au soir d'un jour passé
+  const soldeLe = (M, iso) =>
+    r2(
+      M.solde -
+        sum(
+          M.ops.filter((o) => o.date > iso && o.date <= M.today),
+          (o) => o.montant
+        )
+    );
+  // un mois de dépenses normales : charges fixes du mois prochain (assurance comprise) + enveloppes. Coussin, fonds d'urgence, jours d'avance : un seul chiffre
+  const moisNormal = (M) => r2((M.proj.rows[1] ? M.proj.rows[1].fixe : sum(M.rec, (r) => r.montant)) + M.proj.budVar);
+  // les achats du mois qu'aucune enveloppe ni aucun prélèvement ne prévoyait, par catégorie
+  // ce qu'il aurait fallu d'avance pour qu'aucun frais d'incident ne tombe : ton solde, le soir de chaque jour de frais
+  function avanceFrais(M) {
+    const F = window.BUDGET_PLUS4_API ? window.BUDGET_PLUS4_API.fraisBancaires(M) : null, // le même tri que la fiche des frais : un seul total partout
+      L = F ? F.evit : [],
+      jours = Array.from(new Set(L.map((o) => o.date))).sort();
+    if (!jours.length) return null;
+    const bas = jours.map((d) => soldeLe(M, d)),
+      creux = Math.min(...bas),
+      haut = Math.max(...bas);
+    return {F, L, jours, creux, haut, avance: haut < 0 ? Math.ceil(-creux) : 0, rond: haut < 0 ? Math.ceil(-creux / 10) * 10 : 0};
+  }
+  function horsEnveloppe(M, m) {
+    const s = M.stat[m || M.cur],
+      connu = new Set((M.D.enveloppes || []).map((e) => e.categorie).concat(M.rec.map((r) => r.cat))),
+      G = {};
+    ((s && s.ops) || []).forEach((o) => {
+      if ((o.k !== 'depense' && o.k !== 'rembachat') || connu.has(o.cat)) return;
+      const g = (G[o.cat] = G[o.cat] || {c: o.cat, v: 0, ops: []});
+      g.v = r2(g.v - o.montant);
+      g.ops.push(o);
+    });
+    const L = Object.values(G)
+      .filter((g) => g.v > 0.5)
+      .sort((a, b) => b.v - a.v);
+    return {L, tot: r2(sum(L, (g) => g.v))};
+  }
   const mdate = (m, d) => m + '-' + String(Math.min(Math.max(d, 1), dim(m))).padStart(2, '0');
   const median = (a) => {
     const s = a.slice().sort((x, y) => x - y);
@@ -260,6 +313,7 @@
       banque = !!(RETOUR_BQ && RETOUR_BQ.code);
     $('app').hidden = true;
     L.hidden = false;
+    if (window.ECLAIR) window.ECLAIR.fini();
     if (window.NEO && $('neo')) $('neo').hidden = true;
     const colle = (titre) =>
       '<section><h2><label for="keyin">' +
@@ -352,6 +406,11 @@
   function buildModel(D) {
     const M = {D};
     lirePerso(D);
+    // la veille : une fiche remplacée par une autre ne se montre plus, et « Pour toi : » ne s'écrit qu'une fois
+    D.veille = (D.veille || []).filter((v) => !String(v.remplacee_par || '').replace(/[[\]\s"]/g, ''));
+    D.veille.forEach((v) => {
+      if (/^Pour toi\s*:/i.test(v.pour_toi || '')) v.pour_toi = v.pour_toi.replace(/^Pour toi\s*:\s*(.)/i, (tout, c) => c.toUpperCase());
+    });
     M.today = D.today_override || todayISO();
     M.cur = M.today.slice(0, 7);
     M.day = dayOf(M.today);
@@ -649,7 +708,12 @@
         });
       });
     });
+    // deux prélèvements du même montant dans la même catégorie : le jour les distingue
     out.forEach((r) => {
+      r.jumeau = out.find((x) => x !== r && x.cat === r.cat && Math.abs(x.montant - r.montant) < 0.05) || null;
+    });
+    out.forEach((r) => {
+      if (r.jumeau) r.libelle = r.libelle.replace(/ \([\d\s,]+€\)$/, '') + ', celui du ' + r.jour;
       r.expected = mdate(M.cur, r.jour);
       if (r.paid) r.statut = 'payé';
       else if (diffDays(r.expected, M.today) > 7) r.statut = 'pas vu';
@@ -795,14 +859,24 @@
             note = 'habituellement le ' + r.jour + ', pas encore passé';
           }
         }
+        const tot = m !== M.cur && from.slice(0, 7) === M.cur && d <= M.payDate; // celui du mois prochain, mais attendu avant la paye
         if (d > from && d <= to)
           out.push({
             date: d,
-            label: r.libelle + (m !== M.cur && from.slice(0, 7) === M.cur ? ' (celui de ' + MOISL[+m.slice(5, 7) - 1] + ')' : ''),
+            label:
+              r.libelle +
+              (!tot
+                ? ''
+                : r.jumeau
+                  ? ' (' + MOISL[+m.slice(5, 7) - 1] + ')'
+                  : /\)$/.test(r.libelle)
+                    ? ', celui ' + deMois(m)
+                    : ' (celui ' + deMois(m) + ')'),
+            nu: r.libelle, // le même nom, sans le mois
             cat: r.cat,
             montant: r.montant,
             type: 'fixe',
-            note: m !== M.cur && from.slice(0, 7) === M.cur ? note + ', peut passer avant ta paye' : note,
+            note: tot ? note + ', peut passer avant ta paye' : note,
             sure
           });
       });
@@ -1618,7 +1692,7 @@
   };
   const opLine = (o, withDate) =>
     '<div class="op"><span>' +
-    esc(o.libelle) +
+    esc(clair(o)) +
     '<span class="sub">' +
     (withDate ? fjj(o.date) + ' · ' : '') +
     esc(o.cat) +
@@ -2626,7 +2700,7 @@
     if (C)
       h += row(
         dot((C.avertissements || []).length ? 'warn' : '') + 'Contrôles automatiques',
-        (C.nb || 0) + ' passés',
+        n(C.nb).toLocaleString('fr-FR') + (n(C.nb) > 1 ? ' passés' : ' passé'),
         (C.avertissements || []).length
           ? (C.avertissements || []).slice(0, 4).map(esc).join(' · ')
           : 'aucune incohérence trouvée avant publication'
@@ -3045,7 +3119,6 @@
       ' · solde du ' +
       fj(M.soldeDate || M.today);
     $('h-solde').textContent = eur(M.solde);
-    const best = F.scen[0];
     $('lede').innerHTML =
       "Une fois payé tout ce qui doit tomber d'ici la paye (<b>" +
       eur(F.tot) +
@@ -3188,7 +3261,7 @@
     if (pasvu.length)
       $('oblig').innerHTML +=
         '<p class="note" style="margin-top:8px">Pas vu ce mois-ci alors que d\'habitude oui : ' +
-        pasvu.map((r) => avecPrix(r.libelle, r.montant) + ', vers le ' + r.jour).join(' ; ') +
+        pasvu.map((r) => avecPrix(r.libelle, r.montant) + (r.jumeau ? '' : ', vers le ' + r.jour)).join(' ; ') +
         ". Je ne le compte pas ; s'il passe quand même, retire-le de ton reste.</p>";
     // simulateur
     $('sim').oninput = () => {
@@ -3474,7 +3547,7 @@
       .filter((e) => e.type === 'variable' && (!e.debut || e.debut <= M.cur))
       .sort((a, b) => n(a.ordre) - n(b.ordre));
     const prog = M.day / dim(M.cur),
-      jr = dim(M.cur) - M.day;
+      jr = dim(M.cur) - M.day + 1; // aujourd'hui compte, comme partout ailleurs
     let ev = '';
     envV.forEach((e) => {
       const ops = s.ops.filter((o) => o.cat === e.categorie && (o.k === 'depense' || o.k === 'rembachat'));
@@ -3509,22 +3582,15 @@
         inner
       );
     });
-    const known = new Set((D.enveloppes || []).map((e) => e.categorie));
-    const hors = {};
-    s.ops
-      .filter((o) => (o.k === 'depense' || o.k === 'rembachat') && !known.has(o.cat) && !M.rec.some((r) => r.cat === o.cat))
-      .forEach((o) => {
-        (hors[o.cat] = hors[o.cat] || []).push(o);
-      });
-    Object.keys(hors).forEach((c) => {
-      const t = -sum(hors[c], (o) => o.montant);
-      if (t > 0.5)
-        ev += det(
-          esc(c) + '<span class="sub"><span class="warnc">hors enveloppe</span></span>',
-          eur(t),
-          hors[c].map((o) => opLine(o, true)).join('')
-        );
+    const hors = horsEnveloppe(M);
+    hors.L.forEach((g) => {
+      ev += det(
+        esc(g.c) + '<span class="sub"><span class="warnc">hors enveloppe</span></span>',
+        eur(g.v),
+        g.ops.map((o) => opLine(o, true)).join('')
+      );
     });
+    if (hors.L.length > 1) ev += row('Total hors enveloppe', eur(hors.tot), 'en plus de tes enveloppes', 'tot');
     $('env').innerHTML = ev;
     // donut par catégorie
     const parts = Object.keys(s.cat)
@@ -3600,9 +3666,12 @@
     const draw = () => {
       const m = $('opmois').value,
         c = $('opcat').value,
-        q = $('opq').value.trim().toLowerCase();
+        q = plat($('opq').value.trim());
       let L = M.ops.filter(
-        (o) => (m === 'all' || o.mois === m) && (!c || o.cat === c) && (!q || (o.libelle + ' ' + o.cat).toLowerCase().indexOf(q) >= 0)
+        (o) =>
+          (m === 'all' || o.mois === m) &&
+          (!c || o.cat === c) &&
+          (!q || plat(clair(o) + ' ' + o.libelle + ' ' + o.cat + ' ' + (o.note || '')).indexOf(q) >= 0)
       );
       L = L.slice().reverse();
       const out = -sum(
@@ -3616,12 +3685,14 @@
       const S = decoupe(L);
       $('opsum').innerHTML =
         esc(
-          plural(L.length, 'opération') +
-            ' · sorti du compte ' +
-            eur(out) +
-            ' · entré ' +
-            eur(inn) +
-            (L.length > 300 ? ' · 300 premières affichées' : '')
+          [
+            plural(L.length, 'opération'),
+            out > 0.004 && 'sorti du compte ' + eur(out),
+            inn > 0.004 && 'entré ' + eur(inn),
+            L.length > 300 && '300 premières affichées'
+          ]
+            .filter(Boolean)
+            .join(' · ')
         ) + (S.projets + S.dettes > 0.004 ? '<br>' + esc(S.dit + '.') : '');
       let h = '',
         curD = '';
@@ -3640,13 +3711,19 @@
             ' ' +
             curD.slice(0, 4) +
             '</span><span>' +
+            (tot > 0.004 ? '+' : '') +
             eur(tot) +
             '</span></div>';
         }
-        const inner =
-          '<p class="note" style="margin:0 0 6px">' + esc(o.note || 'Catégorie : ' + o.cat) + '</p>' + catBtn(o, 'Changer la catégorie');
+        const nom = clair(o),
+          inner =
+            '<p class="note" style="margin:0 0 6px">' +
+            esc(o.note || 'Catégorie : ' + o.cat) +
+            (nom !== o.libelle ? '<br>Sur ton relevé : ' + esc(o.libelle) : '') +
+            '</p>' +
+            catBtn(o, 'Changer la catégorie');
         h += det(
-          esc(o.libelle) + '<span class="sub">' + esc(o.cat) + '</span>',
+          esc(nom) + '<span class="sub">' + esc(o.cat) + '</span>',
           '<span class="' + (o.montant > 0 ? 'pos' : '') + '">' + (o.montant > 0 ? '+' : '') + eur(o.montant) + '</span>',
           inner
         );
@@ -4248,10 +4325,11 @@
     const T = [];
     const s = M.stat[M.cur];
     const pm = prevM(M.cur);
-    const sp = M.stat[pm] || {cat: {}, ops: []};
+
     const ms3 = [pm, prevM(pm), prevM(prevM(pm))];
     const cat3 = (c) => sum(ms3, (m) => (M.stat[m] ? Math.max(M.stat[m].cat[c] || 0, 0) : 0)) / 3;
     const F = M.fdm;
+    const garde = (re) => re.test(JSON.stringify(M.profil.intouchables || '')); // ce que tu m'as demandé de ne pas toucher : je compte, je ne propose rien
     // 1. reste réel vs rythme
     const sc = F.hab;
     const pd = (M.D.echeances || [])
@@ -4291,27 +4369,41 @@
     if (tabOps.length) {
       const t = -sum(tabOps, (o) => o.montant);
       const perMonth = (t / M.day) * 30.4;
-      const prix = t / tabOps.length;
+      const un = median(tabOps.map((o) => -o.montant)), // le prix d'un paquet : un achat deux fois plus cher en compte deux
+        nb = sum(tabOps, (o) => Math.max(1, Math.round(-o.montant / un)));
+      const prix = t / nb;
       T.push({
         poids: perMonth * 0.3,
-        titre: 'Tabac : ' + plural(tabOps.length, 'paquet') + ' depuis le 1er',
+        titre: 'Tabac : ' + plural(nb, 'paquet') + ' depuis le 1er',
         texte:
           'Soit ' +
           eur(t) +
           ' (un paquet tous les ' +
-          (Math.round((M.day / tabOps.length) * 10) / 10).toString().replace('.', ',') +
+          (Math.round((M.day / nb) * 10) / 10).toString().replace('.', ',') +
           ' jours, ' +
           eur(prix) +
           ' en moyenne). Projeté sur un an : ' +
           eur0(perMonth * 12) +
-          '. Un paquet de moins par semaine = environ ' +
-          eur0((prix * 52) / 12) +
-          ' par mois.'
+          '.' +
+          (garde(/tabac/i)
+            ? " Tu m'as dit que tu y tiens : je le compte, je ne te propose pas d'y toucher."
+            : ' Un paquet de moins par semaine = environ ' + eur0((prix * 52) / 12) + ' par mois.')
       });
     }
     // 3. restauration rapide
     const ffC = cat3('Restauration rapide');
     const ffNow = Math.max(s.cat['Restauration rapide'] || 0, 0);
+    // la moyenne des trois derniers mois, arrêtée au même jour qu'aujourd'hui
+    const ffAu =
+      sum(ms3, (m) =>
+        Math.max(
+          -sum(
+            ((M.stat[m] || {}).ops || []).filter((o) => o.cat === 'Restauration rapide' && dayOf(o.date) <= M.day),
+            (o) => o.montant
+          ),
+          0
+        )
+      ) / 3;
     if (ffC > 20)
       T.push({
         poids: ffC * 0.6,
@@ -4320,9 +4412,11 @@
           'Ce mois-ci tu en es à ' +
           eur0(ffNow) +
           '. ' +
-          (ffNow < (ffC * M.day) / 30
-            ? "Bien plus bas que d'habitude : c'est ce qui rend décembre tenable."
-            : "Au même niveau que d'habitude.") +
+          (ffNow < ffAu * 0.8
+            ? "Plus bas que d'habitude au même jour (" + eur0(ffAu) + ').'
+            : ffNow > ffAu * 1.2
+              ? "Plus haut que d'habitude au même jour (" + eur0(ffAu) + ').'
+              : "Au même niveau que d'habitude au même jour (" + eur0(ffAu) + ').') +
           ' Revenir à ' +
           eur0(30) +
           ' par mois libère ' +
@@ -4332,26 +4426,40 @@
     // 4. dépendance à l'épargne et aux aides
     const dep3 = sum(ms3, (m) => (M.stat[m] ? M.stat[m].dep : 0)) / 3,
       sal3 = sum(ms3, (m) => (M.stat[m] ? M.stat[m].salaire : 0)) / 3,
+      au3 = sum(ms3, (m) => (M.stat[m] ? M.stat[m].aides + M.stat[m].extra : 0)) / 3,
+      trou3 = dep3 - sal3 - au3,
+      vide = /vid/i.test(String(M.profil.epargne || '')),
       ep3 = sum(ms3, (m) => (M.stat[m] ? M.stat[m].epargneIn : 0));
     if (ep3 > 50)
       T.push({
         poids: ep3 / 3,
-        titre:
-          eur0(ep3) +
-          ' pris sur ton épargne en 3 mois' +
-          (/vid/i.test(String(M.profil.epargne || '')) ? ' : elle est vide maintenant' : ''),
+        titre: eur0(ep3) + ' pris sur ton épargne en 3 mois' + (vide ? ' : elle est vide maintenant' : ''),
         texte:
-          'Tes dépenses (' +
+          'En moyenne par mois, ' +
+          deMois(ms3[2]) +
+          ' à ' +
+          MOISL[+ms3[0].slice(5) - 1] +
+          ' : ' +
           eur0(dep3) +
-          '/mois) dépassaient ton salaire (' +
+          ' dépensés, pour ' +
           eur0(sal3) +
-          "/mois) ; ton épargne comblait l'écart (" +
-          eur0(ep3 / 3) +
-          " par mois). À partir de janvier, ce filet n'existe plus" +
-          (M.aideFinie ? ', et aucune aide ne complète plus ton salaire' : '') +
-          " : ta vie courante tenable jusqu'en " +
+          ' de salaire' +
+          (au3 > 0.5 ? ' et ' + eur0(au3) + ' d’aides et autres rentrées' : '') +
+          '. ' +
+          (trou3 > 0.5
+            ? 'Il manquait ' +
+              eur0(trou3) +
+              ' par mois. Tu as viré ' +
+              eur0(ep3 / 3) +
+              ' par mois depuis ton épargne' +
+              (ep3 / 3 > trou3 + 1
+                ? ' : de quoi boucher ce trou, et ' + eur0(ep3 / 3 - trou3) + ' par mois sont restés sur ton compte. '
+                : '. ')
+            : 'Tes rentrées suffisaient ; tu as quand même viré ' + eur0(ep3 / 3) + ' par mois depuis ton épargne. ') +
+          (vide ? "Ce filet n'existe plus" + (M.aideFinie ? ', et aucune aide ne complète ton salaire. ' : '. ') : '') +
+          "Ta vie courante tenable jusqu'en " +
           MOISL[+M.plan.rows[M.plan.rows.length - 1].m.slice(5, 7) - 1] +
-          ' est de ' +
+          ' : ' +
           eur0(M.plan.base.v) +
           ' par mois (détail dans Mon cap).'
       });
@@ -4364,7 +4472,7 @@
       titre: 'Tes charges fixes : ' + eur0(fixe) + ' par mois (' + pct(fixe / (M.salaire || 1)) + ' de ton salaire)',
       texte:
         'Détail : ' +
-        M.rec.map((r) => esc(r.libelle) + ' ' + eur(r.montant)).join(', ') +
+        M.rec.map((r) => avecPrix(r.libelle, r.montant)).join(', ') +
         '.' +
         (aVenir.length
           ? ' Déjà prévu en plus : ' +
@@ -4398,18 +4506,34 @@
             : '')
       });
     // 7. frais bancaires évitables
-    const fi = window.BUDGET_PLUS4_API && window.BUDGET_PLUS4_API.fraisBancaires(M), // le même tri que la fiche des frais : un seul total partout
-      fr = fi ? fi.evit : [];
-    if (fr.length)
+    const av = avanceFrais(M);
+    if (av) {
+      const fr = av.L,
+        {jours, creux, haut} = av;
       T.push({
-        poids: fi.totEvit,
-        titre: eur(fi.totEvit) + " de frais d'incident en 12 mois",
+        poids: av.F.totEvit,
+        titre: eur(av.F.totEvit) + " de frais d'incident en 12 mois",
         texte:
-          plural(fr.length, 'commission') +
-          ' (' +
-          fr.map((o) => fj(o.date)).join(', ') +
-          ') : à chaque fois le compte était à sec avant la paye. Garde 20 € de marge la dernière semaine du mois et ça disparaît.'
+          plural(fr.length, 'ligne') +
+          ' de frais, ' +
+          plural(jours.length, 'jour') +
+          ' : ' +
+          etListe(
+            jours.map((d) => {
+              const k = fr.filter((o) => o.date === d).length;
+              return fj(d) + (k > 1 ? ' (' + k + ')' : '');
+            })
+          ) +
+          '. ' +
+          (haut < 0
+            ? 'À chaque fois ton compte était sous zéro' +
+              (haut - creux > 1 ? ', de ' + eur0(haut) + ' à ' + eur0(creux) : ' : ' + eur0(creux)) +
+              '. Avec ' +
+              eur0(av.avance) +
+              " d'avance dessus, aucun de ces frais ne tombait."
+            : 'La banque les prend quand un paiement arrive sur un compte à sec.')
       });
+    }
     // 8. petits achats
     const petits = s.ops.filter((o) => o.k === 'depense' && o.montant < 0 && -o.montant < 15);
     if (petits.length >= 5)
@@ -4435,16 +4559,36 @@
             r.jour +
             ' (vu en ' +
             r.mois.map(fm).join(', ') +
-            "). Soit tu l'as arrêté (dis-le moi), soit il va arriver en retard."
+            '). ' +
+            (diffDays(r.expected, M.today) > 14
+              ? 'Il a ' +
+                plural(diffDays(r.expected, M.today), 'jour') +
+                " de retard : il est sans doute arrêté. Tant que tu ne me l'as pas confirmé, je le compte encore le mois prochain, par prudence."
+              : "Soit tu l'as arrêté (dis-le moi), soit il va arriver en retard.") +
+            (r.jumeau
+              ? ' Ne le confonds pas avec l’autre, du même prix, qui passe vers le ' +
+                r.jumeau.jour +
+                (r.jumeau.paid ? ' (payé le ' + fj(r.jumeau.paid.date) + ').' : '.')
+              : '')
         })
       );
     // 10. essence
-    const ess = s.ops.filter((o) => o.cat === 'Essence' && o.montant < 0);
+    const ess = s.ops.filter((o) => o.cat === 'Essence' && o.montant < 0),
+      vo = window.BUDGET_PLUS_API && window.BUDGET_PLUS_API.voitureCout ? window.BUDGET_PLUS_API.voitureCout(M) : null;
     if (ess.length)
       T.push({
         poids: 12,
-        titre: 'Essence : ' + eur(-sum(ess, (o) => o.montant)) + ' en ' + plural(ess.length, 'plein') + ' ce mois-ci',
-        texte: prixCarburant(M) + 'Moyenne des 3 derniers mois : ' + eur0(cat3('Essence')) + '.'
+        titre:
+          'Essence : ' +
+          eur(-sum(ess, (o) => o.montant)) +
+          ' en ' +
+          plural(ess.length, 'passage à la pompe', 'passages à la pompe') +
+          ' ce mois-ci',
+        texte:
+          prixCarburant(M) +
+          (vo && vo.essence
+            ? 'Ton usage actuel : ' + eur(vo.essence) + ' par mois, ' + vo.essenceMethode + '.' // le même chiffre que la fiche de ta voiture
+            : 'Moyenne des 3 derniers mois : ' + eur0(cat3('Essence')) + '.')
       });
     // 11. jours sans dépense
     let z = 0;
@@ -4480,8 +4624,30 @@
     if (big)
       T.push({
         poids: 10,
-        titre: 'Ta plus grosse dépense du mois : ' + esc(big.libelle) + ' (' + eur(-big.montant) + ')',
-        texte: 'Le ' + fj(big.date) + ', catégorie ' + esc(big.cat) + '. ' + (big.note ? esc(big.note) : '')
+        titre:
+          'Ta plus grosse dépense du mois' +
+          (s.projets + s.dettes > 0.004 ? ', projets et dettes à part' : '') +
+          ' : ' +
+          esc(clair(big)) +
+          ' (' +
+          eur(-big.montant) +
+          ')',
+        texte:
+          'Le ' +
+          fj(big.date) +
+          ', catégorie ' +
+          esc(big.cat) +
+          '. ' +
+          (big.note ? esc(big.note) : '') +
+          (s.projets + s.dettes > 0.004
+            ? ' À part : ' +
+              etListe(
+                [s.projets > 0.004 && eur0(s.projets) + ' de projets', s.dettes > 0.004 && eur0(s.dettes) + ' de dettes rendues'].filter(
+                  Boolean
+                )
+              ) +
+              '.'
+            : '')
       });
     // 14. dettes
     const Dt = M.dettes;
@@ -4531,9 +4697,9 @@
       ? k
           .map((c) =>
             row(
-              esc(c.motif || c.sujet || c.titre || c.id),
+              esc(c.explication || c.texte || c.motif || c.id),
               esc(/^[—-]?$/.test(c.categorie || '') ? '' : c.categorie),
-              esc(c.explication || c.texte || '')
+              c.motif && (c.explication || c.texte) ? 'Je le reconnais à : ' + esc(c.motif) : ''
             )
           )
           .join('')
@@ -4557,8 +4723,7 @@
       aid6 = st(ms6, (s) => s.aides);
     const in3 = st(ms3, (s) => s.salaire + s.aides + s.extra),
       out3 = st(ms3, (s) => s.dep + s.projets + s.dettes);
-    const fixeType = P.rows[1] ? P.rows[1].fixe : sum(M.rec, (r) => r.montant);
-    const depMois = fixeType + P.budVar;
+    const depMois = moisNormal(M);
     const extra12 = sum(
       M.ops.filter((o) => o.k === 'revenu' && o.cat === 'Revenus en plus' && o.date >= addDays(M.today, -365)),
       (o) => o.montant
@@ -4636,13 +4801,27 @@
             : "Avec ton salaire d'apprenti et tes enveloppes, tu ne l'atteins pas avant " + (iH >= 0 ? "l'embauche" : '2035') + '.');
       } else if (o.type === 'extra') {
         const cible = n(o.cible) || 100;
+        // les primes de bienvenue encore ouvertes, de la plus grosse à la plus petite : mêmes montants que l'écran Gagner
+        const primes = (window.PISTES ? window.PISTES.liste(M) : [])
+          .filter((p) => p.groupe === 'banque' && p.active && !p.inconnu && !p.plusTard && !p.mois && p.gain > 0)
+          .filter((p) => p.etapes.some((e) => /^ouvre\b/i.test(e.t || ''))) // un compte à ouvrir : une vraie prime de bienvenue
+          .sort((a, b) => b.gain - a.gain);
         R.pct = Math.min(1, Lb.extra12 / cible);
         R.c = 'var(--c7)';
         R.val = eur0(Lb.extra12) + ' en 12 mois';
         R.txt =
           Lb.extra12 > 0
             ? 'Bravo : ' + eur0(Lb.extra12) + ' gagnés en plus de ton salaire sur 12 mois.'
-            : 'Rien encore. La plus rapide : une prime de bienvenue bancaire (80 à 180 €, voir Veille). Ensuite : corriger du code pour des IA si tu trouves 2 à 5 h par semaine.';
+            : 'Rien encore. ' +
+              (primes.length
+                ? 'La plus rapide : ' +
+                  (primes.length > 1 ? 'une des ' + primes.length + ' primes de bienvenue bancaires' : 'une prime de bienvenue bancaire') +
+                  ', ' +
+                  (primes[0].gain - primes[primes.length - 1].gain > 1
+                    ? 'de ' + eur0(primes[primes.length - 1].gain) + ' à ' + eur0(primes[0].gain)
+                    : eur0(primes[0].gain)) +
+                  ' (écran Gagner).'
+                : 'Les pistes ouvertes sont dans l’écran Gagner.');
       } else if (o.type === 'autonomie' && M.aideFinie) {
         R.pct = 1;
         R.c = 'var(--g)';
@@ -4775,7 +4954,6 @@
     let h = '<h2>Ton cap</h2>' + (pf.objectif_vie ? '<p class="quote">« ' + esc(pf.objectif_vie) + ' »</p>' : '');
     h +=
       '<p class="note">En chiffres, ça veut dire : ne plus jamais finir à sec, ne dépendre de personne, puis creuser l\'écart entre ce qui rentre et ce qui sort, et le garder. Voici où tu en es aujourd\'hui (recalculé à chaque mise à jour).</p>';
-    const tauxTxt = Lb.taux >= 0 ? pct(Lb.taux) + ' gardés' : pct(-Lb.taux) + ' de trop';
     const sal29 = M.salaireMois(T.hireM);
     h +=
       '<div class="kpis">' +
@@ -4801,16 +4979,17 @@
           ' mois (' +
           eur0(Lb.aid6) +
           ')</small></div>') +
-      '<div class="kpi"><span>Épargne (3 derniers mois)</span><div class="num ' +
+      '<div class="kpi"><span>Reçu moins dépensé, 3 mois</span><div class="num ' +
       (Lb.taux < 0 ? 'neg' : 'pos') +
       '">' +
-      tauxTxt +
+      (Lb.taux < 0 ? '' : '+') +
+      eur0(Lb.in3 - Lb.out3) +
       '</div><small>' +
       eur0(Lb.in3) +
-      ' entrés, ' +
+      ' reçus, ' +
       eur0(Lb.out3) +
-      ' sortis' +
-      (Lb.taux < 0 ? ' : ton épargne a comblé' : '') +
+      ' dépensés' +
+      (Lb.taux < 0 ? ' : ' + pct(-Lb.taux) + ' de plus que ce qui rentrait, payés par ton épargne' : ' : tu as gardé ' + pct(Lb.taux)) +
       '</small></div>' +
       '<div class="kpi"><span>Dettes restantes</span><div class="num">' +
       eur0(M.dettes.reste) +
@@ -4870,7 +5049,7 @@
       '"></i><u style="left:' +
       (PL.base.v / mx) * 100 +
       '%"></u></div></div>';
-    p += barre('Tenable', PL.base.v, 'var(--g)', 'le trait noir sur chaque barre');
+    p += barre('Tenable', PL.base.v, 'var(--g)', 'c’est le petit trait vertical sur chaque barre');
     p += barre(
       'Tes enveloppes',
       PL.env,
@@ -4891,9 +5070,9 @@
         'Ton rythme habituel',
         H.mediane,
         'var(--c4)',
-        'mois du milieu (médiane) de tes ' +
+        'le mois du milieu quand je range tes ' +
           H.mois.length +
-          ' derniers mois complets, sans les dépenses exceptionnelles : ' +
+          ' derniers mois complets du plus calme au plus cher, sans les dépenses exceptionnelles : ' +
           eur0(Math.abs(PL.reel - H.mediane)) +
           ' de ' +
           (PL.reel > H.mediane ? 'moins' : 'plus') +
@@ -4904,7 +5083,7 @@
         'Les dépenses exceptionnelles que je mets à part (' + X.length + ')',
         eur0(H.exceptionnelMois) + ' par mois',
         '<p class="note">Un achat d\'au moins 60 € et 3 fois plus gros que d\'habitude dans sa catégorie. Il compte dans ton solde, pas dans ton rythme habituel.</p>' +
-          (X.map((o) => row(esc(o.libelle), eur(o.montant), fj(o.date) + ' ' + o.date.slice(0, 4) + ' · ' + esc(o.cat))).join('') ||
+          (X.map((o) => row(esc(clair(o)), eur(o.montant), fj(o.date) + ' ' + o.date.slice(0, 4) + ' · ' + esc(o.cat))).join('') ||
             '<p class="note">Aucune sur ces 6 mois.</p>')
       );
     }
@@ -4949,9 +5128,12 @@
           '+' + eur0(x.v) + '/mois',
           esc(x.q.titre) +
             '. ' +
-            Math.round(x.q.cert * 10) +
-            ' chances sur 10' +
-            (x.q.mois ? '' : ', ' + eur(x.q.unique) + ' une seule fois, répartis sur ' + nbM + ' mois') +
+            (window.NEO && window.NEO.tresor ? window.NEO.tresor.chances(x.q.cert) : Math.round(x.q.cert * 10) + ' sur 10') +
+            (x.q.mois
+              ? x.q.unique < 0
+                ? ' ; les ' + eur0(-x.q.unique) + ' à payer au départ sont déjà retirés'
+                : ''
+              : ', ' + eur(x.q.unique) + ' une seule fois, répartis sur ' + nbM + ' mois') +
             (x.q.fin && diffDays(M.today, x.q.fin) < 60 ? ", jusqu'au " + fj(x.q.fin) : '')
         )
       )
@@ -5059,7 +5241,7 @@
     );
     if (preA != null)
       msgs.push(
-        "Avant ça, avec ton salaire d'apprenti et le loyer, tu dégages environ <b>" +
+        "Avant ça, avec ton salaire d'apprenti et le loyer, il te restera en moyenne <b>" +
           eur0(preA) +
           ' par mois</b> en tenant tes enveloppes' +
           (preA < 50 ? " : quasiment rien. C'est pour ça qu'un revenu en plus, même petit, change tout pendant 3 ans." : '.')
@@ -5115,7 +5297,7 @@
         )
         .join('');
     $('traj').innerHTML = t;
-    const idx = T.months.map((m, i) => i).filter((i) => i % 1 === 0);
+
     const marks = [];
     if (iM > 0) marks.push({i: iM, t: 'master'});
     if (iH > 0) marks.push({i: iH, t: 'embauche'});
@@ -5177,7 +5359,7 @@
           esc(Lo.futur || '') +
           '. Ta part de loyer : ' +
           esc(Lo.part_loyer || '') +
-          '. Départ : ' +
+          '. Date de départ : ' +
           esc(Lo.date_depart || '') +
           '. APL : ' +
           esc(Lo.apl || '') +
@@ -5240,7 +5422,7 @@
           eur0(tot.v) +
           ' si tout marche). '
         : '') +
-      'Nouvelles infos chaque vendredi soir.';
+      'Le robot lit les sites publics chaque matin, ton agent vérifie et ajoute des pistes chaque vendredi soir.';
     const draw = () => {
       $('vchips').innerHTML = ['Tout']
         .concat(themes)
@@ -5366,17 +5548,23 @@
     close();
     return '<div class="bil">' + h.replace(/(\d[\d\s ]*,\d{2}\s?€)/g, '<b>$1</b>') + '</div>';
   }
+  // ce qui était déjà dépensé (vie et charges) tel jour d'un mois
+  const depenseAu = (M, m, j) =>
+    r2(
+      -sum(
+        ((M.stat[m] || {}).ops || []).filter(
+          (o) => (o.k === 'depense' || o.k === 'rembachat') && (o.date.slice(0, 7) < m || dayOf(o.date) <= j)
+        ),
+        (o) => o.montant
+      )
+    );
   function renderBilans(M) {
     const s = M.stat[M.cur],
       F = M.fdm,
       pm = prevM(M.cur),
       sp = M.stat[pm];
     const k = [
-      [
-        'Dépensé depuis le 1er',
-        eur0(s.dep),
-        'contre ' + eur0(sp ? (sp.dep * M.day) / dim(pm) : 0) + ' au même jour en ' + MOIS[+pm.slice(5, 7) - 1]
-      ],
+      ['Dépensé depuis le 1er', eur0(s.dep), 'contre ' + eur0(depenseAu(M, pm, M.day)) + ' au même jour en ' + MOISL[+pm.slice(5, 7) - 1]],
       ["Reste jusqu'à la paye", eur0(F.reste), eur(F.parJour) + ' par jour'],
       ["À la paye, comme d'habitude", eur0(F.hab.soldePaye), fjj(M.payDate)],
       ['Dettes restantes', eur0(M.dettes.reste), 'déjà rendu ' + eur0(M.dettes.rendu)]
@@ -5456,7 +5644,11 @@
             esc(b.type || '') +
             '</span>',
           '',
-          bilanHTML(b.texte),
+          (String(b.date).slice(0, 10) < M.today
+            ? '<p class="note">Les chiffres sont ceux du ' +
+              fj(String(b.date).slice(0, 10)) +
+              ', le jour où il a été écrit. Ceux d’aujourd’hui sont en haut.</p>'
+            : '') + bilanHTML(b.texte),
           i === 0
         )
       ).join('') || '<p class="note">Pas encore de bilan.</p>';
@@ -5695,6 +5887,13 @@
     kfmt,
     niceMax,
     merchant,
+    clair,
+    deMois,
+    etListe,
+    soldeLe,
+    moisNormal,
+    horsEnveloppe,
+    avanceFrais,
     envoyer,
     toast,
     bilanEnvoi,

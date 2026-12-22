@@ -7,7 +7,6 @@
     B = () => window.BUDGET,
     $ = (id) => document.getElementById(id);
   const e = (s) => B().esc(s),
-    P = (v, o) => NEO.prix(v, o),
     P0 = (v) => NEO.prix(v, {rond: 1}),
     bor = (v, a, b) => Math.max(a, Math.min(b, v));
   const Z = {h: 14, vieux: false, k: null, L: []};

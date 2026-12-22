@@ -35,8 +35,7 @@
     etiq = [],
     prog = {},
     tex = {},
-    tampon = null,
-    traitSale = true;
+    tampon = null;
 
   /* ---------- géométrie ---------- */
   const sc = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -829,7 +828,6 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
   function apresVol() {
     S.cleN = '';
     ecrireNoms();
-    traitSale = true;
     reveiller();
   }
   function avancerVol(dt) {
@@ -871,7 +869,6 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     arreter();
     S.cleN = S.cleN && S.cam.d > 0.9 === (S.cleN[0] === 't') ? S.cleN : '';
     ecrireNoms();
-    traitSale = true;
     reveiller();
   }
 
@@ -897,7 +894,6 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     S.cleN = '';
     dire();
     reveiller();
-    traitSale = true;
   }
   function jouer() {
     // tout le film, en une minute environ
@@ -937,7 +933,6 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     const dur = NEO.reduit ? 1.3 : bor(0.35 + 0.15 * Math.sqrt(s.jours), 0.6, 2.2);
     g.t += dt / dur;
     S.j = mixe(s.ja, s.jz + 0.99, Math.min(1, g.t));
-    traitSale = true;
     dire();
     if (g.t < 1) return;
     if (g.k + 1 >= D.sej.length) {
@@ -1006,7 +1001,6 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     const b = $('t-lu');
     if (S.sel === i && i >= 0) return;
     S.sel = i;
-    traitSale = true;
     b.hidden = i < 0;
     if (i >= 0) {
       const x = D.L[i].x;
@@ -1298,7 +1292,9 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     $('t-zones').innerHTML =
       '<h3>Ce que chaque endroit t\'a coûté par jour</h3><p class="n-note">' +
       (F.recu() ? 'Ce que tu as reçu' : su ? 'Tes dépenses ' + su : 'Tout ce que tu as dépensé') +
-      ' pendant tes séjours, divisé par les jours passés là. Touche un endroit : toute la page ne parle plus que de ces jours-là.</p>' +
+      ' pendant tes séjours, divisé par les jours passés là' +
+      (F.recu() ? '' : ". C'est plus que les montants écrits sur la carte : eux ne comptent que ce que tu as payé sur place") +
+      '. Touche un endroit : toute la page ne parle plus que de ces jours-là.</p>' +
       R.sort((a, b) => (b.z.jours >= 10) - (a.z.jours >= 10) || b.j - a.j)
         .map((r) => {
           const court = r.z.jours < 10,
@@ -1383,7 +1379,6 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     });
     const t = $('t-tete');
     S.tete = t.offsetTop + t.offsetHeight + 4;
-    traitSale = true;
   }
   function frise() {
     const n = D.j1 - D.j0 + 1,
@@ -1502,7 +1497,6 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     if (S.sel >= 0 && allumees && !allumees.has(D.L[S.sel].x.i)) lire(-1);
     dire();
     tableau();
-    traitSale = true;
     reveiller();
   }
   function rendre(n) {

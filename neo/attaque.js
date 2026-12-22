@@ -22,8 +22,7 @@
     MI = null,
     tic = 0;
   if (T5.indexOf(MIN) < 0) MIN = 15;
-  const minutes = (m) => (m === 60 ? 'une heure' : m + ' minutes'),
-    cour = (m) => (m === 60 ? '1' + NB + 'h' : m + NB + 'min');
+  const cour = (m) => (m === 60 ? '1' + NB + 'h' : m + NB + 'min');
 
   /* ---------- la route : chaque jour où il se passe quelque chose ---------- */
   let AG = null; // l'agenda calculé pour tes minutes par jour
@@ -59,55 +58,74 @@
       .map((k) => J[k]);
   }
   const yDe = (x) => 58 + 13 * Math.sin((x / 100) * 11) + 6 * Math.sin((x / 100) * 23 + 1);
+  function pieces() {
+    // l'argent attendu à des dates voisines tient dans une seule pièce : la taille dit la somme
+    const L = R.map((j) => ({x: j.x, v: B().sum(j.O, (o) => o.v)})).filter((o) => o.v > 0);
+    for (;;) {
+      const hi = Math.max(1, ...L.map((o) => o.v));
+      L.forEach((o) => (o.d = 12 + 24 * Math.sqrt(o.v / hi)));
+      const k = L.findIndex((o, i) => i && (o.x - L[i - 1].x) * 3.9 < (o.d + L[i - 1].d) * 0.47);
+      if (k < 0) return L;
+      const p = L[k - 1],
+        o = L[k];
+      L.splice(k - 1, 2, {x: (p.x * p.v + o.x * o.v) / (p.v + o.v), v: p.v + o.v});
+    }
+  }
   function bande() {
     const b = B(),
       t = M().today;
     let h =
       '<svg viewBox="0 0 400 150" preserveAspectRatio="none" aria-hidden="true"><path d="M' +
       Array.from({length: 81}, (_, i) => i * 5 + ' ' + yDe(i * 1.25).toFixed(1)).join('L') +
-      '"/></svg>';
-    const hi = Math.max(1, ...R.map((j) => b.sum(j.O, (o) => o.v)));
+      '"/>';
+    // des jours qui se touchent font un seul trait épais, avec le nombre d'étapes au milieu
+    const G = [];
+    R.filter((j) => j.S.length).forEach((j) => {
+      const g = G[G.length - 1];
+      if (g && j.x - g.b < 5) {
+        g.b = j.x;
+        g.n += j.S.length;
+      } else G.push({a: j.x, b: j.x, n: j.S.length});
+    });
+    G.filter((g) => g.b > g.a).forEach((g) => {
+      const d =
+        'd="M' +
+        Array.from({length: 17}, (_, i) => g.a + ((g.b - g.a) * i) / 16)
+          .map((x) => (x * 4).toFixed(1) + ' ' + yDe(x).toFixed(1))
+          .join('L') +
+        '"/>';
+      h += '<path class="at-g c" ' + d + '<path class="at-g" ' + d;
+    });
+    h += '</svg>';
     for (let m = b.nextM(t.slice(0, 7)); ; m = b.nextM(m)) {
       const x = 4 + (b.diffDays(t, m + '-01') / JOURS) * 93;
       if (x > 95) break;
       h += '<span class="at-m" style="left:' + x.toFixed(2) + '%">' + b.MOIS[+m.slice(5) - 1] + '</span>';
     }
+    const rond = (c, x, y, d, t) =>
+      '<i class="' +
+      c +
+      '" style="left:' +
+      x.toFixed(2) +
+      '%;top:' +
+      y.toFixed(1) +
+      'px;width:' +
+      d.toFixed(1) +
+      'px;height:' +
+      d.toFixed(1) +
+      'px;margin-left:' +
+      (-d / 2).toFixed(1) +
+      'px">' +
+      (t || '') +
+      '</i>';
+    pieces().forEach((o) => (h += rond('at-o', o.x, 125 - o.d, o.d)));
+    G.forEach((g) => {
+      const x = (g.a + g.b) / 2,
+        d = g.n > 1 ? 24 : 13;
+      h += rond('at-p', x, yDe(x) - d / 2, d, g.n > 1 ? g.n : '');
+    });
     R.forEach((j) => {
-      const y = yDe(j.x),
-        v = b.sum(j.O, (o) => o.v);
-      if (v) {
-        const d = 12 + 24 * Math.sqrt(v / hi);
-        h +=
-          '<i class="at-o" style="left:' +
-          j.x.toFixed(2) +
-          '%;top:' +
-          (125 - d).toFixed(1) +
-          'px;width:' +
-          d.toFixed(1) +
-          'px;height:' +
-          d.toFixed(1) +
-          'px;margin-left:' +
-          (-d / 2).toFixed(1) +
-          'px"></i>';
-      }
-      if (j.S.length) {
-        const d = Math.min(24, 11 + 2.2 * j.S.length);
-        h +=
-          '<i class="at-p" style="left:' +
-          j.x.toFixed(2) +
-          '%;top:' +
-          (y - d / 2).toFixed(1) +
-          'px;width:' +
-          d +
-          'px;height:' +
-          d +
-          'px;margin-left:' +
-          -d / 2 +
-          'px">' +
-          (j.S.length > 2 ? j.S.length : '') +
-          '</i>';
-      }
-      if (j.L.length) h += '<i class="at-f" style="left:' + j.x.toFixed(2) + '%;top:' + (y - 34).toFixed(1) + 'px"></i>';
+      if (j.L.length) h += '<i class="at-f" style="left:' + j.x.toFixed(2) + '%;top:' + (yDe(j.x) - 34).toFixed(1) + 'px"></i>';
     });
     return (
       h +
@@ -207,7 +225,7 @@
   }
 
   /* ---------- la carte du module ---------- */
-  const quand = (h) => (h && h.ouvre ? NEO.piste.jour(h.ouvre.d) + ' à ' + NEO.piste.hm(h.ouvre.h) : ''); // vide : horaires inconnus
+  const quand = (h) => NEO.piste.plage(h); // vide : horaires inconnus
   function choix() {
     const b = B(),
       A = PT().attaque(M(), MIN),
@@ -220,7 +238,7 @@
         (A.ferme
           ? 'Les numéros à appeler sont fermés. ' +
             esc(A.ferme.p.nom) +
-            (quand(A.ferme.h) ? ' ouvre ' + quand(A.ferme.h) + '.' : ' ne donne pas ses horaires.')
+            (quand(A.ferme.h) ? ' répond ' + quand(A.ferme.h) + ', heure de Guadeloupe.' : ' ne donne pas ses horaires.')
           : n
             ? "Rien à faire aujourd'hui. La prochaine étape est le " + b.fj(n.d) + '.'
             : 'Tout est fait. Je cherche de nouvelles pistes chaque vendredi.') +
@@ -230,9 +248,9 @@
     h.push(
       '<button type="button" class="at-vaut" data-act="at-vaut"><b>' +
         P0(A.attendu) +
-        '</b><span>ce que valent en moyenne ' +
+        '</b><span>la valeur de ' +
         (A.pris === 1 ? 'cette minute' : 'ces\u00a0' + A.pris + '\u00a0minutes') +
-        '<small>chances de réussir comptées</small></span>' +
+        '<small>en moyenne, chances de réussir comptées</small></span>' +
         NEO.svg(NEO.IC.suite, 18) +
         '</button><ol class="at-l">'
     );
@@ -365,8 +383,7 @@
   }
   function argent() {
     // mois par mois : l'attendu, et ce qui est vraiment arrivé
-    const b = B(),
-      C = PT().courbe(M()),
+    const C = PT().courbe(M()),
       c = PT().compteur(M()),
       t = PT().total(M()),
       on = Math.max(
@@ -495,8 +512,7 @@
     ecran();
   }
   function ecran() {
-    const b = B(),
-      x = MI.L[MI.k];
+    const x = MI.L[MI.k];
     if (!x) {
       fini();
       return;

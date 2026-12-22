@@ -11,7 +11,8 @@
     CLE = 'neo-visite',
     PAUSE = 30 * 6e4;
   const sansBalise = (h) => String(h).replace(/<[^>]+>/g, '');
-  let garde = NEO.ls(CLE) || {},
+  const lu = NEO.ls(CLE);
+  let garde = lu && typeof lu === 'object' ? lu : {},
     ref = null,
     D = null,
     montree = false; // garde = {avant, vu} : la photo d'avant ne bouge pas tant que tu es là

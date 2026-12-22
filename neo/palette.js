@@ -397,6 +397,7 @@
     fil: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9.500h8M8 13h8M8 16h4"/>',
     op: '<path d="M6 3.500h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9.500 9h5M9.500 13h5"/>',
     epoque: '<path d="M5 20.500V4h12l-2.500 4L17 12H5"/>',
+    mot: '<path d="M5 4.500h10a3 3 0 013 3V20H8a3 3 0 01-3-3zM5 17a3 3 0 013-3h10M9 8h5"/>',
     source: '<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c3 3 3 14 0 17M12 3.500c-3 3-3 14 0 17"/>'
   };
   let IX = null,

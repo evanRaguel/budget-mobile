@@ -3,8 +3,7 @@
   /* « Des ronds dans l'eau » : une nappe d'eau vue au ras de la surface. Chaque goutte y fait de vraies ondes, qui avancent,
    se croisent et s'additionnent. L'eau est simulée ici, case par case, en trois couleurs à la fois : les ronds gardent la
    teinte de la goutte. La carte graphique ne fait que l'éclairer. Sans elle, les ronds sont dessinés à plat. */
-  const S3 = () => window.SCENE,
-    borne = (v, a, z) => Math.min(z, Math.max(a, v));
+
   const oeil = {h: 1.35, f: 1.732, horizon: 0.5}; // hauteur de l'œil, focale (60 degrés), place de l'horizon entre -1 (bas) et 1 (haut)
   const lin = (c) => Math.pow(c / 255, 2.2),
     TEINTES = {};
@@ -215,8 +214,6 @@ void main(){
       tc,
       W = null,
       C = null,
-      L = 0,
-      H = 0,
       perdu = false,
       reste = 0;
     const sh = (t, s) => {
@@ -280,8 +277,6 @@ void main(){
     monter();
     const O = {gl: true, perdue: () => perdu};
     O.taille = (l, h, d) => {
-      L = l;
-      H = h;
       cv.width = Math.round(l * d);
       cv.height = Math.round(h * d);
       g.viewport(0, 0, cv.width, cv.height);

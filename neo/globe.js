@@ -3,7 +3,7 @@
    GLOBE.creer(canvas) → {dessiner(E), poser(arcs), etats(L), pret} ; GLOBE.camera(E) donne aussi de quoi placer les étiquettes.
    Tout est en unités de Terre (rayon 1). Est = +x, nord = +y, méridien de Greenwich = +z. Aucune bibliothèque. */
 (function () {
-  const {sin, cos, sqrt, max, min, PI, acos, abs, hypot} = Math,
+  const {sin, cos, sqrt, max, min, PI, acos, hypot} = Math,
     R = PI / 180,
     D0 = 4.2; // la caméra est à 4,2 rayons
   const vec = (lat, lon) => {

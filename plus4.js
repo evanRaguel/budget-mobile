@@ -70,8 +70,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       d.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit', timeZone: B.TZ}).replace(':', ' h ')
     );
   };
-  const jourLocal = (iso) =>
-    new Intl.DateTimeFormat('en-CA', {timeZone: B.TZ, year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(iso));
+
   const srcB = (x) =>
     B.esc(
       String(x || '')
@@ -703,6 +702,13 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     'À identifier',
     "Jeux d'argent et crypto"
   ];
+  // « Résilié », dit par toi sur l'opération ou noté dans ce que ton agent sait de toi (champ arret) : rien à attendre l'an prochain
+  const ditArrete = (M, o) =>
+    /r[ée]sili|arr[êe]t[ée]|annul[ée]/i.test(o.precision || '') ||
+    (M.D.connaissances || []).some(
+      (k) =>
+        k.arret && String(k.arret).slice(0, 7) >= o.date.slice(0, 7) && k.motif && sansAccent(o.libelle).indexOf(sansAccent(k.motif)) >= 0
+    );
   function abonnements(M) {
     return A.memo(M, 'abos4', () => {
       const lim = B.addDays(M.today, -430);
@@ -812,7 +818,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
           };
           if (annuel) {
             x.prochain = B.addDays(last.date, 365);
-            if (last.date >= B.addDays(M.today, -400)) annuels.push(x);
+            if (last.date >= B.addDays(M.today, -400)) (ditArrete(M, last) ? arretes : annuels).push(x);
             return;
           }
           const actif = last.date >= B.addDays(M.today, -45);
@@ -1028,7 +1034,9 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       B.eur(F.totEvit) +
       " de frais d'incidents sur mon compte :\n" +
       lignes.join('\n') +
-      "\n\nCes frais pèsent lourd sur un budget d'apprenti. Je vous demande de me les rembourser à titre commercial, ou au moins une partie.\n\nPour que cela ne se reproduise pas, je souhaite aussi :\n- recevoir une alerte par SMS dès que mon solde passe sous 20 € ;\n- connaître le montant de mon autorisation de découvert et ce qu'elle me coûterait ;\n- recevoir chaque mois le relevé des frais, au moins 14 jours avant leur prélèvement, comme le prévoit la loi.\n\nMerci de me répondre par écrit.\n\nCordialement,\n[Ton prénom et ton nom]"
+      "\n\nCes frais pèsent lourd sur un budget d'apprenti. Je vous demande de me les rembourser à titre commercial, ou au moins une partie.\n\nPour que cela ne se reproduise pas, je souhaite aussi :\n- recevoir une alerte par SMS dès que mon solde passe sous " +
+      B.eur0((B.avanceFrais(M) || {}).rond || 50) +
+      " ;\n- connaître le montant de mon autorisation de découvert et ce qu'elle me coûterait ;\n- recevoir chaque mois le relevé des frais, au moins 14 jours avant leur prélèvement, comme le prévoit la loi.\n\nMerci de me répondre par écrit.\n\nCordialement,\n[Ton prénom et ton nom]"
     );
   }
   function renderFrais(M) {
@@ -1443,6 +1451,14 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
   }
 
   /* ================= 10. les règles de ton agent ================= */
+  // ce que chaque partie veut dire pour toi ; le texte exact, écrit pour l'agent, est replié dessous
+  const EN_CLAIR = {
+    SÉCURITÉ: 'Il lit ta banque et tes mails, il ne touche à rien : aucun virement, aucune réponse, aucun compte ouvert à ta place.',
+    CHIFFRES: "Il se sert des mêmes calculs que cette page. Un chiffre qu'il ne peut pas vérifier ne s'affiche pas.",
+    TRACES: "Tout ce qu'il change dans tes données est noté dans son journal, avec la raison.",
+    ÉCRIRE: 'Il te tutoie, écrit court, et les montants de ses textes suivent ceux du jour.'
+  };
+  const TES_MOTS = "Ce que tu lui as dit : ce que tu veux, ce que tu refuses, ce qu'il ne doit jamais te proposer de couper.";
   function renderRegles(M) {
     const el = card('agent', 'p4-regles', {wide: true});
     const R = M.D.regles;
@@ -1455,7 +1471,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     let h =
       '<h2>Les règles de ton agent</h2><p class="note">Les mêmes pour chacune de ses tâches automatiques' +
       (R.version ? ' (version du ' + fdt(R.version).replace(/ à .*$/, '') + ')' : '') +
-      '. Pour en changer une, dis-le à ton agent.</p>';
+      ". Pour en changer une, dis-le à ton agent. En dépliant, tu lis le texte exact : il est écrit pour lui, alors « tu », là-dedans, c'est l'agent.</p>";
     let blocs = [],
       cur = null;
     lignes.forEach((l) => {
@@ -1473,14 +1489,17 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       }
     });
     h += blocs
-      .map((b, i) =>
+      .map((b) =>
         B.det(
-          '<b>' + B.esc(b.titre.charAt(0) + b.titre.slice(1).toLowerCase()) + '</b>',
-          String(b.L.length),
+          '<b>' +
+            B.esc(b.titre.charAt(0) + b.titre.slice(1).toLowerCase()) +
+            '</b><span class="sub">' +
+            (EN_CLAIR[b.titre] || TES_MOTS) +
+            '</span>',
+          B.plural(b.L.length, 'règle'),
           '<ul style="margin:6px 0;padding-left:18px">' +
             b.L.map((x) => '<li style="margin:3px 0">' + B.esc(x) + '</li>').join('') +
-            '</ul>',
-          i === 0
+            '</ul>'
         )
       )
       .join('');

@@ -564,8 +564,7 @@
   const tamponner = (s) => {
     const t = S.L[S.i];
     if (!t || !S.pap.vrai) return;
-    const K = PAQUETS[S.k],
-      oui = s > 0;
+    const oui = s > 0;
     S.pap.encrer(
       ticket(
         t,

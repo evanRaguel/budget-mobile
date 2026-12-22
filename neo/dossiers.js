@@ -239,6 +239,7 @@
       c.classList.add('pliable');
       c.classList.toggle('plie', !on);
     });
+    if (NEO.mots) L.forEach((c) => !c.classList.contains('plie') && NEO.mots.poser(c));
     tete(L);
   }
   function tete(L) {
@@ -304,7 +305,9 @@
     plier();
     B().redessiner(v);
     surveiller();
-    if (a) setTimeout(() => montrer(c && a.closest('.card') === c && (a === c || a.id === 'actions') ? c : a), 60);
+    // une ancre tout en haut de sa carte : on montre la carte entière, son titre compris
+    const enHaut = () => c && a.getBoundingClientRect().top - c.getBoundingClientRect().top < 120;
+    if (a) setTimeout(() => montrer(c && (a === c || a.id === 'actions' || enHaut()) ? c : a), 60);
     else $('classique').focus({preventScroll: true});
   }
   // une carte qui se redessine elle-même perd sa poignée : on la remet

@@ -414,8 +414,10 @@
       });
     });
     // une place libre pour chaque nom de mer
-    const pris = dis.iles.map((q) => [q.x - q.r * 1.2 - 0.6, q.z - q.r * 1.15 - 0.6, q.r * 2.4 + 1.2, q.r * 2.3 + 1.4]),
-      libre = (cx, cz, l, h) => {
+    const pris = dis.iles.map((q) => [q.x - q.r * 1.2 - 0.6, q.z - q.r * 1.15 - 0.6, q.r * 2.4 + 1.2, q.r * 2.3 + 1.4]);
+    // sur grand écran, le nom de chaque île s'écrit sous elle, plus large que les petites
+    if (!g.p) dis.iles.forEach((q) => pris.push([q.x - q.p.nom.length * 0.31, q.z + q.r, q.p.nom.length * 0.62, 2.1]));
+    const libre = (cx, cz, l, h) => {
         let v = 0;
         pris.forEach((r) => {
           const ox = Math.min(cx + l / 2, r[0] + r[2]) - Math.max(cx - l / 2, r[0]),
@@ -757,7 +759,8 @@
     const f = $('n-feuille'),
       pan = f && !f.hidden && f.classList.contains('on') && f.querySelector('.n-pan'),
       dr = pan && I.sel ? Math.min(pan.offsetWidth + 18, I.L - x0 - 260) : 0;
-    return [x0, 92, I.L - x0 - 24 - dr, p.offsetTop - 96];
+    const y0 = NEO.couche() ? 58 : 92;
+    return [x0, y0, I.L - x0 - 24 - dr, p.offsetTop - y0 - 4];
   }
   function cadrer(Pts, R, az, el, mini) {
     // l'œil d'où tous ces points tombent juste dans ce rectangle
@@ -1289,7 +1292,7 @@
     });
     V.forEach((v) => {
       // puis les noms, là où il reste de l'eau
-      const [q, n, x, y, l, h] = v,
+      const [q, n, x, y, l] = v,
         f = F.find((o) => o[0] === q.id),
         nom = (X, Y) => !ME.some((o) => X < o[2] && X + n.l > o[0] && Y < o[3] && Y + n.h > o[1]),
         mer = (X, Y) => !F.some((o) => o[0] !== q.id && X < o[1] + o[3] && X + n.l > o[1] && Y < o[2] + o[4] && Y + n.h > o[2]);
@@ -1595,6 +1598,7 @@
           })
           .join('') +
         mo
+          .filter((m, i) => i % Math.ceil(38 / (x(30) - x(0))) === 0) // une frise étroite nomme un mois sur deux
           .map((m) => '<text x="' + bor(x(m[0]), 16, L - 16).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle">' + m[1] + '</text>')
           .join('') +
         '</svg>'
@@ -1987,15 +1991,16 @@
       boucle = requestAnimationFrame(image);
       return;
     }
-    const dt = dernier ? Math.min(0.1, (ms - dernier) / 1000) : 0.016;
+    const duree = dernier ? (ms - dernier) / 1000 : 0,
+      dt = duree ? Math.min(duree > 0.25 ? 0.25 : 0.1, duree) : 0.016;
     dernier = ms;
     const b = avancer(dt);
     peindre(ms, dt);
-    if (SC && calme < 9000 && I.film == null) {
-      if (dt > 0.03) lents++;
+    if (SC && (calme < 9000 || duree > 0.1) && I.film == null) {
+      if (dt > 0.03) lents += NEO.lenteur(duree, I.q <= 0.5);
       else if (lents) lents -= 0.3;
       if (lents > 16 && I.q > 0.5) {
-        I.q = Math.max(0.5, I.q * 0.82);
+        I.q = Math.max(0.5, I.q * (duree > 0.25 ? 0.5 : 0.82));
         lents = 0;
         mesurer();
       }
@@ -2163,7 +2168,7 @@
       viser(true);
       if (premiere) {
         premiere = false;
-        if (NEO.reduit || window.SANSFILM || !SC) {
+        if (NEO.reduit || window.SANSFILM || !SC || NEO.filmVu('gagner')) {
           E.encre = 118;
           E.rou[0] = D.g.H * 1.3;
           D.iles.forEach((q) => {

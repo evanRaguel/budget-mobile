@@ -155,7 +155,6 @@
   /* ---------- les objets : ceux de l'île, et des pièces tournées au tour, lisses ---------- */
   const LAITON = [0.86, 0.62, 0.27],
     OR = [1, 0.78, 0.3],
-    ACIER = [0.7, 0.74, 0.8],
     IVOIRE = [0.95, 0.89, 0.74],
     NOIR = [0.1, 0.08, 0.07];
   function atelier() {

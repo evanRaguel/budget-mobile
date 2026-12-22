@@ -558,9 +558,7 @@
           'En ' +
           min(c.n) +
           ', rien à faire tout de suite.' +
-          (a.ferme
-            ? ' ' + e(a.ferme.p.nom) + ' : ça ouvre ' + jour(a.ferme.h.ouvre.d) + ' à ' + NEO.piste.hm(a.ferme.h.ouvre.h) + '.'
-            : ''),
+          (a.ferme && NEO.piste.plage(a.ferme.h) ? ' ' + e(a.ferme.p.nom) + ' répond ' + NEO.piste.plage(a.ferme.h) + '.' : ''),
         ops: [],
         n: 0,
         suites: [
@@ -671,8 +669,7 @@
     };
   };
   R.touche = (c) => {
-    const b = B(),
-      k = PT().compteur(M());
+    const k = PT().compteur(M());
     if (!k.L.length)
       return {
         gros: 0,
@@ -867,7 +864,7 @@
           ? H1.ouvert
             ? "C'est ouvert maintenant" + (H1.jusque ? ", jusqu'à " + NEO.piste.hm(H1.jusque.h) : '') + '.'
             : H1.ouvre
-              ? 'Fermé en ce moment. Ça ouvre ' + jour(H1.ouvre.d) + ' à ' + NEO.piste.hm(H1.ouvre.h) + ', heure de Guadeloupe.'
+              ? 'Fermé en ce moment. Ça répond ' + NEO.piste.plage(H1) + ', heure de Guadeloupe.'
               : ''
           : '',
         S[s.id] ? 'Ton record : ' + S[s.id].note + ' sur 100.' : ''

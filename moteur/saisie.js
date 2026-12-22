@@ -20,8 +20,7 @@
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
       .replace(/[’`´]/g, "'");
-  const r2 = (v) => Math.round((v + Number.EPSILON) * 100) / 100,
-    p2 = (n) => String(n).padStart(2, '0');
+  const r2 = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
   const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
   const MOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
   const ABREGE = {janv: 0, jan: 0, fevr: 1, fev: 1, avr: 3, juil: 6, sept: 8, sep: 8, oct: 9, nov: 10, dec: 11};

@@ -107,7 +107,6 @@
     ctx = null,
     boucle = 0,
     dernier = 0,
-    R = [],
     ech = {lo: 0, hi: 1, n: 96},
     but = {lo: 0, hi: 1, n: 96},
     ecoute = [];

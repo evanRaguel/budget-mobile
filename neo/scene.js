@@ -2,7 +2,7 @@
 /* La scène de l'île : ciel, mer, relief, maquettes, ombres portées et lumières, dessinés par la puce graphique (WebGL 1, sans bibliothèque).
    SCENE.creer(canvas, relief, atelier) puis scene.dessiner(E). Le relief ne bouge jamais : c'est la mer (E.niv) qui monte ou descend. */
 (function () {
-  const {sin, cos, tan, sqrt, hypot, max, min, PI, round} = Math;
+  const {sin, cos, tan, hypot, max, min, PI, round} = Math;
   const OMBRE = 1024;
 
   /* ---------- les programmes ---------- */

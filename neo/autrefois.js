@@ -255,7 +255,7 @@
 
   /* ---------- 4. des règles toutes prêtes ---------- */
   let props = null;
-  const leger = (x) => ({t: x.t, v: x.v, nom: x.nom});
+
   function idees() {
     // calculées sur tes opérations, jamais sur ce que tu tiens à garder
     if (props && props.M === NEO.M && props.X === passe().X) return props.L;
@@ -326,8 +326,7 @@
     / (?:quelle?|combien (?:de |d )?|de quelle|de combien (?:de |d )?)(?:\w+ ){0,4}(?:avance|marge|matelas|coussin|reserve|reserves)(?= ).*\b(?:decouvert|decouverts|zero|negatif|rouge|faut|falla\w*|fallu|manqu\w*|aurait|aurais|garder|besoin|frais)\b| combien (?:il )?(?:me |m )(?:manquait|a manque|aurait fallu|fallait)\b.*\b(?:decouvert|decouverts|zero|negatif|rouge|frais)\b/;
   const COURS =
     /\b(?:bitcoin\w*|btc|ethereum|crypto\w*|bourse|actions?|etf|cac|nasdaq|or physique|lingot\w*|immobilier|scpi|trading|forex|invest\w*)\b/;
-  const MONTANT = /(\d+(?:\.\d+)?)(?: (?:euros?|balles))?/,
-    UNITE = / (?:(?:par|chaque|tous les|toutes les|a la|au|la|le) )(mois|semaines?|jours?|an|ans|annees?)(?= )/;
+  const UNITE = / (?:(?:par|chaque|tous les|toutes les|a la|au|la|le) )(mois|semaines?|jours?|an|ans|annees?)(?= )/;
   const parMois = (v, u) =>
     B().r2(!u || /^mois/.test(u) ? v : /^sem/.test(u) ? (v * 52) / 12 : /^jour/.test(u) ? (v * 365.25) / 12 : v / 12);
   const VERBE_DIT = [

@@ -38,7 +38,7 @@
   // les pistes par mois encore ouvertes : la plus sûre qui suffit seule, sinon les meilleures jusqu'à couvrir la somme
   function couvrir(somme) {
     if (!window.PISTES || !NEO.T) return {L: [], tot: 0};
-    const L = PISTES.liste(NEO.M, NEO.T)
+    const L = window.PISTES.liste(NEO.M, NEO.T)
       .filter((p) => p.active && !p.fait && p.mois >= 1)
       .sort((a, b) => b.mois * b.cert - a.mois * a.cert);
     const seule = L.filter((p) => p.mois >= somme && p.cert >= 0.5)[0];
@@ -91,7 +91,7 @@
     );
   }
   function rendre() {
-    const {f, C, c} = X,
+    const {C, c} = X,
       b = B(),
       t = compte(c, C.i),
       R = couvrir(C.plus),
@@ -164,12 +164,15 @@
         ? {
             C,
             t:
-              'Avant, <span class="n-m">' +
+              // deux lignes sur un téléphone
+              'Avant ça, <span class="n-m">' +
               B().plural(C.n, 'mois', 'mois') +
-              "</span> sous zéro, jusqu'à " +
+              '</span> sous zéro, au pire ' +
               P0(C.v) +
               ' en ' +
-              B().fml(C.m)
+              B().MOIS[+C.m.slice(5, 7) - 1] +
+              ' ' +
+              C.m.slice(0, 4)
           }
         : null;
     },

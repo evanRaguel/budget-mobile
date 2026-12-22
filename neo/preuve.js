@@ -28,12 +28,7 @@
   /* ---------- d'où vient chaque chiffre ---------- */
   const mois = (m) => B().fml(m),
     date = (d) => B().fj(String(d).slice(0, 10));
-  const origine = (o) =>
-    o.src === 't'
-      ? /voy|dite|page|saisi/i.test(o.note || '') && o.provisoire !== false && /Evan/.test(o.note || '')
-        ? 'saisie par toi'
-        : 'vue dans un mail de ta banque'
-      : 'lue sur ton relevé';
+
   function parPoste(ops, titre, extra) {
     // des opérations → un étage par poste
     const b = B(),
@@ -411,8 +406,7 @@
     };
   }
   F.depMois = (m) => {
-    const M = NEO.M,
-      b = B();
+    const M = NEO.M;
     m = m || M.cur;
     const L = M.ops.filter((o) => o.mois === m && (o.k === 'depense' || o.k === 'rembachat')),
       n = parPoste(L, 'Dépensé en ' + mois(m));

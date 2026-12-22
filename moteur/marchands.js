@@ -89,6 +89,7 @@
     [/SHEIN/, 'Shein'],
     [/PRIMARK/, 'Primark'],
     [/^TOTAL/, 'Total'],
+    [/^STATION(?:[ -]SERVICE)?(?: (?:AUX?|A|DE|DU|EN)\b.*| [—–(].*|$)/, 'Station-service'],
     [/MICROSOFT|MSBILL/, 'Microsoft'],
     [/ANTHROPIC|CLAUDE ?\.?AI|^CLAUDE/, 'Claude'],
     [/GITHUB/, 'GitHub'],
@@ -180,9 +181,10 @@
       t = t.replace(/ PAYLIB \w*\d\w* .*$/, '');
     }
     const brut = t;
-    // un libellé écrit en clair (« Enseigne (quartier, ville) ») : la parenthèse précise, elle ne fait pas partie du nom
+    // un libellé écrit en clair (« Enseigne (quartier, ville) — précision ») : la parenthèse et la précision ne font pas partie du nom
     if (/[a-zà-ÿ]{3}/.test(k)) {
       const court = t
+        .replace(/ [—–] .*$/, ' ')
         .replace(/\([^()]*\)/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
@@ -208,6 +210,7 @@
           ville = v;
           const r2 = t.slice(0, m.index).trim();
           if (r2.length > 1) t = r2;
+          else if (r2 === 'A') t = '';
           break;
         }
       }
@@ -229,6 +232,8 @@
           t = t.replace(v.dedans, ' ').replace(/\s+/g, ' ').trim() || t;
           break;
         }
+    // « Station aux Abymes » : la ville partie, le petit mot qui la portait part avec elle
+    if (ville) t = t.replace(/(^| )(AUX?|A|EN|DE|DU|DES|LA|LE|LES|CHEZ|SUR)$/, '').trim();
     if (!ville && type === 'retrait') ville = VILLES.find((v) => v.dedans.test(brut)) || null; // le distributeur dit où tu étais
     if (enLigne) ville = null;
     else if (!ville && type !== 'virement') {
@@ -237,7 +242,7 @@
     }
     t = t
       .replace(/^(SUMUP|SC|ZETTLE|PAYPLUG|STRIPE|PAYPAL|SQ|TST|LYF|EUR) ?\*? ?-?/, (m) => (/^(PAYPAL|LYF)/.test(m) ? m : ''))
-      .replace(/\bPAYLI\d+\b|\bUSD\b|[\/*]+/g, ' ')
+      .replace(/\bPAYLI\d+\b|\bUSD\b|[/*]+/g, ' ')
       .replace(/\b\d{5,}\S*/g, ' ')
       .replace(/\b(SAS|SARL|EURL|SNC|SELAS|STE)\b/g, ' ')
       .replace(/\s+/g, ' ')
@@ -274,7 +279,8 @@
                   : 'Frais bancaires';
     if (!nom && type === 'retrait') nom = "Retrait d'espèces";
     if (!nom && type === 'cheque') nom = 'Chèque encaissé';
-    if (!nom && ville && nu(ville.nom).replace(/[^A-Z]/g, '') === t.replace(/[^A-Z]/g, '')) nom = 'Commerce sans nom (' + ville.nom + ')';
+    if (!nom && ville && (t.length < 2 || nu(ville.nom).replace(/[^A-Z]/g, '') === t.replace(/[^A-Z]/g, '')))
+      nom = 'Commerce sans nom (' + ville.nom + ')';
     if (!nom && enLigne && /^(AMSTERDAM|CORK|DUBLIN(?: 2)?|LUXEMBOURG|LONDON|SAN FRANCISCO)$/.test(t))
       nom = 'Achat en ligne (' + joli(t) + ')';
     if (!nom)
@@ -475,6 +481,22 @@
     R.partSure = R.n ? R.sur / R.n : 0;
     return R;
   }
-  const api = {lire, apprendre, ajouter, classer, evaluer, configurer, villes: () => VILLES, nu, joli};
+  // « Vito Ville », « Station aux Abymes » : le même nom sans la ville, quand elle s'écrit déjà à côté
+  function sansVille(nom) {
+    const t = String(nom),
+      u = nu(t);
+    if (u.length !== t.length) return t;
+    for (const v of VILLES) {
+      const m = v.dedans.exec(u);
+      if (!m || m.index < 2) continue;
+      const r = (t.slice(0, m.index) + ' ' + t.slice(m.index + m[0].length))
+        .replace(/\s+/g, ' ')
+        .trim()
+        .replace(/ (aux?|à|en|de|du|des|la|le|les|chez|sur)$/i, '');
+      return /^station$/i.test(r) ? 'Station-service' : r.length > 2 ? r : t;
+    }
+    return t;
+  }
+  const api = {lire, sansVille, apprendre, ajouter, classer, evaluer, configurer, villes: () => VILLES, nu, joli};
   return api;
 });

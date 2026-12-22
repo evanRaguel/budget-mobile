@@ -256,7 +256,6 @@
   }
   function* rejouer(P) {
     const J = JALONS.length,
-      ou = [],
       debut = P.premier + P.H + 60;
     const niveau = new Float64Array(J).fill(1 - CIBLE),
       etat = JALONS.map(() => new Int8Array(P.N).fill(-1));

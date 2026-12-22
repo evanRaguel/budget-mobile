@@ -75,8 +75,7 @@
     return J;
   }
   let toutDe = null,
-    ACC = null,
-    SOUS = 0;
+    ACC = null;
   function accords() {
     // l'accord de chaque mois de ta vie, le même dans le morceau, dans le film et sous le doigt
     if (toutDe === NEO.M) return ACC;
@@ -1296,7 +1295,6 @@
     let r = s,
       p = null;
     const N12 = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'],
-      T = NEO.T,
       y = NEO.M.today.slice(0, 4);
     const q = r.match(new RegExp(' (' + N12.join('|') + ')(?: (20\\d\\d))?(?= )'));
     if (q) {

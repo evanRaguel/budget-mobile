@@ -12,8 +12,7 @@
   const P = (v, o) => NEO.prix(v, o),
     P0 = (v) => P(v, {rond: 1}),
     M = () => NEO.M,
-    esc = (t) => B().esc(t),
-    TR = NEO.tresor;
+    esc = (t) => B().esc(t);
   const D = {
     tel: '<path d="M6.500 3.500l3 .8 1.200 4-2 1.700a12 12 0 005.300 5.300l1.700-2 4 1.200.8 3c0 1.700-1.400 3-3 3A14.500 14.500 0 013.500 6.500c0-1.600 1.300-3 3-3z"/>',
     face: '<circle cx="8" cy="8" r="3.200"/><path d="M2.500 19c.4-3.400 2.600-5.400 5.500-5.400s5.100 2 5.500 5.400M15 5.200a3 3 0 010 5.800M17 14c2.500.5 4.100 2.300 4.500 5"/>',
@@ -23,8 +22,7 @@
     non: '<path d="M6 6l12 12M18 6L6 18"/>',
     oui: '<path d="M5 12.500l4.500 4.500L19 7.500"/>'
   };
-  const icone = (n, t) => NEO.svg(D[n], t || 22),
-    eur = (v, sc) => (sc.salaire ? P0(v) + ' en 2034' : P0(v) + ' sur un an');
+  const icone = (n, t) => NEO.svg(D[n], t || 22);
   let S = null,
     RAF = 0,
     TIC = 0,
@@ -216,10 +214,7 @@
   }
 
   /* ---------- l'écran d'avant l'appel ---------- */
-  function meta(sc) {
-    const n = notes()[sc.id];
-    return b0(sc) + (n ? ', meilleur essai ' + n.note + ' sur 100' : '');
-  }
+
   const b0 = (sc) => sc.minutes + '\u00a0min ' + (sc.face ? 'en face à face' : 'au téléphone');
   function entete(sc) {
     return '<em>' + icone(sc.face ? 'face' : 'tel') + '</em><span>' + esc(sc.qui) + '<small>' + esc(sc.role) + '</small></span>';
@@ -568,15 +563,13 @@
         '"/><text x="60" y="67" text-anchor="middle">' +
         k +
         '</text><text x="60" y="86" text-anchor="middle" class="s">sur 100</text></svg>';
-    let cum = {},
-      dernier = 0;
+    let dernier = 0;
     const lignes = L.map((x, i) => {
       const s0 = AP().debut(sc);
       L.slice(0, i + 1).forEach((y) => AP().repondre(s0, y.i));
       const t = AP().bilan(M(), s0).total,
         d = t - dernier;
       dernier = t;
-      cum = t;
       return (
         '<li class="q' +
         x.c.q +

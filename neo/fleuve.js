@@ -40,7 +40,6 @@
     const X = NEO.base(NEO.M),
       G = NEO.livre(),
       S = F.etat(),
-      b = B(),
       recu = F.recu(),
       march = S.ents.some((x) => x.t === 'march'),
       nomme = S.ents.some((x) => x.t !== 'grp') || S.mots.length > 0;

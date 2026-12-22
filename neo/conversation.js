@@ -25,7 +25,7 @@
   const VERDICT = {confirme: ['Confirmé', IC.oui], complete: ['Complété', IC.plus], corrige: ['Corrigé', IC.change]};
 
   /* ---------- le doute : quand la première réponse ne suffit pas ---------- */
-  const SAIT = /^(acheter|atteindre|tenir|vigie)$/; // ces réponses-là portent déjà un avis calculé
+  const SAIT = /^(acheter|atteindre|tenir|vigie|mot)$/; // ces réponses-là portent déjà un avis calculé
   function doute(q, r) {
     if (!r) return {k: 'inconnu', t: "Je n'ai pas su lire cette question avec mes calculs."};
     const c = r.cadre || {},

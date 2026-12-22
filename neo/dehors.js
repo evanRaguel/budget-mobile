@@ -478,8 +478,7 @@
     };
   };
   R.sources = (c) => {
-    const b = B(),
-      Q = X().sante(M()),
+    const Q = X().sante(M()),
       S = NEO.monde ? NEO.monde.sources() : X().sources(M()),
       k = [...new Set(Q.pannes.map((p) => p.x.nom))],
       h = S.filter((x) => x.le && x.age <= 1).length;
@@ -629,7 +628,7 @@
         ' : « ' +
         NEO.matin.titre(g.une.t) +
         ' ».',
-      notes: chez ? [(chez.sur ? 'Vérifié pour toi : ' : 'Chez toi : ') + chez.h] : [],
+      notes: chez ? [chez.nom + ' : ' + chez.h] : [],
       html:
         S.length > 1
           ? '<div class="n-liste">' + S.slice(0, 6).map(NEO.matin.ligne).join('') + '</div>'

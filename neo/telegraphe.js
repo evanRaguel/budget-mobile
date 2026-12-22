@@ -87,8 +87,7 @@ void main(){
       P,
       U,
       tC,
-      perdue = false,
-      lent = false;
+      perdue = false;
     function init() {
       const o = {alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true, powerPreference: 'default'};
       gl = cv.getContext('webgl', o) || cv.getContext('experimental-webgl', o);

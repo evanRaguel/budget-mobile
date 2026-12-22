@@ -3,7 +3,7 @@
    La règle qu'il garantit : la terre sortie de l'eau mesure exactement la surface demandée (en m²), quel que soit le point de vue.
    Pour ça, chaque point du relief reçoit sa hauteur d'après la surface qui sort de l'eau avant lui ; il suffit ensuite de poser la mer au bon niveau. */
 (function () {
-  const {sin, cos, tan, sqrt, abs, min, max, floor, PI, hypot, exp, pow, round} = Math;
+  const {sin, cos, sqrt, abs, min, max, floor, PI, hypot, exp, pow, round} = Math;
   const bor = (x, a, b) => max(a, min(b, x)),
     mix = (a, b, k) => a + (b - a) * k,
     lisse = (a, b, x) => {

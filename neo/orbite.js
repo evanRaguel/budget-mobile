@@ -201,14 +201,16 @@
         an: false
       });
     });
-    A4.abonnements(M).annuels.forEach((a) => {
+    const Ab = A4.abonnements(M),
+      parAn = Ab.annuels.map((a) => [a, true]).concat(Ab.arretes.filter((a) => a.freq === 'annuel').map((a) => [a, false]));
+    parAn.forEach(([a, vit]) => {
       const L = a.ops.map((o) => X.L.find((x) => x.o === o || (x.date === o.date && x.v === o.montant))).filter(Boolean);
       if (!L.length) return;
       for (let av = 1; av;) {
         av = X.L.filter((x) => x.v < 0 && racine(x) === racine(L[0]) && L[0].j - x.j >= 330 && L[0].j - x.j <= 400).pop();
         if (av) L.unshift(av);
       } // les années d'avant
-      R.push({nom: a.nom, cat: a.cat, L, rec: -1, jour: +a.dernier.slice(8), vit: true, an: true});
+      R.push({nom: a.nom, cat: a.cat, L, rec: -1, jour: +a.dernier.slice(8), vit, an: true});
     });
     // ceux qui arrivent : une charge fixe avec une date de début et un jour de prélèvement
     (M.D.enveloppes || []).forEach((v) => {
@@ -226,7 +228,7 @@
       s.coul = TEINTES[k % TEINTES.length];
       s.total = b.r2(b.sum(s.L, (x) => -x.v));
       s.paliers = s.futur ? [{v: s.prixF, n: 0}] : paliers(s);
-      s.fin = s.vit ? Infinity : s.jb + 30; // un mois payé reste un mois payé
+      s.fin = s.vit ? Infinity : s.an ? Math.min(s.jb + 365, auj - 1) : s.jb + 30; // un mois payé reste un mois payé ; un an résilié ne compte plus dans ton total d'aujourd'hui
       s.trous = [];
       if (!s.an) for (let i = 1; i < s.L.length; i++) if (s.L[i].j - s.L[i - 1].j > 75) s.trous.push([s.L[i - 1].j + 30, s.L[i].j]);
     });
@@ -248,7 +250,7 @@
   }
   const court = (n) =>
     n
-      .replace(/^Apple.*iCloud.*2,99.*$/, 'iCloud')
+      .replace(/^Apple.*iCloud.*(2,99|celui du).*$/, 'iCloud')
       .replace(/ \(fibre\)$/, ' fibre')
       .replace(/\s*\([^)]*\)\s*$/, '')
       .replace(/^Cotisation .*/i, 'Cotisation du compte')
@@ -737,7 +739,7 @@
               puce: '#5d7688',
               act: 'o-fiche',
               data: ' data-k="' + s.k + '"',
-              sous: 'De ' + e(moisA(s.L[0].date)) + ' à ' + e(moisA(s.L[s.L.length - 1].date)) + ', ' + P(-s.L[s.L.length - 1].v),
+              sous: e(maj(b.deM(s.L[0].date.slice(0, 7)))) + ' à ' + e(moisA(s.L[s.L.length - 1].date)) + ', ' + prixVu(s),
               dsous: 'en tout'
             })
           ).join('')
@@ -745,7 +747,7 @@
       '<p class="n-note">En ' +
       b.plural(mo, 'mois') +
       ', ces ' +
-      D.R.length +
+      D.R.filter((s) => !s.futur).length +
       " abonnements t'ont coûté " +
       P(t, {rond: 1}) +
       ". Je les reconnais à leur rythme : même enseigne, un mois d'écart, prix proche, au moins trois fois.</p>"
@@ -753,6 +755,15 @@
   }
   const s0 = (t) => (/^Assurance/.test(t) ? 'Ton assurance' + t.slice(9) : t);
   const moisA = (d) => B().fml(d.slice(0, 7));
+  const maj = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  // une facture qui bouge (électricité, internet) n'a pas un prix : le plus bas, le plus haut
+  const prixVu = (s) => {
+    const V = s.L.map((x) => -x.v),
+      a = Math.min(...V),
+      z = Math.max(...V),
+      par = s.an ? ' par an' : ' par mois';
+    return z - a > z * 0.05 ? 'entre ' + P(a) + ' et ' + P(z) + par : P(V[V.length - 1]) + par;
+  };
   function fiche(k) {
     const s = D.R[k],
       b = B();

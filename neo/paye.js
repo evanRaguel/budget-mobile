@@ -282,6 +282,17 @@
       '</b>.</p></div>'
     );
   }
+  // un prêt n'est pas une paye : le dire, sinon la « dernière arrivée d'argent » semble fausse
+  function pretsDepuis() {
+    const b = B(),
+      L = NEO.base(NEO.M).L.filter((x) => x.k === 'pret' && x.v >= ARRIVEE && x.j > D.der.j);
+    return L.length
+      ? ' ' +
+          b.etListe(L.map((x) => 'Les ' + P(x.v, {rond: 1}) + ' du ' + b.fj(x.date))) +
+          (L.length > 1 || L[0].v >= 2 ? ' sont un prêt' : ' est un prêt') +
+          ' : pas comptés comme une paye.'
+      : '';
+  }
   function dessiner() {
     if (!el) return;
     D = calculer();
@@ -308,7 +319,9 @@
       b.fj(iso(D.der.j)) +
       ')' +
       (D.R[r].n > 3 && D.R[r].m > 0 ? ". À ce stade, tu dépenses d'habitude " + P(D.R[r].m) + ' par jour' : '') +
-      '.</p>' +
+      '.' +
+      pretsDepuis() +
+      '</p>' +
       (D.postes.length > 1 && !D.filtre
         ? '<h3>Ce que tu achètes en plus ces jours-là</h3><p class="n-note">En moyenne, pour chaque arrivée d\'argent.</p>' +
           D.postes

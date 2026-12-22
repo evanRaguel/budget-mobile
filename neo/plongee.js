@@ -30,9 +30,21 @@
     if (REFS.length > 4000) REFS = REFS.slice(-2000);
     return String(REFS.length - 1);
   };
-  const ligneOp = (o, o2) =>
-    NEO.ligne(
-      B().esc(joli(o)) + (NEO.neuves && NEO.neuves.has(o) ? '<i class="n-neuf">nouveau</i>' : ''),
+  // « Vito Ville — paquet de cigarettes » : le nom devant, la ville et la précision dessous, une seule fois chacune
+  const parties = (o) => {
+    const [nom, ...plus] = joli(o).split(/\s+[—–]\s+/),
+      v = ouEtait(o),
+      dit = NEO.plat(o.cat + ' ' + (o.precision || ''));
+    return {
+      nom: v && window.MARCHANDS.sansVille ? window.MARCHANDS.sansVille(nom) : nom,
+      ville: v,
+      plus: plus.filter((x) => !dit.includes(NEO.plat(x))).join(', ')
+    };
+  };
+  const ligneOp = (o, o2) => {
+    const q = parties(o);
+    return NEO.ligne(
+      B().esc(q.nom) + (NEO.neuves && NEO.neuves.has(o) ? '<i class="n-neuf">nouveau</i>' : ''),
       P(o.montant, {signe: o.montant > 0}),
       Object.assign(
         {
@@ -41,7 +53,9 @@
             [
               o2 && o2.date ? B().fjs(o.date) + (o.date.slice(0, 4) !== NEO.M.today.slice(0, 4) ? ' ' + o.date.slice(0, 4) : '') : '',
               o.cat,
-              ouEtait(o)
+              q.ville,
+              q.plus,
+              (o2 && o2.etat) || ''
             ]
               .filter(Boolean)
               .join(' · ')
@@ -52,6 +66,7 @@
         o2 || {}
       )
     );
+  };
   // [nom, valeur, note, classe, preuve] : avec une preuve (« solde », « jour:1084 »), la case se touche et montre l'addition
   // une case : [nom, valeur, précision, classe, preuve] ; la preuve est un nom de calcul, ou {act, data, dit} pour ouvrir une fiche
   const cles = (L) =>
@@ -507,7 +522,8 @@
         rang = (max) => Math.ceil(va.length / Math.ceil(va.length / max)); // des lignes pleines : 8 verres font 4 et 4, jamais 7 et 1
       const plein = b.sum(va, (x) => Math.max(0, x.r)),
         trop = b.sum(va, (x) => Math.max(0, -x.r)),
-        net = b.r2(plein - trop);
+        net = b.r2(plein - trop),
+        hors = b.horsEnveloppe(M); // ce qu'aucune enveloppe ne prévoyait
       return NEO.bloc(
         'Tes enveloppes de ' + b.MOISL[+M.cur.slice(5) - 1],
         (trop < 0.5
@@ -544,6 +560,23 @@
             )
             .join('') +
           '</div>' +
+          (hors.L.length
+            ? '<h3>Sans enveloppe</h3><p class="n-note">' +
+              P(hors.tot) +
+              (hors.tot >= 2 ? ' dépensés' : ' dépensé') +
+              ' en plus ce mois-ci, dans ' +
+              (hors.L.length > 1 ? 'des postes que rien ne prévoyait.' : 'un poste que rien ne prévoyait.') +
+              '</p><div class="n-liste n-deux">' +
+              hors.L.map((g) =>
+                NEO.ligne(b.esc(g.c), P(g.v), {
+                  puce: teinte(g.ops[0]),
+                  sous: b.plural(g.ops.length, 'opération') + ' ce mois-ci',
+                  act: 'poste',
+                  data: ' data-c="' + b.esc(g.c) + '"'
+                })
+              ).join('') +
+              '</div>'
+            : '') +
           (fi.length
             ? '<h3>Charges fixes</h3><div class="n-liste n-deux">' +
               fi

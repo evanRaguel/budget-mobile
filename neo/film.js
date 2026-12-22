@@ -8,13 +8,13 @@
     C = window.CITE,
     B = () => window.BUDGET,
     P = (v, o) => NEO.prix(v, o);
-  const {sin, cos, tan, abs, min, max, floor, ceil, round, PI, exp, atan2, sqrt} = Math;
+  const {sin, cos, abs, min, max, floor, round, PI, exp, atan2, sqrt} = Math;
   const bor = (v, a, b) => max(a, min(b, v)),
     mix = (a, b, k) => a + (b - a) * k,
     lisse = C.lisse;
   const DEPART = 50.5; // secondes : fin de l'histoire, début du grand tour
   const DUREE = 60;
-  const RETOUR = '−';
+
   const nb = (v) => String(round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   const $ = (id) => document.getElementById(id);
   const TRACES = {

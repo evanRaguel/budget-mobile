@@ -541,9 +541,7 @@
     p.setAttribute('aria-valuetext', b.querySelector('.g-lu').textContent);
   }
   let prise = null,
-    x0 = 0,
-    y0 = 0,
-    bouge = false;
+    y0 = 0;
   document.addEventListener(
     'pointerdown',
     (ev) => {
@@ -552,9 +550,7 @@
       const x = trouver(p);
       if (!x || !x.G) return;
       prise = x;
-      x0 = ev.clientX;
       y0 = ev.clientY;
-      bouge = false;
       if (ev.pointerType !== 'mouse' || glisse(x.G)) lireA(x, ev);
     },
     {passive: true}
@@ -563,7 +559,6 @@
     'pointermove',
     (ev) => {
       if (prise) {
-        if (Math.abs(ev.clientX - x0) > 5) bouge = true;
         lireA(prise, ev);
         return;
       }

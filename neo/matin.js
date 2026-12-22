@@ -36,7 +36,15 @@
     NEO.salir('agent', 'journal');
   };
   const donnees = () => MA.titres(NEO.M, arrive);
-  const chezToi = (g) => (g.verifie ? {h: effetDe(g.verifie), sur: 1} : g.touche ? {h: TX(g.touche.t)} : null);
+  // « vérifié » : ton agent a lu cette page. Sinon ce que le sujet touche chez toi, ou la nouvelle déjà vérifiée qui raconte la même histoire
+  const chezToi = (g) =>
+    g.verifie
+      ? {h: effetDe(g.verifie), sur: 1, nom: 'Vérifié pour toi'}
+      : g.touche
+        ? {h: TX(g.touche.t), nom: 'Chez toi'}
+        : g.voisine
+          ? {h: dit(g.voisine.titre) + '.', nom: 'Déjà vérifié'}
+          : null;
   function effetDe(v) {
     // « 9 € par an pour 1 000 € laissés un an. Sur ce que tu pourrais laisser dormir. »
     const G = v.effet.v ? NEO.filNeuf.gros(v.effet) : null,
@@ -80,9 +88,7 @@
       '<span class="mt-t">' +
       titre(t.t) +
       '</span>' +
-      (c
-        ? '<span class="mt-toi' + (c.sur ? ' sur' : '') + '"><b>' + (c.sur ? 'Vérifié pour toi' : 'Chez toi') + '</b> ' + c.h + '</span>'
-        : '') +
+      (c ? '<span class="mt-toi' + (c.sur ? ' sur' : '') + '"><b>' + c.nom + '</b> ' + c.h + '</span>' : '') +
       '<span class="mt-s">' +
       dit(t.n) +
       ', ' +
@@ -277,6 +283,7 @@
     if (!g) return;
     const t = g.une,
       v = g.verifie,
+      w = v || g.voisine,
       L = titresDe(g),
       G = v && NEO.filNeuf.gros(v.effet);
     NEO.feuille({
@@ -299,12 +306,15 @@
             '</b><span>' +
             (G.s ? dit(G.s) + '. ' : '') +
             TX(v.effet.t) +
-            '</span></div><div class="n-liste">' +
-            NEO.ligne(dit(v.titre), '', {
-              puce: v.effet.coul,
-              sous: 'vérifié par ton agent le ' + an(v.date),
+            '</span></div>'
+          : '') +
+        (w
+          ? '<div class="n-liste">' +
+            NEO.ligne(dit(w.titre), '', {
+              puce: w.effet.coul,
+              sous: (v ? '' : 'une nouvelle proche, ') + 'vérifié' + (v ? '' : 'e') + ' par ton agent le ' + an(w.date),
               act: 'fi-ouvrir',
-              data: ' data-id="' + e(v.id) + '"'
+              data: ' data-id="' + e(w.id) + '"'
             }) +
             '</div>'
           : '') +

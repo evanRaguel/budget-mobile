@@ -779,7 +779,9 @@
       tot = F.totEvit,
       h = B().n(M.D.salaire) ? tot / (B().n(M.D.salaire) / 151.67) : 0,
       moitie = Math.round(tot / 2),
-      eco = cd && cd.actuel ? B().n(cd.actuel) - B().n(cd.seule) : 0;
+      eco = cd && cd.actuel ? B().n(cd.actuel) - B().n(cd.seule) : 0,
+      av = B().avanceFrais(M),
+      seuil = av && av.rond ? av.rond : 50; // l'alerte part tant qu'il reste de quoi réagir
     const N = {
       accueil: {
         d: ['Bonjour, votre agence, je vous écoute.', "Agence bonjour. C'est à quel sujet ?"],
@@ -891,7 +893,7 @@
         d: 'Autre chose ?',
         c: [
           {
-            t: "Oui : pouvez-vous m'envoyer une alerte dès que mon compte passe sous 20 € ?",
+            t: "Oui : pouvez-vous m'envoyer une alerte dès que mon compte passe sous " + E(seuil) + ' ?',
             q: 2,
             p: "C'est ce qui évite les prochains frais, et ça ne coûte rien de demander.",
             v: cd ? 'carte' : 'fin',
@@ -987,19 +989,22 @@
         ". Rien n'oblige la banque à te les rendre : c'est un geste commercial.",
       buts: [
         ['geste', 'Un geste sur tes ' + E(tot)],
-        ['alerte', 'Une alerte sous 20 €'],
+        ['alerte', 'Une alerte sous ' + E(seuil)],
         cd ? ['carte', 'Le prix de la carte seule'] : null,
         ['ecrit', 'Une trace écrite']
       ].filter(Boolean),
       noter: {etape: 'reponse', piste: 'frais-bancaires', champs: [['v', 'Somme rendue', '€']]},
       phrases: [
         "« J'ai " + E(tot) + " de frais d'incident sur 12 mois. Pouvez-vous faire un geste commercial ? »",
-        '« Je suis apprenti, et depuis je garde une marge avant chaque paye. »',
-        "« Pouvez-vous m'envoyer une alerte sous 20 € ? »",
+        '« Je suis apprenti, et je veux que ça ne se reproduise plus. »',
+        "« Pouvez-vous m'envoyer une alerte sous " + E(seuil) + ' ? »',
         cd ? "« Combien coûte la carte seule, et qu'est-ce que je perds ? »" : null,
         '« Pouvez-vous me le confirmer dans la messagerie ? »'
       ].filter(Boolean),
-      apres: "Garde 20 € de marge la dernière semaine avant la paye : c'est là que ces frais tombent.",
+      apres:
+        av && av.rond
+          ? 'Vise ' + E(av.rond) + " d'avance sur ton compte : les jours de frais, il était descendu jusqu'à " + E(av.creux) + '.'
+          : 'Vise une petite avance sur ton compte : ces frais ne tombent que quand il est à sec.',
       max: B().r2(moitie + eco),
       src: [page(c, 'Les tarifs de ta banque')].filter(Boolean),
       debut: 'accueil',

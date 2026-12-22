@@ -11,7 +11,6 @@
     B = () => window.BUDGET,
     $ = (id) => document.getElementById(id);
   const e = (s) => B().esc(s),
-    P = (v, o) => NEO.prix(v, o),
     P0 = (v) => NEO.prix(v, {rond: 1}),
     REG = () => window.BUDGET_PLUS_API.REG;
   const bor = (v, a, b) => Math.max(a, Math.min(b, v)),
@@ -19,10 +18,9 @@
   const bas = (s) => s.charAt(0).toLowerCase() + s.slice(1),
     maj = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const FANION = '<path d="M6 21V4"/><path d="M6 4.500h11.500l-3 4 3 4H6"/>',
-    AVANT = '#a9bfcd',
     APRES = '#46f0d2';
-  const TAMPON = {peut: 'sans doute', contrat: 'abonnement'};
-  const MOTS_VERDICT = {net: "C'est net", peut: 'Sans doute', hasard: 'Rien de net', tot: 'Trop tôt pour le dire'};
+  const TAMPON = {peut: 'probable', contrat: 'abonnement'};
+  const MOTS_VERDICT = {net: "C'est net", peut: 'Probable', hasard: 'Rien de net', tot: 'Trop tôt pour le dire'};
 
   /* ---------- la liste ---------- */
   let CL = null;
@@ -157,10 +155,10 @@
       ? 'Il faut 4 semaines de chaque côté pour comparer. ' +
         (r.n > 0 ? 'Il y en a ' + (r.n < 7 ? "moins d'une" : Math.floor(r.n / 7)) + '.' : '')
       : r.tot.verdict === 'hasard'
-        ? "Tes semaines bougent autant d'habitude : en les mélangeant, le hasard fait pareil " + fois(r.tot.p) + ' fois sur 100.'
+        ? "D'habitude, tes semaines bougent autant : un écart pareil arrive par hasard " + fois(r.tot.p) + ' fois sur 100.'
         : fois(r.tot.p)
-          ? 'En mélangeant tes semaines, le hasard ne fait pareil que ' + fois(r.tot.p) + ' fois sur 100.'
-          : 'En mélangeant tes semaines 2 000 fois, le hasard ne fait presque jamais pareil.';
+          ? "Un écart pareil n'arrive par hasard que " + fois(r.tot.p) + ' fois sur 100.'
+          : "Un écart pareil n'arrive presque jamais par hasard (essayé 2 000 fois).";
 
   /* ---------- l'instrument : un drapeau à faire glisser sur ta vie ---------- */
   const S = {j: null, id: null, W: 0, H: 196, prise: false, raf: 0, vague: 0};

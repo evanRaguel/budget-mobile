@@ -120,7 +120,6 @@
       Q = X().sante(NEO.M),
       t = theme(),
       V = TOUT || t ? L : L.slice(0, COURT),
-      S = Q.S || (NEO.monde && NEO.monde.sources()) || [],
       n = Q.desaccord + Q.gardee,
       th = [['', 'Tout', Q.n]].concat(
         X()

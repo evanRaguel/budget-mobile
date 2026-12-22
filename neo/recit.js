@@ -16,9 +16,7 @@
     an = (d) => B().fj(d) + ' ' + d.slice(0, 4),
     maj = (t) => String(t).replace(/^./, (c) => c.toUpperCase());
   const TEINTES = C.COUL.concat(['#ffd36a', '#ffffff', '#6f8fa3']); // cinq types de dépense, l'argent reçu, blanc, gris
-  const RECU = 5,
-    BLANC = 6,
-    GRIS = 7;
+  const RECU = 5;
   const S = {
     el: null,
     X: null,

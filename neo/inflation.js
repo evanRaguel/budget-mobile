@@ -10,7 +10,6 @@
     $ = (id) => document.getElementById(id);
   const e = (s) => B().esc(s),
     P = (v, o) => NEO.prix(v, o),
-    num = (d) => window.TEMPS.num(d),
     bor = (v, a, b) => Math.max(a, Math.min(b, v));
   /* poste → [indice en France, indice en Guadeloupe]. « FE: » devant un code : l'Insee ne publie pas ce détail pour la Guadeloupe, l'indice national sert aux deux. */
   const INDICES = {
@@ -75,7 +74,6 @@
   function calculer(X) {
     if (!X || !X.zones || !X.zones.FE || !X.zones.D971) return null;
     const M = NEO.M,
-      b = B(),
       base = NEO.base(M),
       fin = [X.zones.FE.mois, X.zones.D971.mois].map((L) => L[L.length - 1]).sort()[0];
     const mois = M.months.filter((m) => m <= fin),

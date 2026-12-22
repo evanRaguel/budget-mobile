@@ -346,6 +346,7 @@ void main(){asp=R.x/R.y;vec2 p=v;float px=1./R.y;
     temps = 0,
     pret = false,
     surImage = null,
+    lenteur = null,
     avant = null,
     repos = 0,
     sale = true,
@@ -504,23 +505,24 @@ void main(){asp=R.x/R.y;vec2 p=v;float px=1./R.y;
       raf = requestAnimationFrame(image);
       return;
     }
-    const dt = dernier ? Math.min(0.1, (t - dernier) / 1000) : 0.016;
+    const duree = dernier ? (t - dernier) / 1000 : 0,
+      dt = duree ? Math.min(duree > 0.25 ? 0.25 : 0.1, duree) : 0.016;
     dernier = t;
     if (!calme) temps += dt;
     const encore = avant ? avant(dt, temps) : false;
     dessiner(dt);
     if (encore) bouge = true;
     if (surImage) surImage(temps, dt);
-    if (performance.now() - repos < 6000 && dt) {
+    if (performance.now() - repos < 6000 || duree > 0.1) {
       if (dt > 0.024) {
-        lents++;
+        lents += lenteur ? lenteur(duree, q <= 0.42) : 1;
         vites = 0;
       } else {
         vites++;
         if (lents) lents -= 0.25;
       }
       if (lents > 14 && q > 0.42) {
-        q = Math.max(0.42, q * 0.8);
+        q = Math.max(0.42, q * (duree > 0.25 ? 0.4 : 0.8));
         lents = 0;
       } else if (vites > 400 && q < qmax) {
         q = Math.min(qmax, q * 1.15);
@@ -672,6 +674,7 @@ void main(){asp=R.x/R.y;vec2 p=v;float px=1./R.y;
       cv = canvas;
       o = o || {};
       calme = !!o.calme;
+      lenteur = o.lenteur || null;
       surImage = o.surImage || null;
       avant = o.avant || null;
       try {

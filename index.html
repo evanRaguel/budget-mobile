@@ -30,16 +30,16 @@
     <button type="button" class="n-frais" id="n-frais"><i></i><span>…</span></button>
     <button type="button" class="n-meteo" id="n-meteo" hidden></button>
     <span class="n-rappel" id="n-rappel" aria-hidden="true"></span>
-    <button type="button" class="n-rond" id="n-aide" aria-label="Comment lire cette page" data-nom="Comment lire"></button>
-    <button type="button" class="n-rond" id="n-oeil" aria-label="Cacher les montants" data-nom="Cacher"></button>
-    <button type="button" class="n-rond" id="n-plus" aria-label="Réglages rapides"></button>
+    <button type="button" class="n-rond" id="n-aide" aria-label="Comment lire cette page" data-nom="Comment lire"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.600 9.200a3.500 3.500 0 116 2.500c-1.400 1.300-2.600 1.700-2.600 3.500M12 18.600h.01"/></svg></button>
+    <button type="button" class="n-rond" id="n-oeil" aria-label="Cacher les montants" data-nom="Cacher"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></svg></button>
+    <button type="button" class="n-rond" id="n-plus" aria-label="Réglages rapides"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/></svg></button>
   </header>
   <main id="n-main">
     <section class="n-espace" id="e-maintenant" aria-label="Maintenant">
       <div class="n-heros" id="n-heros" tabindex="0" role="group" aria-label="Voyage dans le temps. Flèches : un jour. Début : aujourd'hui.">
         <h1 class="u-sr">Ton argent, maintenant</h1>
         <p class="u-sr" id="n-dit" aria-live="polite"></p>
-        <button type="button" class="n-rond" id="n-son" aria-label="Allumer le son" data-nom="Son"></button>
+        <button type="button" class="n-rond" id="n-son" aria-label="Allumer le son" data-nom="Son"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M16 9.800l4.400 4.400M20.400 9.800L16 14.200"/></svg></button>
         <div class="n-ciel">
           <p class="n-etiq" id="n-etiq">&nbsp;</p>
           <p class="n-grand n-m" id="n-grand">&nbsp;</p>
@@ -53,6 +53,7 @@
         <div class="n-temps">
           <div class="n-zooms" id="n-zooms" role="group" aria-label="Échelle de temps"><button type="button" data-z="sem">2 sem.</button><button type="button" data-z="mois">Mois</button><button type="button" data-z="an">An</button><button type="button" data-z="vie">Vie</button></div>
           <button type="button" class="n-ici" id="n-ici" hidden>Maintenant</button>
+          <button type="button" class="po-bt" id="n-point" data-act="point"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.200v13.600a.8.8 0 001.200.7l11-6.800a.8.8 0 000-1.400l-11-6.800a.8.8 0 00-1.200.7z" fill="currentColor" stroke="none"/></svg><span>Le point<i> du jour</i></span></button>
         </div>
       </div>
       <div class="n-fond" id="m-maintenant"></div>
@@ -62,8 +63,10 @@
     <section class="n-espace" id="e-gagner" aria-label="Gagner" hidden></section>
     <section class="n-espace" id="e-agent" aria-label="Agent" hidden></section>
   </main>
-  <div class="n-dock" id="n-dock"></div>
+  <div class="n-dock" id="n-dock"><nav class="n-onglets" aria-label="Espaces"><button type="button" data-espace="maintenant" class="on" aria-current="page"><span class="n-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15.5c2 0 2-1.6 4.2-1.6s2.300 1.6 4.800 1.6 2.500-1.6 4.800-1.6 2.200 1.6 4.200 1.6M3 19.500c2 0 2-1.6 4.200-1.6s2.300 1.6 4.800 1.6 2.500-1.6 4.800-1.6 2.200 1.6 4.200 1.6"/><path d="M12 3v8.300M12 3c3.200 1.700 5 4.600 5.300 8.300H12"/></svg></span><span class="n-nom">Maintenant</span></button><button type="button" data-espace="explorer"><span class="n-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M15.600 8.400l-2.100 5.100-5.100 2.100 2.100-5.100z"/></svg></span><span class="n-nom">Explorer</span></button><button type="button" data-espace="futur"><span class="n-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17.500l5.200-5.700 3.600 3.300L20.500 6"/><path d="M14.800 6h5.700v5.700"/></svg></span><span class="n-nom">Futur</span></button><button type="button" data-espace="gagner"><span class="n-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.200 9.200L12 3.400l5.800 5.800L12 20.600z"/><path d="M6.200 9.200h11.600M12 20.600L9.300 9.200 12 3.400l2.700 5.800z"/></svg></span><span class="n-nom">Gagner</span></button><button type="button" data-espace="agent"><span class="n-ico"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.800a2.800 2.800 0 012.800-2.800h10.400A2.800 2.800 0 0120 6.800v6.400a2.800 2.800 0 01-2.800 2.800H11l-4.600 3.800V16A2.800 2.800 0 014 13.200z"/><path d="M8.400 10h.01M12 10h.01M15.600 10h.01"/></svg></span><span class="n-nom">Agent</span></button></nav><button type="button" class="n-demander" id="n-demander" aria-label="Demander quelque chose à ton agent"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.200l1.900 5.100 5.100 1.900-5.100 1.900L12 17.200l-1.900-5.100L5 10.200l5.100-1.900z"/><path d="M18.500 15.500l.8 2.200 2.200.8-2.200.8-.8 2.200-.8-2.200-2.200-.8 2.200-.8z"/></svg><span class="n-nom">Demander</span></button></div>
 </div>
+
+<script src="neo/eclair.js"></script>
 
 <div id="classique" class="classique" role="dialog" aria-label="Tableau détaillé" tabindex="-1" hidden>
   <div class="n-dtete" id="n-dtete"></div>
@@ -148,7 +151,7 @@
         <div class="card"><h2>Charges fixes du mois</h2><p class="note">Prélèvements qui reviennent chaque mois, détectés sur tes relevés : payé ou attendu, pas de « reste » sur un abonnement.</p><div id="fixes"></div></div>
       </div>
       <div class="col">
-        <div class="card"><h2>Enveloppes de vie courante</h2><p class="note">Le trait noir = où tu devrais en être aujourd'hui si tu dépensais régulièrement. Touche une enveloppe pour voir ses opérations.</p><div id="env"></div></div>
+        <div class="card"><h2>Enveloppes de vie courante</h2><p class="note">Le petit trait vertical = où tu devrais en être aujourd'hui si tu dépensais régulièrement. Touche une enveloppe pour voir ses opérations.</p><div id="env"></div></div>
         <div class="card"><h2>Où part ton argent ce mois-ci</h2><p class="note">Touche une part pour le détail.</p><div class="chart" id="donut"></div><div id="donutdet"></div></div>
       </div>
     </section>
@@ -208,77 +211,79 @@
 </div>
 <div id="n-feuille" class="n-feuille" hidden></div>
 <script>window.NEO_ATTEND = 1;</script>
-<script src="qr.js"></script>
-<script src="moteur/marchands.js"></script><script src="moteur/trieur.js"></script><script src="moteur/saisie.js"></script><script src="moteur/avantapres.js"></script>
-<script src="moteur/prevoir.js"></script>
-<script src="moteur/pistes.js"></script>
-<script src="moteur/appels.js"></script><script src="moteur/mesures.js"></script><script src="moteur/fil.js"></script><script src="moteur/matin.js"></script><script src="moteur/juge.js"></script>
-<script src="moteur/valise.js"></script><script src="moteur/autrefois.js"></script><script src="moteur/son.js"></script>
-<script src="app.js"></script>
-<script src="plus.js"></script>
-<script src="plus4.js"></script>
-<script src="plus5.js"></script>
-<script src="plus6.js"></script>
-<script src="neo/temps.js"></script>
-<script src="neo/astres.js"></script>
-<script src="neo/etoiles.js"></script>
-<script src="neo/mer.js"></script>
-<script src="neo/coeur.js"></script>
-<script src="neo/base.js"></script>
-<script src="neo/horizon.js"></script>
-<script src="neo/plongee.js"></script>
-<script src="neo/cerveau.js"></script>
-<script src="neo/graphes.js"></script>
-<script src="neo/demander.js"></script>
-<script src="neo/vigie.js"></script>
-<script src="neo/phrase.js"></script><script src="neo/tri.js"></script><script src="neo/palette.js"></script><script src="neo/epingles.js"></script><script src="neo/jalons.js"></script>
-<script src="neo/verdict.js"></script>
-<script src="neo/valise.js"></script>
-<script src="neo/affiche.js"></script>
-<script src="neo/lampe.js"></script>
-<script src="neo/acces.js"></script>
-<script src="neo/meteo.js"></script>
-<script src="neo/achat.js"></script>
-<script src="neo/futurs.js"></script>
-<script src="neo/creux.js"></script>
-<script src="neo/etsi.js"></script><script src="neo/autrefois.js"></script><script src="neo/onde.js"></script><script src="neo/son.js"></script>
-<script src="neo/note.js"></script>
-<script src="neo/relief.js"></script>
-<script src="neo/scene.js"></script>
-<script src="neo/table.js"></script>
-<script src="neo/ile.js"></script>
-<script src="neo/tresor.js"></script>
-<script src="neo/fichepiste.js"></script>
-<script src="neo/attaque.js"></script><script src="neo/appel.js"></script>
-<script src="neo/telegraphe.js"></script>
-<script src="neo/levier.js"></script>
-<script src="neo/heures.js"></script>
-<script src="neo/gains.js"></script>
-<script src="neo/preuve.js"></script>
-<script src="neo/visite.js"></script>
-<script src="neo/filtre.js"></script>
-<script src="neo/constellation.js"></script>
-<script src="neo/croise.js"></script>
-<script src="neo/calendrier.js"></script>
-<script src="neo/livre.js"></script>
-<script src="neo/fleuve.js"></script>
-<script src="neo/marchand.js"></script>
-<script src="neo/terre.js"></script>
-<script src="neo/carte.js"></script>
-<script src="neo/globe.js"></script>
-<script src="neo/monde.js"></script>
-<script src="neo/chiffres.js"></script>
-<script src="neo/fil.js"></script><script src="neo/matin.js"></script>
-<script src="neo/dehors.js"></script><script src="neo/contrats.js"></script>
-<script src="neo/epoques.js"></script>
-<script src="neo/cite.js"></script><script src="neo/film.js"></script><script src="neo/chapitres.js"></script><script src="neo/recit.js"></script><script src="neo/point.js"></script><script src="neo/conversation.js"></script>
-<script src="neo/rade.js"></script><script src="neo/phare.js"></script>
-<script src="neo/orbite.js"></script>
-<script src="neo/duel.js"></script><script src="neo/paye.js"></script><script src="neo/inflation.js"></script>
-<script src="neo/sommaire.js"></script>
-<script src="neo/tiroirs.js"></script>
-<script src="neo/outils.js"></script>
-<script src="neo/dossiers.js"></script>
-<script src="neo/depart.js"></script>
+<script src="qr.js" defer></script>
+<script src="moteur/marchands.js" defer></script><script src="moteur/trieur.js" defer></script><script src="moteur/saisie.js" defer></script><script src="moteur/avantapres.js" defer></script>
+<script src="moteur/prevoir.js" defer></script>
+<script src="moteur/pistes.js" defer></script>
+<script src="moteur/appels.js" defer></script><script src="moteur/mesures.js" defer></script><script src="moteur/fil.js" defer></script><script src="moteur/matin.js" defer></script><script src="moteur/juge.js" defer></script>
+<script src="moteur/valise.js" defer></script><script src="moteur/autrefois.js" defer></script><script src="moteur/son.js" defer></script>
+<script src="app.js" defer></script>
+<script src="plus.js" defer></script>
+<script src="plus4.js" defer></script>
+<script src="plus5.js" defer></script>
+<script src="plus6.js" defer></script>
+<script src="neo/temps.js" defer></script>
+<script src="neo/astres.js" defer></script>
+<script src="neo/etoiles.js" defer></script>
+<script src="neo/mer.js" defer></script>
+<script src="neo/coeur.js" defer></script>
+<script src="neo/base.js" defer></script>
+<script src="neo/horizon.js" defer></script>
+<script src="neo/plongee.js" defer></script>
+<script src="neo/cerveau.js" defer></script>
+<script src="neo/graphes.js" defer></script>
+<script src="neo/demander.js" defer></script>
+<script src="neo/vigie.js" defer></script>
+<script src="neo/phrase.js" defer></script><script src="neo/tri.js" defer></script><script src="neo/palette.js" defer></script><script src="neo/epingles.js" defer></script><script src="neo/jalons.js" defer></script>
+<script src="neo/verdict.js" defer></script>
+<script src="neo/valise.js" defer></script>
+<script src="neo/affiche.js" defer></script>
+<script src="neo/lampe.js" defer></script>
+<script src="neo/acces.js" defer></script>
+<script src="neo/meteo.js" defer></script>
+<script src="neo/achat.js" defer></script>
+<script src="neo/futurs.js" defer></script>
+<script src="neo/creux.js" defer></script>
+<script src="neo/etsi.js" defer></script><script src="neo/autrefois.js" defer></script><script src="neo/onde.js" defer></script><script src="neo/son.js" defer></script>
+<script src="neo/note.js" defer></script>
+<script src="neo/relief.js" defer></script>
+<script src="neo/scene.js" defer></script>
+<script src="neo/table.js" defer></script>
+<script src="neo/ile.js" defer></script>
+<script src="neo/tresor.js" defer></script>
+<script src="neo/fichepiste.js" defer></script>
+<script src="neo/attaque.js" defer></script><script src="neo/appel.js" defer></script>
+<script src="neo/telegraphe.js" defer></script>
+<script src="neo/levier.js" defer></script>
+<script src="neo/heures.js" defer></script>
+<script src="neo/gains.js" defer></script>
+<script src="neo/preuve.js" defer></script>
+<script src="neo/visite.js" defer></script>
+<script src="neo/dernieres.js" defer></script>
+<script src="neo/mots.js" defer></script>
+<script src="neo/filtre.js" defer></script>
+<script src="neo/constellation.js" defer></script>
+<script src="neo/croise.js" defer></script>
+<script src="neo/calendrier.js" defer></script>
+<script src="neo/livre.js" defer></script>
+<script src="neo/fleuve.js" defer></script>
+<script src="neo/marchand.js" defer></script>
+<script src="neo/terre.js" defer></script>
+<script src="neo/carte.js" defer></script>
+<script src="neo/globe.js" defer></script>
+<script src="neo/monde.js" defer></script>
+<script src="neo/chiffres.js" defer></script>
+<script src="neo/fil.js" defer></script><script src="neo/matin.js" defer></script>
+<script src="neo/dehors.js" defer></script><script src="neo/contrats.js" defer></script>
+<script src="neo/epoques.js" defer></script>
+<script src="neo/cite.js" defer></script><script src="neo/film.js" defer></script><script src="neo/chapitres.js" defer></script><script src="neo/recit.js" defer></script><script src="neo/point.js" defer></script><script src="neo/conversation.js" defer></script>
+<script src="neo/rade.js" defer></script><script src="neo/phare.js" defer></script>
+<script src="neo/orbite.js" defer></script>
+<script src="neo/duel.js" defer></script><script src="neo/paye.js" defer></script><script src="neo/inflation.js" defer></script>
+<script src="neo/sommaire.js" defer></script>
+<script src="neo/tiroirs.js" defer></script>
+<script src="neo/outils.js" defer></script>
+<script src="neo/dossiers.js" defer></script>
+<script src="neo/depart.js" defer></script>
 </body>
 </html>

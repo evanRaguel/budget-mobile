@@ -1686,3 +1686,35 @@
     animation: none;
   }
 }
+/* tes dernières opérations : un titre par jour, le total du jour en face */
+.n-carte h3.dr-jour {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 0 0;
+  font: 600 15px/1.35 var(--texte);
+  color: var(--doux);
+}
+.dr-jour small {
+  font: 500 14px/1.35 var(--texte);
+  white-space: nowrap;
+}
+#dr-corps > .n-note {
+  margin: 16px 0 0;
+}
+
+/* ---- téléphone couché : les écrans pleins s'arrêtent avant les encoches ---- */
+@media (max-height: 500px) and (min-width: 560px) {
+  .n-feuille.n-plein {
+    background: #020d18;
+  }
+  .n-feuille.n-plein .n-pan {
+    left: var(--gau);
+    right: var(--dro);
+    margin: 0;
+  }
+  .po {
+    padding: 30px calc(var(--dro) + 18px) calc(var(--bas) + 10px) calc(var(--gau) + 18px);
+  }
+}

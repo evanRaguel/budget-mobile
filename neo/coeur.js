@@ -52,6 +52,35 @@
   };
   const pref = Object.assign({discret: false}, ls('neo-pref') || {});
   if (pref.depart) pref.discret = true; // « toujours flous à l'ouverture » : avant le premier chiffre, jamais après
+  // Un ordinateur sans carte graphique (bureau à distance, vieux PC) met jusqu'à une seconde par image de mer. L'image s'allège d'un coup,
+  // puis les décors ne bougent plus tout seuls : la page, elle, reste vive. Retenu pour la journée, ou deux semaines si ça recommence un autre jour.
+  const LENT = 'neo-lent',
+    lentAvant = () => {
+      const l = ls(LENT),
+        j = l && l.j ? (Date.now() - Date.parse(l.j)) / 864e5 : 99;
+      return j >= 0 && j < (l && l.n > 1 ? 14 : 1);
+    };
+  let lourdes = 0;
+  // le poids d'une image lente ; leger : la scène est déjà au plus léger, alléger ne suffit plus
+  const lenteur = (duree, leger) => {
+    if (duree < 0.1) {
+      lourdes = Math.max(0, lourdes - 0.25);
+      return 1;
+    }
+    if (leger) lourdes += duree > 0.4 ? 3 : 1;
+    if (lourdes > 7 && !NEO.reduit && pref.anime !== true) {
+      const l = ls(LENT) || {},
+        j = new Date().toISOString().slice(0, 10);
+      ls(LENT, {j, n: (l.n || 0) + (l.j === j ? 0 : 1)});
+      NEO.freine = true;
+      animer(false);
+    }
+    return duree > 0.25 ? 8 : 4;
+  };
+  const animer = (oui) => {
+    NEO.reduit = !oui;
+    if (window.MER && window.MER.calmer) window.MER.calmer(!oui);
+  };
   const svg = (p, t) =>
     '<svg viewBox="0 0 24 24" width="' +
     (t || 24) +
@@ -102,7 +131,24 @@
       '</h2><p class="n-note">' +
       note +
       '</p></header><i></i><i></i><i></i></div>',
-    reduit: !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches),
+    reduit:
+      pref.anime === undefined
+        ? !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) || lentAvant()
+        : !pref.anime,
+    freine: pref.anime === undefined && lentAvant(),
+    // un téléphone couché : si peu de hauteur que la barre passe sur le côté, le texte à gauche et la scène à droite
+    couche: () => innerHeight <= 500 && innerWidth >= 560,
+    lenteur,
+    animer,
+    // un film d'entrée se regarde une fois par jour ; les fois suivantes, l'espace s'ouvre tout de suite sur son chiffre
+    filmVu: (nom) => {
+      const f = ls('neo-films') || {},
+        j = B().todayISO();
+      if (f[nom] === j) return true;
+      f[nom] = j;
+      ls('neo-films', f);
+      return false;
+    },
     // ---- petits outils d'affichage
     prix: (v, o) =>
       '<span class="n-m' +
@@ -352,6 +398,7 @@
       s.style.minHeight = '';
       if (s._o.apres) s._o.apres(s, NEO.M, NEO.T);
       if (s._o.cadran && !s._o.cadran.seul && NEO.epingles) NEO.epingles.coin(s, s._o);
+      if (NEO.mots) NEO.mots.poser(s);
     } catch (e) {
       console.error('module ' + s._o.id, e);
       s.innerHTML =
@@ -575,6 +622,7 @@
     document.documentElement.classList.add('n-fige');
     rafVrai(() => f.classList.add('on'));
     if (o.apres) o.apres(c, !!retour);
+    if (NEO.mots) NEO.mots.poser(c);
     if (retour) {
       c.scrollTop = retour.y;
       c.scrollLeft = retour.x;
@@ -835,6 +883,7 @@
       B().route();
       if (NEO.dossiers) NEO.dossiers.refaire();
     }
+    if (window.ECLAIR) window.ECLAIR.fini();
     ensuite(M);
   }
   // un réglage changé sur un autre appareil vient d'arriver : ce qui en dépend se redessine

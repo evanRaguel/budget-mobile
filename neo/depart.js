@@ -67,5 +67,14 @@
   NEO.classique = (v) => {
     if (NEO.M) B.partsClassique(NEO.M, v).forEach((f) => f());
   };
-  B.start();
+  // ce que la prochaine ouverture montrera tout de suite : gardé quand tout est calme
+  let tE = 0;
+  const garder = () => {
+    if (window.ECLAIR && (document.hidden || !window.ECLAIR.garder(true))) tE = setTimeout(garder, 5000);
+  };
+  NEO.calme.push(() => {
+    clearTimeout(tE);
+    tE = setTimeout(garder, 2600);
+  });
+  if (!window.ECLAIR || !window.ECLAIR.panne) B.start();
 })();

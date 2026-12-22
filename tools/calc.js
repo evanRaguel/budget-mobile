@@ -51,7 +51,7 @@ const voisin = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } c
 const ic = rest.indexOf('--capteurs'), capteursDir = ic >= 0 ? String(rest[ic + 1] || '') : path.join(path.dirname(path.resolve(plainf)), 'capteurs');
 const capteur = (nom) => voisin(path.join(capteursDir, nom + '.json')), reglages = voisin(path.join(path.dirname(path.resolve(plainf)), 'reglages.json'));
 
-const html = fs.readFileSync(path.join(site, 'index.html'), 'utf8').replace(/<script src="(qr|app)\.js"><\/script>/g, '');
+const html = fs.readFileSync(path.join(site, 'index.html'), 'utf8').replace(/<script src="[^"]+"( defer)?><\/script>/g, '');
 const donnees = fs.readFileSync(plainf, 'utf8');
 JSON.parse(donnees); // data.json illisible → arrêt tout de suite
 let app = fs.readFileSync(path.join(site, 'app.js'), 'utf8');

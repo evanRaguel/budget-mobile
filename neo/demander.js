@@ -7,7 +7,6 @@
     C = window.CERVEAU,
     B = () => window.BUDGET,
     e = (s) => B().esc(s),
-    P = (v, o) => NEO.prix(v, o),
     $ = (id) => document.getElementById(id);
   const IC = {
     chev: '<path d="M7 10l5 5 5-5"/>',

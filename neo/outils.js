@@ -27,6 +27,14 @@
     ($('n-son')
       ? regle('ou-son', allume('n-son'), 'Le son de ton argent', 'La mer calme ou agitée selon ton compte, et une note par paiement.')
       : '') +
+    regle(
+      'ou-anime',
+      !NEO.reduit,
+      'Décors animés',
+      NEO.freine && NEO.reduit
+        ? 'Coupé tout seul : cet appareil mettait trop de temps à dessiner la mer.'
+        : 'La mer et les îles bougent toutes seules. Coupé, la page consomme moins de batterie.'
+    ) +
     (NEO.tiroirs && NEO.tiroirs.etroit()
       ? regle(
           'ou-deplie',
@@ -40,6 +48,7 @@
       ? NEO.ligne('Mode phare', '', {sous: "Plein écran : l'heure, ton chiffre, tes prochains paiements en bateau", act: 'ou-phare'})
       : '') +
     NEO.ligne('Comment lire cette page', '', {sous: 'Ce que veulent dire la mer, le ciel et les couleurs', act: 'ou-aide'}) +
+    NEO.ligne('Les mots compliqués', '', {sous: 'Médiane, brut, découvert… expliqués avec tes chiffres', act: 'mots'}) +
     NEO.ligne('La lampe', '', {sous: 'Écran noir : seul ce qui est sous ton doigt se voit', act: 'lampe'}) +
     NEO.ligne('Un autre appareil', '', {sous: 'Ouvrir ta page sur un autre téléphone ou ordinateur', act: 'ou-acces'}) +
     NEO.ligne('Chercher ou aller partout', '', {sous: 'Un mot, un écran, une opération, une piste', act: 'ou-chercher'}) +
@@ -64,6 +73,13 @@
     'ou-depart': (b) => NEO.ACTES['lp-depart'](b),
     'ou-heures': bascule('n-heures', () => NEO.heures.actif()),
     'ou-son': bascule('n-son', () => allume('n-son')),
+    'ou-anime': (b) => {
+      NEO.pref.anime = !!NEO.reduit;
+      NEO.freine = false;
+      NEO.ls('neo-pref', NEO.pref);
+      NEO.animer(NEO.pref.anime);
+      b.setAttribute('aria-checked', String(NEO.pref.anime));
+    },
     'ou-phare': () => NEO.ACTES.phare(),
     'ou-aide': () => $('n-aide').onclick(),
     'ou-acces': () => NEO.acces.ouvrir(),

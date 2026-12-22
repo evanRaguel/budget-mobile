@@ -6,8 +6,7 @@
   const NEO = window.NEO,
     C = window.CERVEAU,
     B = () => window.BUDGET,
-    e = (s) => B().esc(s),
-    P = (v, o) => NEO.prix(v, o);
+    e = (s) => B().esc(s);
   const vide = () => ({
     q: null,
     per: [],
@@ -215,7 +214,7 @@
       });
     });
   }
-  const memeEnt = (x, t, v) => x.t === t && x.v.length === 1 && x.v[0] === v;
+
   function entite(dim, v) {
     const X = NEO.base(NEO.M);
     if (dim === 'march') return {t: 'march', v: [v], g: X.marchands[v]};

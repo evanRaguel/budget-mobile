@@ -1155,15 +1155,16 @@
       boucle = requestAnimationFrame(image);
       return;
     }
-    const dt = dernier ? Math.min(0.1, (ms - dernier) / 1000) : 0.016;
+    const duree = dernier ? (ms - dernier) / 1000 : 0,
+      dt = duree ? Math.min(duree > 0.25 ? 0.25 : 0.1, duree) : 0.016;
     dernier = ms;
     const b = avancer(dt);
     peindre(ms);
-    if (SC && calme < 9000) {
-      if (dt > 0.03) lents++;
+    if (SC && (calme < 9000 || duree > 0.1)) {
+      if (dt > 0.03) lents += NEO.lenteur(duree, I.q <= 0.5);
       else if (lents) lents -= 0.3;
       if (lents > 16 && I.q > 0.5) {
-        I.q = Math.max(0.5, I.q * 0.82);
+        I.q = Math.max(0.5, I.q * (duree > 0.25 ? 0.5 : 0.82));
         lents = 0;
         mesurer();
       }
@@ -1477,7 +1478,7 @@
       viser(true);
       fil();
       lire();
-      if (!NEO.reduit && !window.SANSFILM && SC) {
+      if (!NEO.reduit && !window.SANSFILM && SC && !NEO.filmVu('futur')) {
         I.x = 0;
         I.S = valeur(0);
         E.niv = T.niveau(I.S);

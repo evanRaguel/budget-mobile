@@ -74,6 +74,33 @@ html.n-fige .n-date i {
 .n-dtete * {
   box-sizing: border-box;
 }
+/* l'éclair : la photo de la dernière fois, sous la vraie mer qui vient se poser dessus */
+#n-eclair {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+  background-size: 100% 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+#n-mer,
+#n-dessus {
+  transition: opacity 0.45s;
+}
+.n-ecl #n-mer,
+.n-ecl #n-dessus,
+.n-ecl .n-date:not(.n-la) {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  #n-mer,
+  #n-dessus {
+    transition: none;
+  }
+}
 #n-mer,
 #n-dessus {
   position: fixed;
@@ -372,6 +399,20 @@ html.n-fige .n-date i {
   text-shadow:
     0 1px 3px rgba(2, 24, 48, 0.55),
     0 2px 24px rgba(2, 26, 54, 0.6);
+}
+/* un voile bleu derrière les mots : un nuage blanc qui passe ne les efface pas */
+.n-ciel::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -50px 80px -16px -20px;
+  background: radial-gradient(farthest-side at 24% 52%, rgba(3, 34, 74, 0.42), rgba(3, 34, 74, 0.3) 50%, rgba(3, 34, 74, 0));
+}
+@media (min-width: 900px) {
+  .n-ciel::before {
+    inset: -70px -90px -30px -148px;
+    background: radial-gradient(closest-side, rgba(3, 34, 74, 0.48), rgba(3, 34, 74, 0.32) 55%, rgba(3, 34, 74, 0));
+  }
 }
 :where(.n-ciel) p {
   margin: 0;
@@ -1428,6 +1469,7 @@ button.n-ligne:active {
 .do-barre .n-lien {
   flex: none;
   min-height: 44px;
+  margin: 0;
   padding: 0 6px;
 }
 .do-som {
@@ -1540,6 +1582,22 @@ button.n-ligne:active {
   background: none;
   color: var(--mut);
   font: 700 14px/1 var(--texte);
+}
+/* dans une petite carte, le point d'interrogation tient dans le coin : le nom garde ses lignes serrées */
+.classique .kpi {
+  position: relative;
+}
+.classique .kpi .k-pq {
+  padding-right: 30px;
+}
+.classique .kpi .k-pq span {
+  display: inline;
+}
+.classique main .kpi .k-pq button.whyb.whyb {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  margin: 0;
 }
 .classique button.whyb::before {
   content: "";
@@ -2638,6 +2696,14 @@ button.g-r:active {
   padding: 7px 0;
   text-align: left;
 }
+.v-fin {
+  font-style: normal;
+}
+@media (max-height: 700px) and (max-width: 559px) {
+  .v-fin {
+    display: none;
+  }
+}
 .v-past svg {
   flex: none;
 }
@@ -3062,7 +3128,7 @@ button.p-t:active {
   color: var(--lagon);
 }
 .p-sg:empty {
-  background: rgba(160, 220, 245, 0.09);
+  background: none;
 }
 .p-sg.m {
   background: rgba(255, 141, 120, 0.17);
@@ -3575,6 +3641,30 @@ html.n-fige .n-depuis {
   }
   .n-sous2 {
     font-size: 14px;
+  }
+}
+/* un très petit téléphone : chaque phrase sur sa ligne, la voile du bateau reste dégagée */
+@media (max-width: 350px) {
+  .n-grand {
+    font-size: 54px;
+  }
+  .n-sous {
+    font-size: 16px;
+  }
+  .v-past {
+    margin-top: 8px !important;
+    padding: 0 14px !important;
+    font-size: 14px !important;
+  }
+  .v-past > svg {
+    display: none;
+  }
+}
+/* tout petit écran : la place va à la spirale */
+@media (max-height: 640px) and (max-width: 559px) {
+  #x-tete .f-puces:empty,
+  #x-tete .x-sous small {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -8183,6 +8273,7 @@ html.n-fige .n-depuis {
 .tr-sous {
   text-align: left;
   max-width: 66%;
+  min-width: 232px;
 }
 .tr-sous small {
   color: #f0e2cb;
@@ -9039,6 +9130,16 @@ html.n-noir body {
   stroke-width: 2.4;
   stroke-dasharray: 7 6;
   vector-effect: non-scaling-stroke;
+}
+.at-bande > svg .at-g {
+  stroke: #33190c;
+  stroke-width: 9;
+  stroke-dasharray: none;
+  stroke-linecap: round;
+}
+.at-bande > svg .at-g.c {
+  stroke: #f3e2b8;
+  stroke-width: 13;
 }
 .at-bande i {
   position: absolute;
@@ -10579,8 +10680,14 @@ html.n-noir body {
 .mo-heros {
   background: #020812;
 }
+/* une ombre sous le titre : il reste net quand la Terre éclairée passe derrière */
 .mo-heros::before {
-  display: none;
+  background: linear-gradient(180deg, rgba(2, 8, 18, 0.7), rgba(2, 8, 18, 0.52) 24%, rgba(2, 8, 18, 0) 40%);
+}
+@media (min-width: 900px), (max-height: 500px) and (min-width: 560px) {
+  .mo-heros::before {
+    display: none;
+  }
 }
 .mo-ciel {
   cursor: grab;
@@ -11419,4 +11526,377 @@ html.n-noir body {
 .d-carte .ligne-d small,
 .d-carte .n-liste small {
   font-weight: 500;
+}
+
+/* ---- téléphone couché : la barre passe sur le côté, le texte reste à gauche, la scène prend la droite ---- */
+@media (max-height: 500px) and (min-width: 560px) {
+  :root {
+    --gau: env(safe-area-inset-left, 0px);
+    --dro: env(safe-area-inset-right, 0px);
+    --rail: calc(var(--gau) + 88px);
+    --dk: calc(var(--bas) * 0.6 + 4px);
+  }
+  .n-dock {
+    left: calc(var(--gau) + 10px);
+    right: auto;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    flex-direction: column;
+    gap: 6px;
+    width: 66px;
+    margin: 0;
+  }
+  .n-onglets {
+    flex: none;
+    flex-direction: column;
+    padding: 3px;
+    border-radius: 24px;
+  }
+  .n-onglets button {
+    flex: none;
+    height: 44px;
+    height: clamp(44px, calc((100vh - 86px) / 5), 56px);
+    border-radius: 21px !important;
+    font-size: 12px;
+    gap: 0;
+  }
+  .n-onglets .n-ico {
+    height: 22px;
+  }
+  .n-demander {
+    align-self: stretch;
+    width: 66px;
+    height: 48px;
+    border-radius: 24px !important;
+  }
+  .n-demander .n-nom {
+    display: none;
+  }
+  .n-tete {
+    padding: calc(var(--haut) + 6px) calc(var(--dro) + 14px) 6px var(--rail);
+  }
+  .n-heros,
+  .x-heros {
+    min-height: 300px;
+  }
+  .n-ciel,
+  .x-tete,
+  .l-tete,
+  .mo-tete,
+  .tr-tete {
+    left: calc(var(--rail) + 6px);
+    right: auto;
+    top: calc(var(--haut) + 54px);
+    max-width: 320px;
+    max-width: min(320px, 41vw);
+  }
+  .n-etiq,
+  .n-sous,
+  .x-sous {
+    font-size: 16px;
+  }
+  .n-sous2 {
+    font-size: 14px;
+  }
+  .n-grand {
+    font-size: 56px;
+    margin: 0 0 2px;
+  }
+  .x-grand,
+  .mo-tete .x-grand {
+    font-size: 50px;
+  }
+  .v-past {
+    margin-top: 8px !important;
+    font-size: 15px !important;
+  }
+  .l-tete .l-creux {
+    max-width: 100%;
+    margin-top: 8px;
+  }
+  .n-regle {
+    bottom: calc(var(--dk) + 80px);
+  }
+  .n-date {
+    bottom: calc(var(--dk) + 46px);
+    height: 30px;
+    line-height: 30px;
+  }
+  .n-temps {
+    left: calc(var(--rail) + 6px);
+    right: auto;
+    bottom: calc(var(--dk) + 2px);
+  }
+  .x-pied {
+    left: calc(var(--rail) - 4px);
+    right: var(--dro);
+    bottom: calc(var(--dk) + 2px);
+  }
+  .x-leg {
+    margin-bottom: 0;
+    flex-wrap: nowrap;
+  }
+  /* les choix et la frise tiennent sur une seule rangée */
+  .l-pied,
+  .tr-pied {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px;
+    align-items: center;
+  }
+  .l-temps,
+  .tr-temps {
+    margin: 0 12px 0 0;
+    max-width: none;
+  }
+  .l-fil,
+  .tr-fil {
+    height: 58px;
+  }
+  .l-outils,
+  .tr-outils {
+    right: calc(var(--dro) + 12px);
+    top: calc(var(--haut) + 60px);
+    bottom: auto;
+    flex-direction: column;
+  }
+  .neo .x-lu,
+  .neo .l-lu,
+  .neo .mo-lu,
+  .neo .tr-lu {
+    left: auto;
+    right: calc(var(--dro) + 72px);
+    bottom: calc(var(--dk) + 68px);
+    width: 340px;
+    max-width: 44vw;
+  }
+  .n-fond {
+    padding: 14px calc(var(--dro) + 14px) 40px var(--rail);
+  }
+  /* les fiches : au milieu, loin des encoches */
+  .n-pan,
+  .n-gde .n-pan,
+  .n-dem .n-pan,
+  .n-preuve .n-pan {
+    left: max(12px, var(--gau));
+    right: max(12px, var(--dro));
+    width: auto;
+    min-width: 0;
+    max-width: 720px;
+    max-height: calc(100vh - 8px);
+    max-height: calc(100dvh - 8px);
+    margin: 0 auto;
+  }
+  .classique {
+    padding-left: var(--gau);
+    padding-right: var(--dro);
+  }
+  .neo .f-barre {
+    left: var(--rail);
+    right: calc(var(--dro) + 12px);
+  }
+  .tr-heros::before {
+    background: linear-gradient(90deg, rgba(18, 8, 3, 0.86), rgba(18, 8, 3, 0.6) 30%, rgba(18, 8, 3, 0) 48%);
+  }
+  .l-heros::before {
+    background: linear-gradient(90deg, rgba(3, 22, 40, 0.52), rgba(3, 22, 40, 0.2) 36%, rgba(3, 22, 40, 0) 54%);
+  }
+}
+/* un mot compliqué : un trait de points dessous, et une zone de doigt plus grande que le mot */
+.gl {
+  display: inline;
+  position: relative;
+  font: inherit;
+  cursor: pointer;
+  border-bottom: 2px dotted rgba(70, 240, 210, 0.62);
+}
+.gl::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  right: -5px;
+  top: -9px;
+  bottom: -8px;
+}
+.gl:hover {
+  color: var(--lagon);
+}
+.gl:focus-visible {
+  outline: 2px solid var(--lagon);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+.gl-toi {
+  margin-top: 16px;
+}
+.gl-toi p {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+}
+.gl-rang {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  margin-top: 18px;
+}
+.gl-rang > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.gl-rang b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--doux);
+}
+.gl-rang i {
+  display: block;
+  width: 100%;
+  max-width: 44px;
+  margin: 5px 0 6px;
+  border-radius: 5px 5px 0 0;
+  background: rgba(159, 232, 255, 0.28);
+}
+.gl-rang small {
+  font-size: 14px;
+  color: var(--doux);
+}
+.gl-rang .oui i {
+  background: var(--lagon);
+}
+.gl-rang .oui b,
+.gl-rang .oui small {
+  color: var(--encre);
+}
+.gl-bande {
+  position: relative;
+  height: 30px;
+  margin-top: 36px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.07);
+}
+.gl-bande i {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  border-radius: 8px;
+  background: var(--lagon);
+  opacity: 0.55;
+}
+.gl-bande u {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 2px;
+  margin-left: -1px;
+  background: rgba(255, 255, 255, 0.55);
+}
+.gl-bande u b {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: 600 14px/20px var(--texte);
+  text-decoration: none;
+  color: var(--doux);
+}
+.gl-bande s {
+  position: absolute;
+  top: 4px;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  border-radius: 50%;
+  border: 3px solid #04182b;
+  background: #fff;
+}
+.gl-bouts {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 15px;
+  color: var(--doux);
+}
+.gl-route {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 14px;
+}
+.gl-route .z {
+  stroke: rgba(255, 255, 255, 0.4);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 5;
+}
+.gl-route .l {
+  fill: none;
+  stroke: var(--lagon);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+.gl-route text {
+  fill: var(--doux);
+  font: 600 12px var(--texte);
+}
+.gl-route circle {
+  fill: var(--corail);
+  stroke: #04182b;
+  stroke-width: 2;
+}
+.gl-part {
+  height: 22px;
+  margin-top: 18px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--corail);
+}
+.gl-part i {
+  display: block;
+  height: 100%;
+  background: #ffd36a;
+  border-right: 2px solid #04182b;
+}
+.gl-ch {
+  width: 100%;
+  height: 48px;
+  margin: 6px 0 2px;
+  padding: 0 16px;
+  border: 1px solid var(--trait);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--encre);
+  font: 500 17px/1 var(--texte);
+  -webkit-appearance: none;
+  appearance: none;
+}
+/* un tout petit téléphone couché : le grand chiffre et sa phrase, rien de plus */
+@media (max-height: 340px) and (min-width: 560px) {
+  .n-ciel,
+  .x-tete,
+  .l-tete,
+  .mo-tete,
+  .tr-tete {
+    top: calc(var(--haut) + 48px);
+  }
+  .n-grand,
+  .x-grand,
+  .mo-tete .x-grand {
+    font-size: 42px;
+  }
+  .n-etiq,
+  .n-sous,
+  .x-sous {
+    font-size: 15px;
+  }
+  .n-sous2,
+  .x-tete .x-sous small,
+  #mo-petit {
+    display: none;
+  }
 }

@@ -9,7 +9,7 @@
     B = () => window.BUDGET,
     P = (v, o) => NEO.prix(v, o),
     $ = (id) => document.getElementById(id);
-  const {sin, cos, abs, min, max, floor, round, PI, exp} = Math;
+  const {sin, cos, abs, min, max, floor, round, PI} = Math;
   const bor = (v, a, b) => max(a, min(b, v)),
     e = (s) => B().esc(s),
     nb = (v) => String(round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -201,8 +201,7 @@
       cv.style.height = h + 'px';
     }
     const g = cv.getContext('2d'),
-      premier = max(0, S.L[0].ja - T.d0),
-      X = (j) => ((j - premier) / (n - 1 - premier)) * l;
+      premier = max(0, S.L[0].ja - T.d0);
     let ma = 100,
       mi = -1;
     for (let i = premier; i < n; i++) {
@@ -344,7 +343,7 @@
       k +
       ' chapitres.</b> ' +
       (k === q.auto
-        ? "C'est le plus grand nombre où chaque coupure tient face au hasard."
+        ? "C'est le découpage le plus fin où chaque changement est un vrai changement, pas un hasard."
         : k < q.auto
           ? 'Seulement les plus grands changements.'
           : 'Plus de détail, avec des coupures moins sûres.');

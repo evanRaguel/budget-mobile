@@ -346,7 +346,7 @@
 
   /* ---------- ce que ton agent a déjà vérifié sur le même sujet ---------- */
   const VIDES = new Set(
-    'avec dans pour plus sans sous vers chez cette comme encore entre leur leurs mais meme nous vous quoi quel quelle quels quelles sont etre avoir fait faire tout tous toute toutes votre notre apres avant depuis selon aussi alors janvier fevrier decembre euros france francais francaise francaises partir jusqu nouvelle nouvelles nouveau nouveaux aide aides prix 2026 2027 mois annee par les des une'.split(
+    'avec dans pour plus sans sous vers chez cette comme encore entre leur leurs mais meme nous vous quoi quel quelle quels quelles sont etre avoir fait faire tout tous toute toutes votre notre apres avant depuis selon aussi alors janvier fevrier decembre euros france francais francaise francaises partir jusqu nouvelle nouvelles nouveau nouveaux aide aides prix 2026 2027 mois annee par les des une budget taxe taxes hausse hausses baisse baisses banque banques ligne compte comptes million millions outre guadeloupe attend attendre attendue attendues'.split(
       ' '
     )
   );
@@ -355,22 +355,23 @@
       plat(s)
         .split(' ')
         .filter((w) => (w.length > 3 || /^\d+$/.test(w)) && !VIDES.has(w))
-        .map((w) => w.slice(0, 6))
+        .map((w) => w.slice(0, 5))
     );
+  // « vérifié » : ton agent a lu cette page même. Rien d'autre ne mérite ce mot.
   function verifie(F, t) {
-    // la même page, ou trois mots forts en commun
-    const U = new Set([t.u].concat((t.autres || []).map((a) => a.u))),
-      W = racines(t.t);
-    const page = F.find((f) => [f.source].concat(f.autres).some((s) => s && U.has(s.u)));
-    if (page) return page;
+    const U = new Set([t.u].concat((t.autres || []).map((a) => a.u)));
+    return F.find((f) => [f.source].concat(f.autres).some((s) => s && U.has(s.u))) || null;
+  }
+  // la même histoire, déjà vérifiée ailleurs : deux mots forts d'un titre à l'autre, et un tiers de ce que celui-ci raconte
+  function voisine(F, t) {
+    const W = [...racines(t.t)];
     let r = null,
-      n = 2;
+      n = 0.3;
     F.forEach((f) => {
       const A = racines(f.titre),
         T = racines(f.titre + ' ' + f.resume),
-        k = [...W].filter((w) => A.has(w)).length,
-        j = [...W].filter((w) => T.has(w)).length;
-      if (k && j > n) {
+        j = W.filter((w) => T.has(w)).length / Math.max(1, W.length);
+      if (j >= n && W.filter((w) => A.has(w)).length > 1) {
         n = j;
         r = f;
       }
@@ -412,15 +413,17 @@
         const x = Object.assign({id: cle(t.u)}, t, {autres: (t.autres || []).filter(site)}),
           h = touche(M, t),
           v = verifie(F, x),
+          w = v ? null : voisine(F, x),
           a = N[x.id] || {};
         const vieux = Math.max(0, B().diffDays(t.d, T.jour));
         return Object.assign(x, {
           touche: h,
           verifie: v,
+          voisine: w,
           avis: a.a || '',
           demande: a.q || '',
           age: vieux,
-          poids: t.s + (h ? h.n * 2 : 0) + (v ? 3 : 0) - vieux * 0.7
+          poids: t.s + (h ? h.n * 2 : 0) + (v ? 3 : w ? 1.5 : 0) - vieux * 0.7
         });
       })
       .sort((p, q) => q.poids - p.poids || q.d.localeCompare(p.d));
@@ -443,11 +446,10 @@
       G = new Map();
     if (!T) return null;
     T.L.filter((t) => !o.jour || (t.vu || t.d) === o.jour).forEach((t) => {
-      const k = t.touche ? 's:' + t.touche.sujet : t.verifie ? 'f:' + t.verifie.id : t.id;
-      if (!G.has(k)) G.set(k, {id: t.id, cle: k, nom: t.touche ? t.touche.sujet : '', th: t.th, L: [], touche: t.touche, verifie: null});
-      const g = G.get(k);
-      g.L.push(t);
-      if (!g.verifie && t.verifie) g.verifie = t.verifie;
+      const f = t.verifie || t.voisine,
+        k = t.touche ? 's:' + t.touche.sujet : f ? 'f:' + f.id : t.id;
+      if (!G.has(k)) G.set(k, {id: t.id, cle: k, nom: t.touche ? t.touche.sujet : '', th: t.th, L: [], touche: t.touche});
+      G.get(k).L.push(t);
     });
     const R = [...G.values()].map((g) => {
       const mis = g.L.filter((t) => t.avis === 'non').length,
@@ -456,8 +458,14 @@
         n[t.th] = (n[t.th] || 0) + 1;
       });
       g.th = Object.keys(n).sort((a, c) => n[c] - n[a])[0]; // un sujet n'a qu'un thème : celui de la plupart de ses titres
+      // un sujet (« Assurance auto ») mêle plusieurs histoires : seul le titre montré peut porter la vérification ; une histoire suivie la partage
+      const une = g.L[0],
+        lues = g.L.map((t) => t.verifie).find(Boolean) || null,
+        v = une.verifie || (g.cle.slice(0, 2) === 'f:' ? lues : null);
       return Object.assign(g, {
-        une: g.L[0],
+        une,
+        verifie: v,
+        voisine: v ? null : une.voisine || lues,
         ecarte: mis === g.L.length,
         demande: g.L.map((t) => t.demande).find(Boolean) || '',
         poids: g.L[0].poids + Math.min(2, Math.log2(g.L.length))
@@ -496,5 +504,5 @@
     });
     return [...G.values()].sort((a, c) => c.L.length - a.L.length || c.titres - a.titres || a.nom.localeCompare(c.nom));
   }
-  window.MATIN = {passage, bilan, titres, sujets, sujetDe, sujetDit, sites, touche, verifie, noter, moment, local, ETATS, plat};
+  window.MATIN = {passage, bilan, titres, sujets, sujetDe, sujetDit, sites, touche, verifie, voisine, noter, moment, local, ETATS, plat};
 })();

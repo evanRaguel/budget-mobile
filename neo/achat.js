@@ -206,8 +206,7 @@
     return {passe, lui, deja};
   }
   function legende() {
-    const c = compte(),
-      b = B();
+    const c = compte();
     return (
       '<span><i class="u-b1"></i><b>' +
       c.passe +

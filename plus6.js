@@ -71,11 +71,9 @@
         L.push({
           date: d,
           type: 'prelevement',
-          texte: T.map((x) => x.label.replace(/ \(celui de [^)]*\)$/, '')).join(', '),
+          texte: T.map((x) => x.nu || x.label).join(', '),
           montant: -tot,
-          note: T.map((x) => x.label.replace(/ \(celui de [^)]*\)$/, '') + ' ' + B.eur(x.montant) + (x.sure ? '' : ' (date estimée)')).join(
-            '\n'
-          )
+          note: T.map((x) => (x.nu || x.label) + ' ' + B.eur(x.montant) + (x.sure ? '' : ' (date estimée)')).join('\n')
         });
       });
     }
@@ -658,7 +656,7 @@
       '<div class="msg" style="margin-top:10px"><b>Ta part : ' +
       B.eur0(mien) +
       ' par mois</b>' +
-      (manque ? ' (' + B.plural(manque, 'poste') + ' sans montant, donc pas compté)' : '') +
+      (manque ? ' (' + B.plural(manque, 'poste') + ' sans montant, donc ' + (manque > 1 ? 'pas comptés)' : 'pas compté)') : '') +
       '.' +
       (M2
         ? ' À partir ' +

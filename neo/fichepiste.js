@@ -29,6 +29,12 @@
           ? b.JOURSL[b.wd(d)] + ' ' + b.fj(d)
           : b.fj(d) + (d.slice(0, 4) !== M().today.slice(0, 4) && n > 120 ? ' ' + d.slice(0, 4) : '');
   };
+  // « demain de 3 h à 14 h » : quand appeler, toujours à l'heure de Guadeloupe ; vide si les horaires sont inconnus
+  const plage = (h) =>
+    !h || !h.ouvre
+      ? ''
+      : jour(h.ouvre.d) +
+        (h.ferme && h.ferme.d === h.ouvre.d ? ' de ' + hm(h.ouvre.h) + ' à ' + hm(h.ferme.h) : ' à partir de ' + hm(h.ouvre.h));
   let F = null; // {id, ouvert, suite} ; suite : en mission, ce qui se passe après une étape
 
   /* ---------- les morceaux ---------- */
@@ -50,7 +56,7 @@
     const h = PT().horaires(H);
     if (!h) return '';
     if (h.ouvert) return h.jusque ? "ouvert jusqu'à " + hm(h.jusque.h) : 'ouvert';
-    return h.ouvre ? 'ouvre ' + jour(h.ouvre.d) + ' à ' + hm(h.ouvre.h) : '';
+    return h.ouvre ? 'ouvert ' + plage(h) : '';
   }
   function ouvert(H) {
     // ouvert ou fermé, maintenant, à ton heure
@@ -752,6 +758,7 @@
       quand,
       jour,
       hm,
+      plage,
       bt,
       brancher,
       ouvert,

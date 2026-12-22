@@ -413,11 +413,11 @@ void main(){
     // une image du ciel
     if (!pret() || !Z.vus || Z.vus.length !== Z.n) return;
     profil(Z.entree);
-    // le soleil se tient dans le plus beau morceau de ciel, plutôt à gauche
-    let so = 0.16,
+    // le soleil se tient dans le plus beau morceau de ciel, à droite des montants de l'échelle
+    let so = 0.3,
       mn = 9;
     for (let i = 4; i < LT - 4; i++) {
-      const v = donnees[i * 4 + 2] / 255 + Math.abs(i / LT - 0.17) * 0.16;
+      const v = donnees[i * 4 + 2] / 255 + Math.abs(i / LT - 0.3) * 0.16;
       if (v < mn) {
         mn = v;
         so = (i + 0.5) / LT;
@@ -452,9 +452,10 @@ void main(){
       z = (y(0) / Z.H) * hh,
       mel = (a, b, k) => a.map((q, i) => Math.round(q + (b[i] - q) * k)),
       rgb = (q) => 'rgb(' + q.join() + ')';
-    const nb = 64;
+    const nb = Math.min(LT, Math.ceil(w / 3));
     for (let i = 0; i < nb; i++) {
-      const r = donnees[Math.floor(((i + 0.5) / nb) * LT) * 4] / 255,
+      const p = Math.floor(((i + 0.5) / nb) * LT) * 4,
+        r = (donnees[p] * 0.45 + donnees[p + 2] * 0.55) / 255,
         g = pas(0.1, 0.44, r),
         n = pas(0.36, 0.8, r),
         h0 = mel(mel([14, 72, 156], [78, 104, 128], g), [13, 18, 28], n),

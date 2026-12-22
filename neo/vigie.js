@@ -9,8 +9,7 @@
     e = (s) => B().esc(s),
     P = (v, o) => NEO.prix(v, o),
     P0 = (v) => NEO.prix(v, {rond: 1}),
-    num = (d) => window.TEMPS.num(d),
-    bor = (v, a, b) => Math.max(a, Math.min(b, v));
+    num = (d) => window.TEMPS.num(d);
   const V = [],
     veille = (id, nom, quoi, voir, rejouer, o) => V.push(Object.assign({id, nom, quoi, voir, rejouer}, o || {}));
   NEO.veilleur = veille; // d'autres modules ajoutent le leur
@@ -19,8 +18,7 @@
         .replace(/\s*\([^)]*\)/g, '')
         .trim(),
     min1 = (s) => s.charAt(0).toLowerCase() + s.slice(1),
-    maj1 = (s) => s.charAt(0).toUpperCase() + s.slice(1),
-    enMois = (m) => (/^[ao]/.test(m) ? "d'" : 'de ') + m;
+    maj1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const fois = (n, t) => n + ' fois sur ' + t,
     jr = (n) => B().plural(n, 'jour');
   const QUOT = () => B().QUOTIDIEN,
@@ -1740,8 +1738,7 @@
   );
 
   /* ---------- trier ---------- */
-  const NIV = {urgent: 0, attention: 1, info: 2, bien: 3},
-    POIDS = {urgent: 3, attention: 1.25, info: 1, bien: 0.5};
+  const POIDS = {urgent: 3, attention: 1.25, info: 1, bien: 0.5};
   let der = null,
     R = null;
   const masques = () => NEO.ls('neo-masque') || {};
@@ -2053,7 +2050,6 @@
     const x = NEO.vigie().toutes.find((y) => y.id === id);
     if (!x) return;
     const r = NEO.vigieRejeu(x.v),
-      T = NEO.T,
       G = x.ligne ? {t: 'ligne', i0: x.ligne[0], i1: x.ligne[1], sel: x.ligne[2]} : x.rangs ? {t: 'rang', L: x.rangs} : null;
     NEO.feuille({
       titre: x.titre,
@@ -2184,7 +2180,13 @@
     }
     p.className = 'v-past v-' + x.niveau;
     p.dataset.id = x.id;
-    p.innerHTML = NEO.svg(ICO[x.niveau], 20) + '<span>' + x.titre + '</span>' + NEO.svg(NEO.IC.suite, 15);
+    // sur un écran court, « avant ta paye » s'efface : la ligne juste au-dessus le dit déjà
+    p.innerHTML =
+      NEO.svg(ICO[x.niveau], 20) +
+      '<span>' +
+      x.titre.replace(/ avant ta paye$/, '<i class="v-fin">$&</i>') +
+      '</span>' +
+      NEO.svg(NEO.IC.suite, 15);
     p.hidden = !!window.HORIZON && Math.round(window.HORIZON.S.ct != null ? window.HORIZON.S.ct : window.HORIZON.S.c) !== NEO.T.auj;
     if (window.HORIZON) window.HORIZON.S.zt = null;
   }

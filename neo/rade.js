@@ -3,7 +3,7 @@
   /* La rade du mode phare : le vrai ciel de chez toi à cette minute, la mer, un phare, et tes échéances en bateaux.
    RADE.creer(toile) dessine avec la puce graphique (WebGL 1, sans bibliothèque), RADE.plat(toile) fait la même chose sans elle.
    Rien ici ne connaît tes comptes : l'écran donne des bateaux {genre, sx, jours, teinte, n} et la lumière du moment. */
-  const {sin, cos, tan, sqrt, hypot, max, min, abs, floor, round, exp, pow, PI} = Math;
+  const {sin, cos, tan, sqrt, hypot, max, min, abs, floor, round, pow, PI} = Math;
   const RAD = PI / 180,
     borne = (v, a, z) => min(z, max(a, v)),
     mixe = (a, b, k) => a + (b - a) * k;

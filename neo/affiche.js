@@ -295,14 +295,11 @@
           pas = Z.h / (n + haut - 0.6),
           am = pas * haut,
           f = min(Z.w * 0.032, pas * 0.94);
-        let k = 0;
         D.mois.forEach((m, im) => {
           const q = max(0, min(1, (p * (n + 6)) / 6 - (im / 6) * (n > 14 ? 0.86 : 0.9))),
             y0 = Z.y + am + pas * im - pas * 0.4,
-            debut = k,
             t = n > 1 ? im / (n - 1) : 1,
             N = 31 * 7;
-          k += m.J.length;
           if (q <= 0) return;
           const jour0 = +m.J[0].d.slice(8) - 1;
           g.beginPath();

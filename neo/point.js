@@ -554,14 +554,10 @@
   function poser() {
     // le bouton, à côté des échelles de temps
     suisLa();
-    if ($('n-point') || !$('n-zooms')) return;
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.id = 'n-point';
-    b.className = 'po-bt';
-    b.dataset.act = 'point';
+    const b = $('n-point');
+    if (!b || b._po) return;
+    b._po = true;
     duree(b, NEO.ls('point-duree') || 0);
-    $('n-ici').after(b);
   }
   function duree(b, s) {
     b.innerHTML = NEO.svg(IC.joue, 20) + '<span>Le point<i> du jour' + (s ? ', ' + s + ' s' : '') + '</i></span>';

@@ -6,7 +6,6 @@
 (function () {
   const NEO = window.NEO,
     F = NEO.filtre,
-    C = window.CERVEAU,
     B = () => window.BUDGET,
     $ = (id) => document.getElementById(id);
   const e = (s) => B().esc(s),

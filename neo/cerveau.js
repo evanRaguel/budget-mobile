@@ -99,7 +99,7 @@
     s = s
       .replace(/(^|[^\d])(20\d\d)-(\d\d)-(\d\d)(?!\d)/g, '$1 @$2x$3x$4 ')
       .replace(
-        /(^|[^\d])(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4}|\d{2})(?!\d)/g,
+        /(^|[^\d])(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?!\d)/g,
         (m, a, d, mo, y) => a + ' @' + (y.length === 2 ? '20' + y : y) + 'x' + p2(mo) + 'x' + p2(d) + ' '
       )
       .replace(/(^|[^\d])(\d{1,2})\/(20\d\d)(?!\d)/g, (m, a, mo, y) => a + ' ' + (NMOIS[+mo - 1] || '') + ' ' + y + ' ')
@@ -152,7 +152,6 @@
       cur = M.cur,
       P = [],
       fin = (m) => m + '-' + p2(b.dim(m)),
-      moisDe = (d) => d.slice(0, 7),
       plusM = (m, k) => {
         let x = m;
         for (let i = 0; i < Math.abs(k); i++) x = k > 0 ? b.nextM(x) : b.prevM(x);
@@ -1244,7 +1243,18 @@
     /\b(pourquoi|conseill\w*|ton avis|tu penses|tu en penses|devrais|dois je|faut il|il faut que|vaut il mieux|le mieux|meilleur\w* (?:facon|moyen|solution|choix)|comment (?:faire|je fais|je peux|puis je|gagner|eviter|economiser|reduire|payer moins|negocier)|explique\w*|ca vaut le coup|est ce une bonne|bonne idee|strategie|que faire|quoi faire)\b|\bje dois (?!combien|encore|rendre|rembourser|payer|quoi|a )\w{2,}(?:er|ir|re|oir)\b/;
   function comprendre(q, prec, o) {
     const c = comprendre0(q, prec, o || {});
-    return c || (NEO.gains && NEO.gains.secours(norm(q), q)) || (NEO.contrats && NEO.contrats.secours(lue(q), q)) || null;
+    // un mot du dictionnaire, tout seul, qu'aucune opération ne porte : on l'explique au lieu de répondre « rien trouvé »
+    if (c && c.m === 'depense' && c.mots.length && !c.ents.length && NEO.mots) {
+      const x = NEO.mots.secours(norm(q), q);
+      if (x && !filtrer(c).length) return x;
+    }
+    return (
+      c ||
+      (NEO.gains && NEO.gains.secours(norm(q), q)) ||
+      (NEO.contrats && NEO.contrats.secours(lue(q), q)) ||
+      (NEO.mots && NEO.mots.secours(norm(q), q)) ||
+      null
+    );
   }
   // tes mots à toi, appris une fois (« clopes » = tabac) : remplacés avant toute lecture, chez toi comme chez Claude
   const appris = (s) => {
@@ -1264,6 +1274,8 @@
       s0 = lue(q),
       brut = s0.trim();
     if (!brut) return null;
+    const mt = NEO.mots && NEO.mots.lire(norm(q), q);
+    if (mt) return mt;
     const vl = NEO.valise && NEO.valise.lire(s0, q);
     if (vl) return vl;
     const af = NEO.autrefois && NEO.autrefois.lire(s0, q);
@@ -1395,6 +1407,10 @@
     if (/\b(m a|m ont|t a) \w+|\b(de la part|recu de|venant)\b/.test(s0) && RECU.test(s0)) c.sens = 'recu';
     if (/\b(j ai|je lui ai|lui ai|j avais|je) (?:deja )?(?:donne|envoye|vire|verse|rembourse|rendu|prete|file)\b/.test(s0)) c.sens = 'dep';
     c.m = mesurer(pr.s, c, M);
+    if (c.m === 'dernier' && / (?:derniers|dernieres) /.test(' ' + s0 + ' ')) {
+      c.plu = 1; // « mes dernières opérations » : la liste, pas une seule
+      if (/ (?:depenses|achats|paiements) /.test(' ' + s0 + ' ')) c.depSeul = 1;
+    }
     if (
       (c.etranger && (!c.m || c.m === 'depense')) ||
       (c.ignores.length &&
@@ -2392,7 +2408,7 @@
       M = NEO.M,
       recu = c.sens === 'recu',
       per = c.per[0] || null;
-    let L = filtrer(c, per).filter((x) => (recu ? x.v > 0 : vide(c) ? true : x.v < 0));
+    let L = filtrer(c, per).filter((x) => (recu ? x.v > 0 : c.depSeul ? x.v < 0 : vide(c) || (c.plu && c.type) ? true : x.v < 0));
     if (!L.length) L = filtrer(c, per);
     if (!L.length)
       return {
@@ -2415,7 +2431,38 @@
             )
           : 0,
       sal = c.ents.some((x) => x.salaire),
+      liste = (c.plu || c.n > 1) && L.length > 1 ? L.slice(-(c.n || 8)) : null,
       ouV = d.ville && !d.nom.includes(d.ville) ? ' ' + aVille(d.ville) : '';
+    if (liste) {
+      const so = -b.sum(liste, (x) => Math.min(0, x.v)),
+        en = b.sum(liste, (x) => Math.max(0, x.v));
+      return {
+        gros: recu ? en : so || en,
+        phrase:
+          (vide(c)
+            ? 'Tes ' + liste.length + ' dernières ' + (c.depSeul ? 'dépenses' : 'opérations')
+            : 'Les ' + liste.length + ' dernières fois ' + sujet(c, recu)) +
+          ', depuis ' +
+          dateDe(liste[0]) +
+          ' : ' +
+          [so ? '<b>' + P(so) + '</b> payés' : '', en ? '<b>' + P(en) + '</b> reçus' : ''].filter(Boolean).join(' et ') +
+          '.',
+        cles: [
+          ['La plus récente', P(Math.abs(d.v)), e(d.nom.split(' — ')[0]) + ', ' + j],
+          ['En tout', fois(L.length), 'depuis ' + b.fml(L[0].date.slice(0, 7))]
+        ],
+        ops: L.slice().reverse(),
+        opsVu: liste.length,
+        jour: d.date,
+        suites: vide(c)
+          ? [['Ce mois-ci', avec(c, {m: 'depense', per: [mPer(M.cur)], n: null, plu: 0, depSeul: 0})]]
+          : [
+              ['Combien en tout ?', avec(c, {m: 'depense', per: [toutPer()], n: null, plu: 0})],
+              ['Mois par mois', avec(c, {m: 'evolution', n: null, plu: 0})]
+            ],
+        n: L.length
+      };
+    }
     return {
       gros: Math.abs(d.v),
       phrase: sal
@@ -2445,8 +2492,8 @@
           : [],
       cles: [
         ['En tout', fois(L.length), 'depuis ' + b.fml(L[0].date.slice(0, 7))],
-        ['Total', P0(b.sum(L, (x) => Math.abs(x.v))), '']
-      ],
+        vide(c) ? null : ['Total', P0(b.sum(L, (x) => Math.abs(x.v))), ''] // sans sujet, payé et reçu ne s'additionnent pas
+      ].filter(Boolean),
       ops: L.slice().reverse(),
       opsVu: c.n || 6,
       jour: d.date,
@@ -2825,8 +2872,6 @@
       .sort((x, y) => Math.abs(y.d) - Math.abs(x.d));
   }
   const auJour = (L, per, k) => {
-    const m0 = per.a.slice(0, 7),
-      b = B();
     return L.filter((x) => {
       const j = window.TEMPS.num(x.date < per.a ? per.a : x.date) - window.TEMPS.num(per.a);
       return j < k;
@@ -3978,7 +4023,6 @@
   };
   REP.decouvert = (c) => {
     const b = B(),
-      M = NEO.M,
       T = NEO.T,
       per = c.per[0] || toutPer(),
       [i0, i1] = plageJ(per),
@@ -4122,7 +4166,6 @@
   REP.acheter = (c) => {
     const b = B(),
       M = NEO.M,
-      T = NEO.T,
       v = c.prix,
       F = M.fdm,
       r = b.r2(F.reste - v),
@@ -4272,8 +4315,7 @@
       parM = c.par === 'semaine' ? (v * 52) / 12 : c.par === 'jour' ? (v * 365.25) / 12 : c.par === 'an' ? v / 12 : v,
       un = !c.par,
       t = M.traj,
-      base = M.plan.base.v,
-      reel = M.plan.reel || M.proj.reel;
+      base = M.plan.base.v;
     if (un) {
       const x = REP.acheter(Object.assign({}, c, {m: 'acheter', mots: []}));
       x.phrase = x.phrase

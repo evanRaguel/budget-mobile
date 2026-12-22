@@ -318,7 +318,6 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
       const R = neuf(),
         b = B(),
         num = window.TEMPS.num,
-        d0 = O[0].j,
         an = (iso) => {
           const y = +iso.slice(0, 4),
             a = num(y + '-01-01');
@@ -505,7 +504,6 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
     postes(W, Ht) {
       const R = neuf(),
         G = parCle((x) => x.cat),
-        b = B(),
         max = W > 600 ? 24 : 14,
         C = Object.keys(G).sort((x, y) => G[y].length - G[x].length),
         tete = C.slice(0, max),
@@ -1363,9 +1361,10 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
     });
     const t = $('x-tete'),
       p = $('x-pied'),
+      cote = NEO.couche(), // téléphone couché : la spirale tient à droite du texte
       gr = S.L > 700,
-      x0 = gr ? (innerWidth >= 900 ? 140 : 20) : 12,
-      y0 = t.offsetTop + t.offsetHeight + 4,
+      x0 = cote ? t.offsetLeft + t.offsetWidth + 8 : gr ? (innerWidth >= 900 ? 140 : 20) : 12,
+      y0 = cote ? 52 : t.offsetTop + t.offsetHeight + 4,
       y1 = p.offsetTop - 8,
       av = zone;
     zone = {x: x0, y: y0, w: S.L - x0 - (gr ? 20 : 12), h: Math.max(180, y1 - y0)};
@@ -1499,6 +1498,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
         ? '<small>' + P(R0.projets + R0.dettes, {rond: 1}) + ' de projets et dettes à part, ' + P(R0.recu, {rond: 1}) + ' reçus</small>'
         : '');
     $('x-puces').innerHTML = F.pucesHTML();
+    if (innerHeight <= 640) redimensionner(); // ici la place des puces dépend de ce qu'elles contiennent
     const lib = F.liste('grp').filter((x) => !F.etat().ents.some((n) => n.t === 'cat')),
       G = {};
     lib.forEach((x) => {

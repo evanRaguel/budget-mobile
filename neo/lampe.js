@@ -167,6 +167,11 @@
     } else if (L.permis && Math.abs(t.clientX - L.dx) + Math.abs(t.clientY - L.dy) < 12) return;
     L.permis = false;
     eclairer(t.clientX, t.clientY, true);
+    if (ev.type === 'touchstart') ev.stopImmediatePropagation();
+  }
+  // dans le noir, le doigt éclaire et rien d'autre : ni la mer, ni l'île, ni un graphique ne doit le sentir
+  function sourd(ev) {
+    if (L.on && ev.pointerType !== 'mouse' && !horsLampe(ev.target) && !eclaire(ev.clientX, ev.clientY)) ev.stopImmediatePropagation();
   }
   function souris(ev) {
     if (ev.pointerType !== 'mouse' || horsLampe(ev.target)) return;
@@ -260,6 +265,7 @@
   /* ---------- 5. les gestes ---------- */
   function brancher() {
     addEventListener('pointerdown', appuyer, {passive: true, capture: true});
+    addEventListener('pointerdown', sourd, {passive: true, capture: true});
     addEventListener(
       'pointermove',
       (ev) => {

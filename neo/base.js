@@ -163,8 +163,7 @@
   }
   // regrouper par clé et trier par dépense : [{cle, v, nb, L}]
   function grouper(L, f) {
-    const b = B(),
-      G = {};
+    const G = {};
     L.forEach((x) => {
       const k = f(x);
       if (k == null || k === '') return;
@@ -296,14 +295,15 @@
           c.X = X;
           c.at = Date.now();
           NEO.ls('neo-c-' + nom, {at: c.at, X});
-          if (change)
-            c.E.forEach((f) => {
-              try {
-                f(X);
-              } catch (x) {
-                console.error(x);
-              }
-            });
+          if (!change) return;
+          c.E.forEach((f) => {
+            try {
+              f(X);
+            } catch (x) {
+              console.error(x);
+            }
+          });
+          if (NEO.tiroirs) setTimeout(() => NEO.tiroirs.remplir(null, 1), 60); // les noms des tiroirs citent ces fichiers
         })
         .catch(() => {})
         .then(() => {

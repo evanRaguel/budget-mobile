@@ -66,7 +66,6 @@
     dernPouls = -9,
     ondes = [],
     vols = [],
-    T0 = 0,
     GR = [],
     grAt = 0; // S sources, F celles du thème, LX lieux, A trajets
   const E = {L: 0, H: 0, d: 1, cam: {}, ondes: [0, 0, 0, 0], but: null, T: 0, trace: 1.01, ep: 2};
@@ -193,15 +192,18 @@
   }
 
   /* ---------- la caméra ---------- */
-  const large = () => I.L >= 900,
+  const large = () => I.L >= 900 || NEO.couche(),
     R0 = () => (large() ? Math.min((I.L - 148) * 0.36, I.H * 0.44) : Math.min(I.L * 0.62, I.H * 0.4));
+  let basT = 0,
+    basV = null; // le bas du titre, mesuré puis suivi en douceur
   function cadrer() {
     const c = E.cam;
     c.lat = I.lat;
     c.lon = I.lon;
     c.R = R0() * I.z;
     c.cx = large() ? 148 + (I.L - 148) * 0.57 : I.L * 0.5;
-    c.cy = I.H * (large() ? 0.47 : 0.49);
+    // sur un téléphone, les traits partent sous le titre : ils ne barrent jamais une phrase
+    c.cy = large() ? I.H * 0.47 : Math.max(I.H * 0.49, Math.min((basV || 0) + R0() * 0.7, I.H * 0.62));
     c.H = I.H;
   }
   const court = (a, b) => {
@@ -275,6 +277,14 @@
           ? reste + ' à recroiser.'
           : '';
     $('mo-centre').hidden = !ailleurs();
+    titre();
+  }
+  function titre() {
+    const t = $('mo-tete'),
+      b = t ? t.offsetTop + t.offsetHeight : 0;
+    if (b === basT) return;
+    basT = b;
+    reveiller();
   }
   function themes() {
     const z = $('mo-themes'),
@@ -687,6 +697,7 @@
     [...$('mo-noms').children].forEach((n) => {
       n._l = 0;
     });
+    titre();
   }
   function ciel() {
     const t = Date.now(),
@@ -704,6 +715,11 @@
   const actif = () => I.visible && NEO.espace === 'agent' && !document.hidden;
   function avancer(dt, ms) {
     let b = false;
+    if (basV == null || NEO.reduit || Math.abs(basT - basV) < 0.5) basV = basT;
+    else {
+      basV += (basT - basV) * (1 - Math.exp(-dt * 6));
+      b = true;
+    }
     if (I.vol) {
       const v = I.vol;
       v.t += dt;
@@ -779,15 +795,16 @@
       boucle = requestAnimationFrame(image);
       return;
     }
-    const dt = dernier ? Math.min(0.1, (ms - dernier) / 1000) : 0.016;
+    const duree = dernier ? (ms - dernier) / 1000 : 0,
+      dt = duree ? Math.min(duree > 0.25 ? 0.25 : 0.1, duree) : 0.016;
     dernier = ms;
     const b = avancer(dt, ms);
     peindre(ms);
-    if (SC && calme < 9000) {
-      if (dt > 0.03) lents++;
+    if (SC && (calme < 9000 || duree > 0.1)) {
+      if (dt > 0.03) lents += NEO.lenteur(duree, I.q <= 0.5);
       else if (lents) lents -= 0.3;
       if (lents > 16 && I.q > 0.5) {
-        I.q = Math.max(0.5, I.q * 0.82);
+        I.q = Math.max(0.5, I.q * (duree > 0.25 ? 0.5 : 0.82));
         lents = 0;
         mesurer();
       }
@@ -799,9 +816,7 @@
     I.touche = performance.now();
     if (!boucle && actif() && S.length) boucle = requestAnimationFrame(image);
   }
-  let COTES = null,
-    platAt = 0,
-    plan = null;
+  let COTES = null;
   function aPlat(K) {
     // sans 3D : la même Terre en deux dimensions, mêmes places, mêmes traits
     const c = cv.getContext('2d'),
@@ -1194,7 +1209,6 @@
         .map((m) => ({m, n: X().sans(M, m, [id])})),
       perd = P.filter((p) => p.n.verdict !== 'sur' && p.m.verdict === 'sur'),
       tombe = P.filter((p) => p.n.verdict === 'gardee'),
-      l = lieu(s),
       u = s.L.map((x) => x.u).find((x) => /^https:/.test(x || ''));
     NEO.feuille({
       titre: B().esc(s.nom),
@@ -1362,7 +1376,7 @@
     }, 60000);
   }
   function film() {
-    if (NEO.reduit || window.SANSFILM) {
+    if (NEO.reduit || window.SANSFILM || NEO.filmVu('agent')) {
       finFilm();
       E.trace = 1.01;
       I.lat = DEPART.lat;

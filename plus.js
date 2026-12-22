@@ -714,7 +714,9 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       resume += B.row(
         "Encore prévu d'ici la fin du mois",
         B.eur(prevu),
-        futur.length ? B.plural(futur.length, 'paiement') + ' connus (prélèvements habituels, échéances, dettes)' : 'aucun paiement connu'
+        futur.length
+          ? B.plural(futur.length, 'paiement connu', 'paiements connus') + ' (prélèvements habituels, échéances, dettes)'
+          : 'aucun paiement connu'
       );
     let detail = '';
     if (CALSEL && CALSEL.slice(0, 7) === m) {
@@ -1195,7 +1197,6 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         avant = d < M.payDate;
       let paye = M.payDate;
       while (B.addDays(paye, 0) && B.mdate(B.nextM(paye.slice(0, 7)), jp) <= d) paye = B.mdate(B.nextM(paye.slice(0, 7)), jp);
-      const sem = Math.max(1, Math.ceil(B.diffDays(M.today, d) / 7));
       const memeJour = !avant && B.diffDays(paye, d) <= 3;
       h += B.row(
         B.esc(B.nomDu(e)),
@@ -1212,7 +1213,11 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
                 ' : mets ' +
                 B.eur(mt) +
                 " de côté dès la paye d'avant, une paye peut arriver en retard</span>"
-              : 'pris sur la paye du ' + B.fj(paye) + ' · soit ' + B.eur(mt / sem) + " par semaine d'ici là")
+              : 'pris sur la paye du ' +
+                B.fj(paye) +
+                ' · soit ' +
+                Math.round((mt / Math.max(1, M.salaireMois(paye.slice(0, 7)))) * 100) +
+                ' % de cette paye')
       );
     });
     if (P.length)
@@ -1569,7 +1574,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         '" style="margin-top:8px">supprimer ce coffre</button></div></details></div>';
     });
     if (!L.length) h += '<p class="note">Aucun coffre pour l\'instant. Commence par un des trois ci-dessous.</p>';
-    const urgence = B.r2(M.plan.env + B.sum(M.rec, (r) => r.montant));
+    const urgence = B.moisNormal(M); // le même mois de dépenses que le coussin de « Mon cap »
     h +=
       '<div class="chips"><button type="button" data-cp="urgence">Fonds d\'urgence (' +
       B.eur0(urgence) +
@@ -1842,7 +1847,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
               B.MOISL[+m1.slice(5, 7) - 1] +
               ' et ' +
               B.MOISL[+M.cur.slice(5, 7) - 1] +
-              ' (extrapolé)'
+              ' (compté au même rythme jusqu’à la fin du mois)'
             : 'depuis ton premier plein',
         entretien,
         totEntretien: tot('Entretien voiture'),
@@ -1872,7 +1877,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       B.row(
         'Entretien et réparations',
         B.eur(G.entretien),
-        B.eur(G.totEntretien) + ' payés depuis que tu roules tous les jours avec (' + B.fml(G.debut.slice(0, 7)) + '), ramenés au mois'
+        B.eur(G.totEntretien) + ' payés depuis que tu roules tous les jours (' + B.fml(G.debut.slice(0, 7)) + '), ramenés au mois'
       ) +
       B.row('Contrôle technique', B.eur(G.ctMois), B.eur0(G.ct) + ' tous les 2 ans (estimation, à corriger)');
     h += B.row(
@@ -1917,7 +1922,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   }
   WHY.voiture = () => ({
     t: 'Comment je calcule le coût de ta ' + B.PERSO.voiture,
-    h: "<p>Assurance : ton prélèvement prévu. Essence : ton usage actuel, moyenne des 2 derniers mois complets et du mois en cours extrapolé. Entretien : tout ce que tu as payé en entretien et réparations depuis que tu roules tous les jours avec (premier mois d'une suite sans trou d'au moins 30 € d'essence par mois), ramené au mois. Les pleins isolés d'avant ne comptent pas. Contrôle technique : ton montant, réparti sur 24 mois.</p><p class=\"note\">Pas compté : la valeur de la voiture qui baisse chaque année, et les amendes.</p>"
+    h: "<p>Assurance : ton prélèvement prévu. Essence : ton usage actuel, moyenne des 2 derniers mois complets et du mois en cours extrapolé. Entretien : tout ce que tu as payé en entretien et réparations depuis que tu roules tous les jours (premier mois d'une suite sans trou d'au moins 30 € d'essence par mois), ramené au mois. Les pleins isolés d'avant ne comptent pas. Contrôle technique : ton montant, réparti sur 24 mois.</p><p class=\"note\">Pas compté : la valeur de la voiture qui baisse chaque année, et les amendes.</p>"
   });
 
   /* ================= 13. plan sur 12 mois avec événements ================= */
@@ -2397,7 +2402,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       'https://www.banque-france.fr/fr/statistiques/taux-et-cours/taux-de-change-parites-quotidiennes-2026-12-18'
     ]
   };
-  const pc = (x) => String(Math.round(x * 1000) / 10).replace('.', ',') + ' %';
+  const pc = (x) => (Math.round(x * 1000) < 0 ? '−' : '') + String(Math.abs(Math.round(x * 1000)) / 10).replace('.', ',') + ' %';
   const deMois = (m) => (/^[aeiou]/.test(B.fml(m)) ? "d'" : 'de ') + B.fml(m);
   const sources = (L) =>
     '<p class="note">Sources : ' +
@@ -2496,8 +2501,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   function renderVraie(M) {
     const el = card('cap', 'p-vrai', {wide: true, after: '#p-2034'});
     const V = trajVraie(M),
-      T = V.T,
-      h0 = B.fml(T.months[V.fin]);
+      T = V.T;
     let h =
       '<h2>Ta trajectoire en vrai : inflation, impôt, intérêts' +
       why('vraie') +
@@ -2888,6 +2892,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         fin: p.fin,
         inconnu: p.inconnu,
         plusTard: p.plusTard,
+        uneFois: !p.mois, // une aide ou une prime versée une seule fois n'est pas « par an »
         attendu: p.attendu,
         parHeure: p.parHeure
       }));
@@ -2909,9 +2914,11 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       B.eur0(B.sum(ok, (x) => x.gainAn)) +
       '</div><small>si tout marche</small></div><div class="kpi"><span>Espéré</span><div class="num">' +
       B.eur0(tot) +
-      '</div><small>en tenant compte des chances</small></div><div class="kpi"><span>À faire ce mois-ci</span><div class="num">' +
+      '</div><small>en tenant compte des chances</small></div><div class="kpi"><span>À faire d’ici un mois</span><div class="num">' +
       urg.length +
-      '</div><small>avec une date limite</small></div></div>';
+      '</div><small>' +
+      (urg.length ? 'avec une date limite, la première le ' + B.fj(urg.map((x) => x.fin).sort()[0]) : 'aucune date limite proche') +
+      '</small></div></div>';
     h += '<div class="m12">';
     ok.forEach((x, i) => {
       h +=
@@ -2924,8 +2931,8 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         '</b><div class="ev"><div>' +
         B.eur0(x.gainAn) +
         ' si ça marche · ' +
-        Math.round(x.cert * 10) +
-        ' chances sur 10 · ' +
+        (window.NEO && window.NEO.tresor ? window.NEO.tresor.chances(x.cert) : Math.round(x.cert * 10) + ' sur 10') +
+        ' · ' +
         (x.effort >= 600 ? Math.round(x.effort / 60) + ' h par an' : x.effort + ' min') +
         (x.fin ? ' · <b>avant le ' + B.fj(x.fin) + '</b>' : '') +
         '</div>' +
@@ -2944,7 +2951,8 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
               B.esc(x.titre) +
               '</span><b>' +
               B.eur0(x.gainAn) +
-              '/an</b><div class="ev"><div>' +
+              (x.uneFois ? ' une fois' : '/an') +
+              '</b><div class="ev"><div>' +
               B.esc(x.action || x.plusTard) +
               '</div></div></div>'
           )
@@ -3037,7 +3045,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         if (vus[l.id]) return;
         vus[l.id] = 1;
         const x = P.lettre(M, l.id, p);
-        if (x) R.push({id: x.id, titre: x.titre, objet: x.objet, corps: x.corps, liens: p.sources});
+        if (x) R.push({id: x.id, titre: x.titre, objet: x.objet, corps: x.corps, quand: x.quand, liens: p.sources});
       });
     });
     return R;
@@ -3053,7 +3061,8 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       h += B.det(
         '<b>' + B.esc(x.titre) + '</b>',
         '',
-        '<p class="mini">Objet : ' +
+        (x.quand ? '<div class="msg" style="margin-bottom:8px"><b>Quand l’envoyer :</b> ' + B.esc(x.quand) + '</div>' : '') +
+          '<p class="mini">Objet : ' +
           B.esc(x.objet) +
           '</p><pre class="lettre">' +
           B.esc(x.corps) +
@@ -3316,9 +3325,11 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     let h = '<h2>Toi et les autres</h2><p class="note">Comparé aux chiffres officiels de l\'Insee.</p>';
     h +=
       B.row(
-        'Part de tes revenus mise de côté',
-        pc(taux),
-        'sur ' + ms.map((m) => B.MOISL[+m.slice(5, 7) - 1]).join(', ') + ' · Français : 17,4 %'
+        taux < 0 ? 'Dépensé en plus de ce que tu as reçu' : 'Part de tes revenus mise de côté',
+        taux < 0 ? pc(-taux) : pc(taux),
+        'sur ' +
+          B.etListe(ms.map((m) => B.MOISL[+m.slice(5, 7) - 1])) +
+          ' · en moyenne, les Français mettent de côté 17,4 % de leurs revenus'
       ) +
       B.row(
         "Ton argent net aujourd'hui",
@@ -3331,11 +3342,11 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       );
     if (taux < 0)
       h +=
-        '<p class="mini">Négatif : sur ces 3 mois, tu as dépensé plus que tu n\'as reçu (' +
+        '<p class="mini">Sur ces 3 mois : ' +
         B.eur0(dep) +
-        ' contre ' +
+        ' dépensés pour ' +
         B.eur0(rev) +
-        ').</p>';
+        ' reçus. La différence venait de ton épargne.</p>';
     h +=
       '<p>' +
       (quand
@@ -3371,7 +3382,10 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     add($('lede'), 'reste');
     const tot = document.querySelector('#fdm .row.tot .l');
     add(tot, 'reste');
-    document.querySelectorAll('#mkpis .kpi > span').forEach((s, i) => add(s, 'k' + i));
+    document.querySelectorAll('#mkpis .kpi > span').forEach((s, i) => {
+      add(s, 'k' + i);
+      s.classList.add('k-pq');
+    });
     add(document.querySelector('#plan h2'), 'tenable');
     add(document.querySelector('#traj h2'), 'traj');
   }

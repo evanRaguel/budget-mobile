@@ -202,6 +202,7 @@
       groupe: groupeDe(v),
       mois,
       unique: b.n(v.impact_unique),
+      plafond: b.n(v.plafond_an), // une aide qui s'arrête à tant par an, même versée tous les mois
       cert: v.certitude != null ? b.n(v.certitude) : s[0] != null ? s[0] : ty === 'gain' ? 0.5 : ty === 'economie' ? 0.6 : 0.2,
       effort: v.effort_min != null ? b.n(v.effort_min) : s[1] || 30,
       debut: jourDe(v.debut),
@@ -302,7 +303,8 @@
     const fin = B().addDays(M.today, AN),
       u = p.gainDu && !p.mois && p.gainDu >= fin ? 0 : p.unique,
       v = versements(M, p, d);
-    return p.mois && !v.n ? 0 : B().r2(u + v.n * p.mois);
+    const t = p.mois && !v.n ? 0 : B().r2(u + v.n * p.mois);
+    return p.plafond ? Math.min(t, p.plafond) : t;
   }
   function calcul(M, p, d0) {
     // la phrase qui refait le compte
@@ -312,7 +314,15 @@
     if (v.n) L.push(b.eur(p.mois) + ' × ' + v.n + (v.n > 1 ? ' versements' : ' versement') + ', du ' + jma(v.du) + ' au ' + jma(v.au));
     if (p.unique > 0) L.push((L.length ? 'plus ' : '') + b.eur(p.unique) + ' en une fois');
     if (p.unique < 0) L.push('moins ' + b.eur(-p.unique) + ' à payer au départ');
-    return L.join(', ') + (L.length && (v.n > 1 || L.length > 1) ? ' = ' + b.eur(gain(M, p, d0)) : '');
+    const plein = p.plafond && b.r2(p.unique + v.n * p.mois) > p.plafond;
+    return (
+      L.join(', ') +
+      (plein
+        ? ', arrêté à ' + b.eur(p.plafond) + " par an, le maximum de l'aide"
+        : L.length && (v.n > 1 || L.length > 1)
+          ? ' = ' + b.eur(gain(M, p, d0))
+          : '')
+    );
   }
   const jma = (d) => {
     const b = B();

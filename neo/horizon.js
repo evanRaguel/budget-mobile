@@ -79,6 +79,7 @@
       MER &&
       MER.monter($('n-mer'), {
         calme: NEO.reduit,
+        lenteur: NEO.lenteur,
         avant: pas,
         surImage: dessus,
         perdu: () => {
@@ -121,8 +122,8 @@
   }
   function mesurer() {
     S.L = document.documentElement.clientWidth || innerWidth;
-    S.H = Math.max(420, (cd && cd.clientHeight) || innerHeight);
-    S.Hh = Math.max(420, $('n-heros').offsetHeight || innerHeight);
+    S.H = Math.max(240, (cd && cd.clientHeight) || innerHeight);
+    S.Hh = Math.max(240, $('n-heros').offsetHeight || innerHeight);
     const rg = $('n-regle');
     S.sol = rg && rg.offsetTop ? rg.offsetTop : S.Hh - 172;
     S.d = Math.min(devicePixelRatio || 1, 2);
@@ -130,10 +131,26 @@
       cd.width = Math.round(S.L * S.d);
       cd.height = Math.round(S.H * S.d);
     }
-    S.bx = S.L > 900 ? 0.42 : 0.38;
+    S.couche = NEO.couche();
+    S.bx = S.couche ? 0.62 : S.L > 900 ? 0.42 : 0.38;
+    S.mat = bor(S.H * 0.138, S.couche ? 60 : S.H < 600 ? 66 : 84, 150); // la hauteur du bateau
+    const dk = $('n-dock');
+    S.bord = dk && (S.couche || S.L > 899) ? dk.offsetLeft + dk.offsetWidth + 12 : 6; // à gauche, la place de la barre
+    texte();
     S.cle = '';
     cleB = '';
     S.zt = null;
+  }
+  // le bas du texte et de son alerte : la voile du bateau reste dessous
+  function texte() {
+    const t = document.querySelector('.n-ciel'),
+      j = S.ct != null ? S.ct : S.c;
+    if (!t || NEO.espace !== 'maintenant' || (S.T && Math.round(j) !== S.T.auj)) return; // l'alerte n'est là qu'aujourd'hui : la hauteur de l'eau ne bouge pas quand on voyage
+    S.tx = 0;
+    [...t.children].forEach((e) => {
+      if (e.offsetHeight && t.offsetLeft + e.offsetLeft + e.offsetWidth > S.L * S.bx - S.mat * 0.5)
+        S.tx = Math.max(S.tx, t.offsetTop + e.offsetTop + e.offsetHeight);
+    });
   }
   function reveiller() {
     if (simple) {
@@ -166,7 +183,13 @@
     let j0 = S.c - S.bx * w;
     if (w >= N) j0 = (N - w) / 2;
     else j0 = bor(j0, -0.05 * w, N - 1 - 0.95 * w);
-    const base = {plong: 0, dore: 0, zero: z0, haut: Math.max(0.475 * f, z0 - 0.4), hz: 0.405 * f, prof: 0, barque: 1, regle: 1, j0, w};
+    // la voile reste sous le texte et son alerte, tant que la courbe garde assez de hauteur pour se lire
+    const haut = Math.max(
+      (S.couche ? 0.4 : 0.475) * f,
+      z0 - 0.4,
+      S.txv ? Math.min((S.txv + 6 + S.mat * 0.9) / H, z0 - (H < 600 ? 98 : 118) / H) : 0
+    );
+    const base = {plong: 0, dore: 0, zero: z0, haut, hz: (S.couche ? 0.33 : 0.405) * f, prof: 0, barque: 1, regle: 1, j0, w};
     if (NEO.espace === 'explorer') return Object.assign(base, {plong: -0.62, prof: 0, haut: 0.62, zero: 1.02, barque: 0, regle: 0}); // on lève les yeux : le ciel, puis la mer quand on descend
     if (NEO.espace === 'futur') {
       const a = T ? T.auj - 40 : 0,
@@ -253,19 +276,18 @@
     const y = V.zero - (((V.zero - V.haut) * v) / S.vm) * S.g;
     return v < 0 ? Math.min(V.zero + 0.045, V.zero + (((V.zero - V.haut) * -v) / S.vm) * 0.6) : y;
   };
-  function vAu(x) {
-    const V = S.V,
-      k = bor((x - V.j0) / V.w, 0, 1) * (va.length - 1),
-      i = Math.floor(k),
-      j = Math.min(va.length - 1, i + 1);
-    return mixe(va[i], va[j], k - i);
-  }
+
   // une image de plus : fait avancer le voyage, puis règle la scène
   function pas(dt) {
     if (!S.T) return false;
     const T = S.T,
       N = T.N;
     let bouge = false;
+    if (S.txv == null || NEO.reduit || S.g < 0.05 || Math.abs(S.tx - S.txv) < 0.5) S.txv = S.tx;
+    else {
+      S.txv += (S.tx - S.txv) * (1 - Math.exp(-dt * 6));
+      bouge = true;
+    }
     if (S.ct != null) {
       const f = NEO.reduit ? 1 : 1 - Math.exp(-dt * 6.5);
       S.c += (S.ct - S.c) * f;
@@ -452,7 +474,6 @@
     const T = S.T;
     if (T.rep) return T.rep;
     const M = T.M,
-      b = B(),
       L = [];
     let dett = null;
     (M.D.echeances || [])
@@ -503,6 +524,11 @@
   function zones() {
     const y = scrollY || 0;
     if (!S.zt || S.zy !== y) {
+      if (!S.zt) {
+        const h = S.tx;
+        texte();
+        if (S.tx !== h) reveiller();
+      }
       S.zy = y;
       S.zt = [];
       S.zp = [];
@@ -519,7 +545,8 @@
               S.zp.push([q.left + q.width / 2, q.top + q.height / 2, q.width / 2 + 6, Math.max(24, q.height / 2 + 4)]);
           }
         });
-        if (S.L < 700 && S.zt.length) S.zt.push([0, 0, S.L, Math.max(...S.zt.map((z) => z[1] + z[3]))]);
+        if (S.couche) S.zt.push([0, 0, S.L, 54]);
+        else if (S.L < 700 && S.zt.length) S.zt.push([0, 0, S.L, Math.max(...S.zt.map((z) => z[1] + z[3]))]);
       }
     } // sur téléphone, aucune étiquette ne monte dans l'en-tête
     const L = S.zt.slice();
@@ -546,7 +573,7 @@
     for (let k = 0; k < (o.rangs || 9); k++) {
       // à chaque étage : au-dessus de son point, sinon à sa droite, sinon à sa gauche
       for (const g of [l / 2, 14, l - 14]) {
-        const x0 = bor(x - g, S.L > 900 ? 128 : 6, S.L - l - 6);
+        const x0 = bor(x - g, S.bord, S.L - l - 6);
         if (x < x0 - 30 || x > x0 + l + 30) continue; // trop loin de son point : elle ne dirait plus de qui elle parle
         if (S.occ.some((r) => x0 < r[0] + r[2] + 4 && x0 + l + 4 > r[0] && y0 < r[1] + r[3] + 3 && y0 + h + 3 > r[1])) continue;
         S.occ.push([x0, y0, l, h]);
@@ -666,11 +693,15 @@
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
       ctx.fillStyle = 'rgba(255,255,255,.92)';
-      const xe = L > 900 ? 132 : 12;
+      const xe = S.bord + (L > 900 ? 4 : 6);
       const p = echelle(S.vm);
       for (let v = p; v < S.vm; v += p) {
         const y = Yv(v);
-        if (y > V.hz * H - plong + 22 && y < zy - 14) {
+        if (
+          y > V.hz * H - plong + 22 &&
+          y < zy - 14 &&
+          !S.zt.some((z) => xe < z[0] + z[2] && xe + 40 > z[0] && y - 16 < z[1] + z[3] && y > z[1])
+        ) {
           ctx.fillText(euro(v), xe, y - 8);
           ctx.globalAlpha = al * 0.28;
           ctx.fillRect(xe - 12, y, 46, 1);
@@ -689,7 +720,7 @@
       ctx.setLineDash([]);
     }
     if (V.barque > 0.5 && al > 0.02) {
-      const hb = bor(H * 0.138, 84, 150),
+      const hb = S.mat,
         xb = X(S.c),
         yb = Ys(xb);
       S.occ.push([xb - hb * 0.42, yb - hb * 0.9, hb * 0.86, hb * 0.95]);
@@ -775,6 +806,9 @@
         S.occ.push([x - r, s - r, r * 2, r * 2]);
         vis.push([u, x, s, r, col]);
       });
+      // la place est comptée : la paye d'abord, puis les plus gros montants
+      const rang = (u) => (u.rep ? 2e6 : u.paye ? 1e6 : 0) + (u.m || 0);
+      vis.sort((a, b) => rang(b[0]) - rang(a[0]) || a[0].i - b[0].i);
       vis.forEach(([u, x, s, r, col]) => {
         const act = () => (u.rep ? aller(u.i) : ficheDue(u));
         S.cibles.push({x, y: s, r: 22, n: 2, act});
@@ -803,7 +837,7 @@
         e = Math.max(10, L * 0.03),
         pente = Math.atan2(Ys(x + e) - Ys(x - e), 2 * e),
         inc = bor(pente, -0.3, 0.3) + bor((-S.v / S.w) * 0.1, -0.16, 0.16) + (NEO.reduit ? 0 : Math.sin(t * 1.25) * 0.022),
-        h = bor(H * 0.138, 84, 150),
+        h = S.mat,
         lg = h * 0.96,
         nuit = MER ? MER.C.nuit : 0,
         ent = 1 - doux(S.g);
@@ -1075,7 +1109,6 @@
   function gestes(el) {
     const P = new Map();
     let x0 = 0,
-      y0 = 0,
       c0 = 0,
       t0 = 0,
       bouge = false,
@@ -1095,7 +1128,6 @@
       S.v = 0;
       if (P.size === 1) {
         x0 = tx = e.clientX;
-        y0 = e.clientY;
         c0 = S.c;
         t0 = performance.now();
         bouge = false;
@@ -1313,7 +1345,11 @@
         v = -F.reste;
         sous = "d'ici la paye du " + b.fj(M.payDate);
       }
-      s2 = p(M.solde) + ' sur ton compte, dont ' + p(F.tot) + ' déjà promis';
+      // en une ligne sur un téléphone
+      s2 =
+        S.L < 420 || S.couche
+          ? p(M.solde) + (S.L < 350 ? ', dont ' : ' en banque, dont ') + p(F.tot) + ' promis'
+          : p(M.solde) + ' sur ton compte, dont ' + p(F.tot) + ' déjà promis';
     } else if (!E.futur) {
       etiq = b.fjj(d) + ' ' + d.slice(0, 4);
       v = E.solde;
@@ -1513,12 +1549,13 @@
         NEO.ligne('Toucher', 'ouvrir le détail') +
         NEO.ligne('Descendre', 'plonger sous le chiffre') +
         (S.L > 900 ? NEO.ligne('Flèches du clavier', 'un jour ; avec Maj, une semaine') + NEO.ligne('+ et −', "changer d'échelle") : '') +
-        '</div><p class="n-note">En vue An et Vie, la ligne est adoucie pour rester lisible. Les chiffres écrits, eux, sont toujours ceux du jour exact.</p>'
+        '</div><p class="n-note">En vue An et Vie, la ligne est adoucie pour rester lisible. Les chiffres écrits, eux, sont toujours ceux du jour exact.</p><div class="n-liste">' +
+        NEO.ligne('Les mots compliqués', '', {sous: 'Médiane, brut, découvert… expliqués avec tes chiffres', act: 'mots'}) +
+        '</div>'
     });
   }
 
   /* ---------- le vrai ciel ---------- */
-  let cielT = 0;
   function instant(i) {
     const T = S.T,
       n = Date.now();
@@ -1530,7 +1567,6 @@
       m = auj && S.meteo ? {nuages: S.meteo.nuages, pluie: S.meteo.pluie, vent: S.meteo.vent} : {nuages: 0.34, pluie: 0, vent: 0.35};
     S.V && (MER.E.hz = S.V.hz);
     S.astres = MER.ciel(instant(i), GWADA.lat, GWADA.lon, m);
-    cielT = Date.now();
     MER.E.vraies = 1;
     if (NEO.espace === 'explorer')
       Object.assign(MER.E, {
@@ -1687,7 +1723,7 @@
         S.auto = true;
       }
       S.w = ZOOMS().mois;
-      S.g = NEO.reduit ? 1 : 0;
+      S.g = NEO.reduit || (window.ECLAIR && window.ECLAIR.photo) ? 1 : 0; // la photo montrait déjà la mer pleine : elle ne remonte pas du fond
       marquerZoom('mois');
       cielDuJour(T.auj);
       if (MER) MER.tout();
