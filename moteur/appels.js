@@ -1017,9 +1017,12 @@
     const v = piste(M, 'prime-vacances'),
       s = piste(M, 'syntec-minimum'),
       c = piste(M, 'prime-carburant'),
-      k = piste(M, 'ppv');
+      k = piste(M, 'ppv'),
+      // une fiche qui parle de l'année du salaire : une question de plus
+      an = s && vive(s) && s.donnees ? s.donnees.salaire : null;
     if (![v, s, c, k].some(vive)) return null;
-    const g = (p, m) => (p && vive(p) ? (m ? {id: p.id, mois: p.mois} : {id: p.id, unique: p.unique}) : null),
+    // le gain sur un an de la fiche, rappel compris : le même chiffre que dans ton plan
+    const g = (p) => (p && vive(p) ? {id: p.id, unique: p.gain} : null),
       plus = (o, t) => (o ? Object.assign(o, {t, si: 'si la réponse est oui'}) : null);
     const N = {
       accueil: {
@@ -1099,18 +1102,45 @@
             t: 'Pas de souci. Je vous envoie un mail pour que vous ayez la question par écrit ?',
             q: 2,
             p: 'Tu aides, tu gardes une trace, et tu pourras relancer dans quinze jours.',
-            v: 'primes',
+            v: an ? 'annee' : 'primes',
             f: ['ecrit'],
-            g: plus(g(s, 1), 'Ton salaire recalculé sur le minimum Syntec')
+            g: an ? null : plus(g(s), 'Ton salaire recalculé sur le minimum Syntec')
           },
           {
             t: "D'accord, j'attends.",
             q: 1,
             p: 'Sans mail, la question risque de se perdre.',
-            v: 'primes',
-            g: plus(g(s, 1), 'Ton salaire recalculé sur le minimum Syntec')
+            v: an ? 'annee' : 'primes',
+            g: an ? null : plus(g(s), 'Ton salaire recalculé sur le minimum Syntec')
           },
-          {t: 'Vous devriez le savoir quand même.', q: 0, p: "Inutile : la personne vient d'accepter de vérifier.", v: 'primes', h: -2}
+          {
+            t: 'Vous devriez le savoir quand même.',
+            q: 0,
+            p: "Inutile : la personne vient d'accepter de vérifier.",
+            v: an ? 'annee' : 'primes',
+            h: -2
+          }
+        ]
+      },
+      annee: {
+        d: 'Pour la position, je regarde. Le reste de votre contrat est clair ?',
+        c: [
+          {
+            t: "Presque. Sur quelle année d'apprentissage mon salaire est-il calculé ?",
+            q: 2,
+            p: "Quand le contrat est plus court que le diplôme, l'apprenti est payé comme s'il avait déjà fait les années d'avant (article D6222-28-1 du Code du travail). Tu demandes, tu n'accuses pas.",
+            v: 'primes',
+            f: ['annee'],
+            g: plus(g(s), 'Ton salaire recalculé sur la bonne année')
+          },
+          {
+            t: "Non, vous vous êtes trompés d'année.",
+            q: 0,
+            p: "Ce n'est pas certain : seul l'employeur, ou un juge, peut trancher. Une question ouvre la porte, une accusation la ferme.",
+            v: 'primes',
+            h: -2
+          },
+          {t: 'Oui, tout est clair.', q: 1, p: "Dommage : l'année compte plus que la position.", v: 'primes'}
         ]
       },
       primes: {
@@ -1136,7 +1166,7 @@
             p: 'Deux dispositifs différents. Le premier dépend de la taille et du bénéfice, le second de la bonne volonté.',
             v: 'mutuelle',
             f: ['participation', 'carburant'],
-            g: plus(g(c, 1), 'Une aide pour ton carburant')
+            g: plus(g(c), 'Une aide pour ton carburant')
           },
           {t: "C'est tout, merci.", q: 1, p: 'Il restait la participation et le carburant.', v: 'mutuelle'}
         ]
@@ -1165,9 +1195,10 @@
         bilan: "Des questions précises, sans reproche : c'est comme ça qu'on obtient des réponses."
       }
     };
+    if (!an) delete N.annee;
     return {
       id: 'rh',
-      titre: 'Ton employeur : cinq questions sur ta paie',
+      titre: 'Ton employeur : ' + (an ? 'six' : 'cinq') + ' questions sur ta paie',
       qui: 'Ressources humaines',
       role: 'en face à face',
       groupe: 'rh',
@@ -1175,28 +1206,31 @@
       horaires: null,
       minutes: 5,
       enjeu: B().r2([s, c].filter((p) => p && vive(p)).reduce((a, p) => a + p.gain, 0) + (v && vive(v) ? v.gain : 0)),
-      enjeuTxt: 'Cinq questions en une seule conversation',
+      enjeuTxt: (an ? 'Six' : 'Cinq') + ' questions en une seule conversation',
       avant:
+        (an && an.attends && an.attends.le > M.today ? an.attends.dit + ' ' : '') +
         'Tu peux aussi envoyer le mail déjà prêt : les mêmes questions, par écrit. Le mieux est de faire les deux, le mail juste après la conversation.',
       buts: [
         ['position', 'Ta position Syntec'],
+        an ? ['annee', "L'année de ton salaire"] : null,
         ['vacances', 'La prime de vacances'],
         ['participation', 'La participation'],
         ['carburant', 'Une aide pour le carburant'],
         ['mutuelle', 'La mutuelle'],
         ['ecrit', 'Une trace écrite']
-      ],
+      ].filter(Boolean),
       noter: null,
       phrases: [
         '« Quelle est ma position dans la convention Syntec ? »',
+        an ? "« Sur quelle année d'apprentissage mon salaire est-il calculé ? »" : null,
         "« Quel mois est versée la prime de vacances, et les apprentis l'ont-ils ? »",
         "« Y a-t-il un accord de participation ou d'intéressement ? »",
         '« Existe-t-il une aide pour les frais de carburant ? »',
         '« Suis-je couvert par la mutuelle, ou ai-je une dispense ? »',
         "« Je vous envoie tout par mail pour que vous l'ayez par écrit. »"
-      ],
+      ].filter(Boolean),
       apres: "Sans réponse sous quinze jours, relance : le message est prêt dans ton plan d'attaque.",
-      max: B().r2([s, c].filter((p) => p && vive(p)).reduce((a, p) => a + p.mois * 12, 0) + (v && vive(v) ? v.unique : 0)),
+      max: B().r2([s, c, v].filter((p) => p && vive(p)).reduce((a, p) => a + p.gain, 0)),
       src: [],
       debut: 'accueil',
       noeuds: N,

@@ -1106,7 +1106,7 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     z.addEventListener('pointerdown', (ev) => {
       if (ev.target.closest('button')) return;
       const [x, y] = pt(ev);
-      d0 = {x, y, px: x, py: y, t: performance.now(), souris: ev.pointerType === 'mouse', mv: false, vx: 0};
+      d0 = {x, y, px: x, py: y, t: NEO.heureDe(ev), souris: ev.pointerType === 'mouse', mv: false, vx: 0};
       S.va = 0;
     });
     z.addEventListener(
@@ -1120,7 +1120,7 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
         if (pince) return;
         if (!d0.mv && Math.hypot(x - d0.x, y - d0.y) > 7) d0.mv = true;
         if (d0.mv) {
-          const t = performance.now(),
+          const t = NEO.heureDe(ev),
             dt = Math.max(8, t - d0.t);
           d0.vx = mixe(d0.vx, ((x - d0.px) / dt) * 1000, 0.5);
           d0.t = t;
@@ -1136,7 +1136,7 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
       d0 = null;
       if (!d || pince) return;
       if (d.mv) {
-        if (Math.abs(d.vx) > 90 && !NEO.reduit && performance.now() - d.t < 90) {
+        if (Math.abs(d.vx) > 90 && !NEO.reduit && NEO.heureDe(ev) - d.t < 90) {
           S.va = bor(d.vx, -1600, 1600);
           reveiller();
         }

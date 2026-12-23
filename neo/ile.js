@@ -1216,7 +1216,7 @@
     z.addEventListener('pointerdown', (ev) => {
       if (ev.target.closest('button')) return;
       const [x, y] = pt(ev);
-      d0 = {x, y, az: I.az, el: I.el, t: performance.now(), px: x, pt: performance.now(), souris: ev.pointerType === 'mouse'};
+      d0 = {x, y, az: I.az, el: I.el, t: NEO.heureDe(ev), px: x, pt: NEO.heureDe(ev), souris: ev.pointerType === 'mouse'};
       mv = 0;
       I.elan = 0;
       if (d0.souris) z.setPointerCapture(ev.pointerId);
@@ -1232,7 +1232,7 @@
         mv = 1;
         I.az = d0.az - (dx / I.L) * 3.4;
         if (d0.souris) I.el = d0.el + (dy / I.H) * 1.8;
-        const t = performance.now();
+        const t = NEO.heureDe(ev);
         if (t - d0.pt > 24) {
           d0.v = ((-(x - d0.px) / I.L) * 3.4) / ((t - d0.pt) / 1000);
           d0.px = x;
@@ -1247,7 +1247,7 @@
       d0 = null;
       if (!d || pince) return;
       if (mv) {
-        I.elan = NEO.reduit || performance.now() - d.pt > 80 ? 0 : bor(d.v || 0, -4, 4);
+        I.elan = NEO.reduit || NEO.heureDe(ev) - d.pt > 80 ? 0 : bor(d.v || 0, -4, 4);
         I.el = bor(I.el, -1.4, 1.4);
         const c = cible.el;
         viser(false);
@@ -1572,7 +1572,7 @@
         quandMois(x) +
         '.</p><div class="n-liste">' +
         NEO.ligne("Sur ton compte aujourd'hui", P(c.solde)) +
-        NEO.ligne('Le reste de ' + b.MOISL[+NEO.M.cur.slice(5, 7) - 1], P(c.mois, {signe: 1})) +
+        NEO.ligne('Le reste ' + b.deMois(NEO.M.cur), P(c.mois, {signe: 1})) +
         NEO.ligne('Tes salaires', P(c.s, {signe: 1}), {sous: b.plural(c.n, 'mois', 'mois')}) +
         NEO.ligne('Charges, loyer et dettes', P(-c.o)) +
         NEO.ligne('Vie courante', P(-c.v)) +

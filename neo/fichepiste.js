@@ -436,14 +436,16 @@
       const G = p.voies.map((v) => b.n(v.gain_mois) * 12 * b.n(v.certitude)),
         hi = Math.max(...G);
       h +=
-        "<h3>Deux façons d'y arriver</h3>" +
+        '<h3>' +
+        esc(p.voiesTitre || "Deux façons d'y arriver") +
+        '</h3>' +
         p.voies
           .map(
             (v, i) =>
               '<div class="fp-voie"><b>' +
               esc(v.nom) +
               '</b><span>' +
-              P(b.n(v.gain_mois)) +
+              P0(b.n(v.gain_mois)) +
               ' par mois, ' +
               TR().chances(b.n(v.certitude)) +
               '</span><i style="--l:' +

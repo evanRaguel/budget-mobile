@@ -170,6 +170,8 @@
       (o && o.signe && v > 0 ? '+' : '') +
       (o && o.rond ? B().eur0(v) : B().eur(v)) +
       '</span>',
+    // l'heure du geste lui-même : quand le téléphone est occupé, l'événement est lu en retard mais garde sa vraie heure
+    heureDe: (e) => (e && e.timeStamp > 0 && e.timeStamp < 1e11 ? e.timeStamp : performance.now()),
     // les espaces qui ne doivent jamais passer à la ligne : avant ; : ! ? » € %, après «, dans 6 000 et devant une unité
     typo: (t) =>
       String(t == null ? '' : t)

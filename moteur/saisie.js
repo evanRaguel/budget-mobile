@@ -171,10 +171,12 @@
   );
   const VERBE = /^(?:pris|prit|prise|paye|payer|payes|achete|acheter|achetes|depense|mis|commande|commander)$/;
   const QUESTION =
-    /\?|^(?: *)(?:combien|quand|pourquoi|comment|est[ -]ce|quel(?:le)?s?|qui|ou|puis[ -]je|peux[ -]tu|dis[ -]moi|montre|compare)\b|\b(?:est[ -]ce que|je peux|puis[ -]je|on peut|si je|si j'|et si|combien|ai[ -]je|me l'acheter|m'acheter|d'ici|vaut le coup)\b/;
+    /\?|^(?: *)(?:combien|quand|pourquoi|comment|est[ -]ce|quel(?:le)?s?|qui|ou|puis[ -]je|peux[ -]tu|dis[ -]moi|montre|compare)\b|\b(?:est[ -]ce que|je peux|puis[ -]je|on peut|si je|si j'|et si|combien|ai[ -]je|me l'acheter|m'acheter|d'ici|vaut le coup|je (?:veux|voudrais|aimerais|hesite)|envie d(?:e\b|'))/;
   const RECU =
-    /\b(?:j'ai recu|jai recu|recu|recois|touche|gagne|rembourse(?: par)?|on m'a (?:rendu|donne|vire|rembourse|envoye|verse)|m'a (?:rendu|donne|vire|rembourse|envoye|verse)|salaire|paye de|vendu)\b/;
+    /\b(?:j'ai recu|jai recu|recu|recois|touche|gagne|rembourse(?: par)?|on m'a (?:rendu|donne|vire|rembourse|envoye|verse|prete|offert|file)|m'a (?:rendu|donne|vire|rembourse|envoye|verse|prete|offert|file)|salaire|paye de|vendu|j'ai trouve|jai trouve|j'ai eu (?=\d))/;
   const SOLDE = /\b(?:mon solde|solde|sur mon compte|ma banque (?:affiche|dit|montre)|il me reste|il reste|mon compte (?:affiche|est a))\b/;
+  // sortir des billets n'est pas annuler une dépense
+  const RETRAIT = /\b(?:j'ai retire|jai retire|on a retire|je viens de retirer|retraits?|distributeur)\b/;
   const ANNULE = /\b(?:annule|annuler|supprime|supprimer|enleve|enlever|retire|retirer|efface|effacer)\b/;
 
   /* ---------- lire ---------- */
@@ -240,7 +242,7 @@
       if (/[a-z]/.test(ap) && !m[3] && ap !== 'x') continue; // « h2o », « 4g » : pas un prix
       const e = +m[1].replace(/ /g, ''),
         ct = m[2] ? +(m[2].length === 1 ? m[2] + '0' : m[2]) : m[4] ? +m[4] : 0;
-      N.push({a: m.index, b: m.index + fin, v: r2(e + ct / 100), dev: !!m[3] || m[0][0] === '€', dec: !!m[2]});
+      N.push({a: m.index, b: m.index + fin, v: r2(e + ct / 100), dev: !!m[3] || m[0][0] === '€', dec: !!m[2], cts: !!m[4]});
     }
     // 3. les montants en lettres : « douze euros cinquante », « trente d'essence »
     const W = [];
@@ -259,7 +261,8 @@
       let k = i + x.n,
         b = W[k - 1].b,
         v = x.v,
-        dev = false;
+        dev = false,
+        cts = false;
       if (/^(euros?|eur|balles?)$/.test(mots[k] || '')) {
         dev = true;
         b = W[k].b;
@@ -267,14 +270,40 @@
         const c = estNombre(mots[k] || '') ? enLettres(mots, k) : null;
         if (c && c.v < 100) {
           v = r2(v + c.v / 100);
+          cts = true;
           b = W[k + c.n - 1].b;
           k += c.n;
         }
       }
-      N.push({a: W[i].a, b, v, dev, lettres: true, petit: x.v < 5 || /^(un|une)$/.test(mots[i])});
+      N.push({a: W[i].a, b, v, dev, cts, lettres: true, petit: x.v < 5 || /^(un|une)$/.test(mots[i])});
       i = k - 1;
     }
+    // « dans 3 jours », « les 3 prochains mois », « 2 semaines » : du temps, pas de l'argent
+    for (let i = N.length - 1; i >= 0; i--)
+      if (
+        !N[i].dev &&
+        !N[i].dec &&
+        /^ ?(?:(?:prochaine?|derniere?|premiere?)s? )?(?:jours?|semaines?|mois|ans?|annees?|heures?|minutes?|mins?|mn)\b/.test(
+          s.slice(N[i].b)
+        )
+      )
+        N.splice(i, 1);
     N.sort((x, y) => x.a - y.a);
+    // « 50 centimes », « 2 euros et 20 centimes » : des centimes, pas des euros
+    for (let i = 0; i < N.length; i++) {
+      const n = N[i],
+        c = s.slice(n.b).match(/^ ?(?:centimes?|cts?|cents?)\b/),
+        p = N[i - 1];
+      if (!c) continue;
+      n.b += c[0].length;
+      if (n.cts) continue; // « 12 euros 50 centimes » : déjà comptés
+      Object.assign(n, {v: r2(n.v / 100), dev: true, petit: false});
+      if (p && p.dev && !p.dec && !p.cts && /^ ?(?:et )?$/.test(s.slice(p.b, n.a))) {
+        p.v = r2(p.v + n.v);
+        p.b = n.b;
+        N.splice(i--, 1);
+      }
+    }
     // 4. quantités : « 2 paquets à 12,60 », « 3 x 5,20 », « 20 litres à 2,07 »
     const fort = (n) => n.dev || n.dec;
     for (let i = 0; i < N.length; i++) {
@@ -354,7 +383,7 @@
         });
       }
     }
-    R.genre = ANNULE.test(s) ? 'annule' : SOLDE.test(s) && A.length === 1 ? 'solde' : 'depense';
+    R.genre = ANNULE.test(s) && !RETRAIT.test(s) ? 'annule' : SOLDE.test(s) && A.length === 1 ? 'solde' : 'depense';
     if (R.genre === 'depense' && RECU.test(s) && !/\b(?:paye|achete|depense)\b/.test(s)) R.genre = 'recu';
     if (R.genre !== 'depense') {
       const re = R.genre === 'annule' ? ANNULE : R.genre === 'solde' ? SOLDE : RECU,
@@ -426,6 +455,13 @@
       if (!g.x) z.manque = 'montant';
       if (fut) z.futur = true;
       z.lib = etiquette(brut, M, pris, z.qte);
+      if (
+        RETRAIT.test(brutS) &&
+        M.every((t) => /^(?:retire|retirer|retraits?|distributeur|liquide|especes?|billets?|cash|viens)$/.test(t.w))
+      ) {
+        z.mots = ['retrait'];
+        z.lib = 'Retrait';
+      }
       if (!z.mots.length && g.x == null) return;
       if (o.deviner) Object.assign(z, o.deviner(z.mots, z.montant, z.date, z) || {});
       R.achats.push(z);

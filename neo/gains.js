@@ -56,7 +56,7 @@
     ppv: 'participation|ppv|prime de partage|interessement|partage de la valeur',
     'prime-carburant': 'prime carburant|prime essence|prime transport|prime de transport',
     'prime-vacances': 'prime vacances|prime de vacances',
-    'syntec-minimum': 'syntec|minimum conventionnel|grille de salaire|ma position',
+    'syntec-minimum': 'syntec|minimum conventionnel|grille de salaire|ma position|salaire de licence|salaire d apprenti',
     'assureur-bonus':
       '{assureur}|petit rouleur|bonus {assureur}|prime {assureur}|assurance {assureur}|la {assureur}|releve du compteur|photo du compteur',
     'assureur-formule': 'formule {assureur}|formule d assurance|formule de mon assurance|tous risques|au tiers',
@@ -237,6 +237,9 @@
     )
       return K('appel', {qui: r ? r[0] : null});
     if (
+      T(
+        / (?:comment|je peux|j aimerais|je veux|je voudrais|aide moi a) (?:faire )?(?:augmenter|monter|negocier|gonfler) (?:mon|ma|le|la) (?:salaire|paye|remuneration) /
+      ) ||
       (T(/\b(?:combien|quel salaire|quoi|que|salaire)\b.*\b(?:demander|viser|reclamer|pretendre|negocier|esperer|valoir|vaux|vaut un)\b/) &&
         (T(ENTREE) || T(/\b(?:salaire|paye|developpeur|junior|master|marche)\b/))) ||
       T(
@@ -261,7 +264,12 @@
     }
     // une piste par son nom
     r = nommee(s0);
-    if (r && r.p.id === 'frais-bancaires' && T(/\b(?:a venir|prochaine?s?|prevue?s?|vont tomber|va tomber)\b/)) r = null; // les frais qui arrivent, pas ceux à se faire rembourser
+    if (
+      r &&
+      r.p.id === 'frais-bancaires' &&
+      T(/\b(?:a venir|prochaine?s?|prevue?s?|vont tomber|va tomber|trop|beaucoup|normal\w*|reste|enveloppe)\b/)
+    )
+      r = null; // les frais qui arrivent ou qu'on juge, pas ceux à se faire rembourser
     if (r && !T(PAYE) && !C.periodes(s0, M(), false).P.length && (T(VEUT) || !enseigne(r.w, s0.trim() === r.w) || r.w.includes(' ')))
       return K('piste', {piste: r.p.id});
     // ton contrat : quand il finit, ce qui vient après
@@ -284,6 +292,19 @@
     if (f) return K('savoir', {savoir: f});
     if (T(/\b(?:comment|je veux|je voudrais|aide moi|conseils?|envie de)\b/) && T(/\b(?:de cote|epargner)\b/) && somme(s0) == null)
       return K('capacite');
+    // « combien je peux gagner ce mois-ci ? » : ce qu'il y a à aller chercher, pas ce qui est déjà arrivé
+    const quand = () => {
+      const Z = C.periodes(s0, M(), true).P;
+      return Z.length === 1 && !Z[0].tout && Z[0].b >= M().today ? Z[0] : null;
+    };
+    if (
+      T(
+        / combien (?:d argent )?(?:de plus )?(?:je peux|puis je|peux je|je pourrais|on peut|peut on) (?:encore |bien |vraiment |me |en |faire )*(?:gagner|gratter|recuperer|rentrer|rapporter) /
+      ) &&
+      !T(/ (?:20\d\d|apres|master|embauche\w*|diplome\w*|licence|salaire|paye|paie|metier|poste|patron|employeur|vie|toute ma) /) &&
+      somme(s0) == null
+    )
+      return K('gagner', {grp: null, quand: quand()});
     // gagner de l'argent, en général ou dans un domaine
     const g = GR.find((x) => T(x[1])),
       arg = /\b(argent|sous|thunes?|tunes?|fric|oseille|euros|revenus?|money|ble)\b/;
@@ -303,7 +324,7 @@
         )) ||
       T(/\b(?:je veux|je voudrais|comment|aide moi a) (?:\w+ )?(?:economiser|faire des economies)(?: $| (?:de l |plus|davantage|chaque))/)
     )
-      return PAYE.test(s0.replace(/ (?:payer?|paye) moins(?: cher)? /, ' ')) ? null : K('gagner', {grp: g ? g[0] : null});
+      return PAYE.test(s0.replace(/ (?:payer?|paye) moins(?: cher)? /, ' ')) ? null : K('gagner', {grp: g ? g[0] : null, quand: quand()});
     return null;
   }
 
@@ -398,6 +419,34 @@
         source: SRC(),
         act: voir('Voir la carte au trésor', 'tresor')
       };
+    // « … ce mois-ci » : le total est sur un an ; dans la période, la seule rentrée sûre est ta paye
+    const duMois = (z) => {
+      const x = M(),
+        L = [],
+        noir = x.aveugle && z.a.slice(0, 7) <= x.cur;
+      if (!noir)
+        for (let k = z.a.slice(0, 7); k <= z.b.slice(0, 7) && L.length < 13; k = b.nextM(k)) {
+          const d = x.payeLe(k);
+          if (d > x.today && d >= z.a && d <= z.b) L.push([d, x.salaireMois(k)]);
+        }
+      return (
+        'Ce total est sur un an. ' +
+        maj(e(z.nom)) +
+        (L.length === 1
+          ? ', la seule rentrée prévue est ta paye : ' + P(L[0][1]) + ', le ' + b.fj(L[0][0]) + ' au plus tard.'
+          : L.length
+            ? ', ' +
+              b.plural(L.length, 'paye') +
+              ' ' +
+              (L.length > 1 ? 'sont prévues' : 'est prévue') +
+              ' : ' +
+              P(b.sum(L, (y) => y[1])) +
+              '.'
+            : noir
+              ? ', je ne sais pas ce qui arrive : ta banque ne dit plus rien.'
+              : ", aucune rentrée d'argent n'est prévue.")
+      );
+    };
     return {
       gros: a,
       phrase: A.length
@@ -411,6 +460,7 @@
           (v - a >= 1 ? 'Si tout marche : ' + P0(v) + '.' : '')
         : b.plural(Z.length, 'piste') + ' ' + (g ? g[2] : '') + ', mais le gain reste à demander.',
       notes: [
+        c.quand ? duMois(c.quand) : '',
         m ? 'Commence par ' + e(m.nom) + ' : ' + TX(bas(m.E.prochaine.t)) + ', ' + min(m.E.prochaine.min) + '.' : '',
         li ? 'Première date limite : ' + e(li.p.nom) + ', ' + le(li.d) + '.' : '',
         Z.length && A.length
@@ -714,8 +764,8 @@
       },
       act = voir('Voir ta semaine de travail', 'heures'),
       src =
-        'Ta paye de ' +
-        b.fml(M().cur) +
+        'Ta paye ' +
+        b.deM(M().cur) +
         ', ' +
         eu(y.net) +
         ', pour ' +

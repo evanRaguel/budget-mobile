@@ -347,7 +347,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         '<h3>Contrôles faits par ton agent</h3>' +
         AU.map((x) =>
           B.row(
-            B.esc(x.titre || (x.type === 'mensuel' ? 'Audit de ' + B.fml(String(x.mois || x.date).slice(0, 7)) : 'Contrôle')),
+            B.esc(x.titre || (x.type === 'mensuel' ? 'Audit ' + B.deM(String(x.mois || x.date).slice(0, 7)) : 'Contrôle')),
             x.ecart == null ? '—' : Math.abs(B.n(x.ecart)) < 0.005 ? '<span class="ok4">0,00 €</span>' : B.eur(B.n(x.ecart)),
             fdt(x.date) + (x.explication ? ' · ' + B.esc(x.explication) : '')
           )
@@ -1179,6 +1179,10 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
           L.push({date, type, texte, montant: montant == null ? null : montant, note: note || ''});
       };
       B.dues(M).forEach((x) => add(x.d, 'paiement', B.nomDu(x.e) + (x.retard ? ' : ' + B.quandDu(M, x.e) : ''), -x.v));
+      // ce que tu paies n'a pas toujours lieu le jour où tu le paies : un départ, une séance
+      (M.D.echeances || [])
+        .filter((x) => x.evenement && x.evenement.date && x.statut !== 'annulé')
+        .forEach((x) => add(String(x.evenement.date).slice(0, 10), 'jourj', String(x.evenement.nom || x.objet), null, x.evenement.note));
       (M.D.actions || []).filter((a) => !a.fait && a.echeance).forEach((a) => add(String(a.echeance).slice(0, 10), 'action', a.texte));
       try {
         A.opportunites(M)
@@ -1204,7 +1208,8 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     offre: ['offre', ''],
     renouvellement: ['renouvellement', 'warn'],
     contrat: ['contrat', 'mut'],
-    paye: ['paye', '']
+    paye: ['paye', ''],
+    jourj: ['le jour J', '']
   };
   function renderDates(M) {
     const el = card('avenir', 'p4-dates', {wide: true});
@@ -1985,7 +1990,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     const doc = PDF.doc('Bilan ' + B.fml(m));
     const gen = M.D.generated_at ? fdt(M.D.generated_at) : '';
     doc.titre(
-      'Bilan de ' + B.fml(m),
+      'Bilan ' + B.deM(m),
       'Fait le ' +
         B.fj(M.today) +
         ' ' +

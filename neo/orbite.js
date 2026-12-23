@@ -144,7 +144,8 @@
         dernier = i === s.L.length - 1;
       let r = sur.includes(v) ? v : sur.slice().sort((a, b) => Math.abs(a - v) - Math.abs(b - v))[0];
       if (r == null || Math.abs(r - v) / v > 0.075) {
-        if (p && !(dernier && s.vit)) {
+        // un prix en dollars bouge un peu chaque mois ; cinq fois plus cher, c'est une autre formule
+        if (p && !(dernier && s.vit) && !(usd && Math.abs(p.v - v) / v > 0.16)) {
           if (varie || usd) {
             p.n++;
             p.b = x.date;
@@ -203,6 +204,27 @@
         vit: false,
         an: false
       });
+    });
+    // la formule d'avant, trop courte pour faire une série : même enseigne, même poste, un mois plus tôt, à un autre prix
+    const dedans = new Set([].concat(...C.map((c) => c.L)));
+    R.filter((s) => s.rec >= 0 && s.L[0].cat === s.cat).forEach((s) => {
+      for (let av = 1; av;) {
+        const d = s.L[0];
+        av = X.L.filter(
+          (x) =>
+            x.v < 0 &&
+            x.k === 'depense' &&
+            x.cat === d.cat &&
+            racine(x) === racine(d) &&
+            d.j - x.j >= 20 &&
+            d.j - x.j <= 41 &&
+            !dedans.has(x)
+        ).pop();
+        if (av) {
+          s.L = [av].concat(s.L);
+          dedans.add(av);
+        }
+      }
     });
     const Ab = A4.abonnements(M),
       parAn = Ab.annuels.map((a) => [a, true]).concat(Ab.arretes.filter((a) => a.freq === 'annuel').map((a) => [a, false]));

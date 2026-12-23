@@ -66,6 +66,8 @@
   const fml = (m) => MOISL[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4);
   const deM = (m) => (/^(avr|ao|oct)/.test(fml(m)) ? "d'" : 'de ') + fml(m); // « de mai 2027 », « d'août 2027 »
   const deMois = (m) => deM(m).replace(/ \d{4}$/, ''); // « de mai », « d'août »
+  const deN = (s) => (/^[aeiouyhàâéèêîôû]/i.test(s) ? "d'" : 'de ') + s, // « de maman », « d'une amie »
+    queN = (s) => (/^[aeiouyhàâéèêîôû]/i.test(s) ? "qu'" : 'que ') + s;
   const etListe = (L) => (L.length > 1 ? L.slice(0, -1).join(', ') + ' et ' + L[L.length - 1] : L.join('')); // « a, b et c »
   // une ligne de relevé, telle que la banque l'écrit : tout en majuscules, ou un virement
   const brute = (t) => /^(VIR|PRLV) /.test(t) || !/[a-zà-ÿ]{3}/.test(String(t).replace(/XXXX\w*/g, ''));
@@ -80,12 +82,18 @@
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase();
-  // ce qu'il y avait sur le compte au soir d'un jour passé
+  // le jour où la banque a compté l'opération : un achat du 27 porté au relevé du mois suivant n'avait pas quitté le compte le 30
+  const compteLe = (o) => {
+    const m = o.mois || o.date.slice(0, 7),
+      j = o.date.slice(0, 7);
+    return j === m ? o.date : j < m ? m + '-01' : m + '-' + String(dim(m)).padStart(2, '0');
+  };
+  // ce qu'il y avait sur le compte au soir d'un jour passé : le même chiffre que sur la ligne du temps, donc que sur tes relevés
   const soldeLe = (M, iso) =>
     r2(
       M.solde -
         sum(
-          M.ops.filter((o) => o.date > iso && o.date <= M.today),
+          M.ops.filter((o) => compteLe(o) > iso && o.date <= M.today),
           (o) => o.montant
         )
     );
@@ -304,6 +312,7 @@
     enfant: '',
     employeur: '',
     voiture: 'voiture',
+    modele: '',
     vie: new Set(),
     proche: 'ta famille',
     banque: '',
@@ -325,6 +334,7 @@
     PERSO.enfant = String(fam.fils || fam.fille || '').split(/[\s,(]/)[0];
     PERSO.employeur = String(obj(pf.employeur).nom || '');
     PERSO.voiture = String((typeof pf.voiture === 'string' && !/^\s*\{/.test(pf.voiture) ? pf.voiture : obj(pf.voiture).nom) || 'voiture');
+    PERSO.modele = String(obj(pf.voiture).modele || '').split(' ')[0];
     // les noms de tes contrats et de tes proches : dans la fiche privée aussi (« mots »)
     const mots = obj(pf.mots);
     ['proche', 'banque', 'assureur', 'operateur'].forEach((k) => {
@@ -844,6 +854,7 @@
     };
     M.plan = planTenable(M);
     M.traj = trajectoire(M);
+    M.alertes = alertesDe(M); // tout modèle les a, même celui d'un jour passé ; à l'écran, vivants() y met ensuite les chiffres du jour
     return M;
   }
 
@@ -1568,6 +1579,7 @@
     return {
       mois: R,
       mediane: med,
+      exc: (o) => vari(o) && exc(o),
       moyenne: R.length ? r2(sum(R, (x) => x.total) / R.length) : 0,
       exceptionnelMois: R.length ? r2(sum(R, (x) => x.exceptionnel) / R.length) : 0
     };
@@ -1878,6 +1890,56 @@
     return (M._suites = S);
   }
   const SUR = 0.15; // au-delà de 15 chances sur 100 de passer sous zéro, je ne dis plus « oui »
+  /* --- aujourd'hui : ta part du budget jusqu'à la paye, moins ce que tu as déjà dépensé depuis ce matin --- */
+  function partDuJour(M) {
+    const F = M.fdm,
+      deja = M.vieux
+        ? 0
+        : Math.max(
+            0,
+            r2(
+              -sum(
+                M.ops.filter(
+                  (o) => o.date === M.today && (o.k === 'depense' || o.k === 'rembachat') && groupOf(o.cat).nom !== 'Charges fixes'
+                ),
+                (o) => o.montant
+              )
+            )
+          ),
+      part = Math.max(0, r2((F.reste + deja) / F.jours));
+    return {deja, part, reste: F.reste < 0 ? 0 : Math.min(F.reste, Math.max(0, r2(part - deja)))};
+  }
+  // combien de jours de budget pour ce prix, aujourd'hui compris : 1 = il rentre dans ta journée ; null = même en ne dépensant rien d'autre, il ne passe pas
+  function joursDeBudget(M, prix) {
+    const F = M.fdm,
+      R = partDuJour(M);
+    R.n =
+      M.aveugle || F.reste - prix < -0.004 || !(R.part > 0)
+        ? null
+        : prix <= R.reste + 0.004
+          ? 1
+          : 1 + Math.ceil((prix - R.reste) / R.part - 1e-6);
+    if (R.n > F.jours) R.n = F.jours;
+    // la veille du jour où tu peux recommencer à dépenser
+    R.jusque = R.n ? addDays(M.today, R.n - 1) : null;
+    return R;
+  }
+  const SERRE = 3; // au-delà de trois jours sans rien dépenser d'autre, ce n'est plus un petit achat
+  /* --- le prix le plus haut qui passe aujourd'hui : sans danger, dans ta journée, ou en te serrant trois jours --- */
+  function prixMax(M) {
+    const S = suites(M),
+      R = partDuJour(M);
+    if (!S) return null;
+    let a = 0,
+      b = Math.max(0, M.solde);
+    if (S.risqueDes(0, 0) <= SUR)
+      for (let i = 0; i < 14; i++) {
+        const m = (a + b) / 2;
+        if (S.risqueDes(0, m) <= SUR) a = m;
+        else b = m;
+      }
+    return Object.assign(R, {sur: a, serre: M.fdm.jours > SERRE ? Math.min(M.fdm.reste, r2(R.reste + (SERRE - 1) * R.part)) : R.reste});
+  }
   /* --- un achat : pour chaque jour où tu pourrais le faire, la chance qu'il te mette sous zéro avant la paye suivante --- */
   function jugerAchat(M, prix, f) {
     const S = suites(M);
@@ -1887,16 +1949,97 @@
     const sur = jours.find((j) => j.risque <= SUR) || null,
       mini = Math.min(...jours.map((j) => j.risque)),
       moins = jours.find((j) => j.risque <= mini + 0.005),
-      auj = jours[0];
-    return {
-      prix,
-      jours,
-      sur,
-      moins,
-      meilleur: sur || moins,
-      auj,
-      verdict: auj.risque <= SUR ? 'oui' : auj.risque <= 0.35 ? 'juste' : 'non'
-    };
+      auj = jours[0],
+      V = verdictAchat(M, prix, auj.risque, auj.sans, f);
+    return Object.assign({prix, jours, sur, moins, meilleur: sur || moins, auj}, V);
+  }
+  /* --- le même achat, un autre jour : pour chaque jour de a à z, la chance qu'il te mette sous zéro avant la paye qui suit,
+     et ce qu'il te resterait pour les jours d'après. Les mêmes règles qu'aujourd'hui, budget du jour compris. --- */
+  function jugerAchatLe(M, prix, a, z) {
+    const S = suites(M),
+      F = M.fdm;
+    if (!S) return null;
+    const p0 = S.payes.length ? S.payes[0] : S.T + 1,
+      // ce que tu auras dépensé d'ici là, comme d'habitude
+      vecu = (t) => (t > 0 ? window.PREVOIR.quantile(Float64Array.from(S.vie, (l) => l[t - 1]).sort(), 0.5) : 0),
+      L = [];
+    for (let t = Math.max(0, a); t <= Math.min(z, S.clair); t++) {
+      const fin = S.fin(t),
+        apres = t >= p0, // après une paye : elle compte, et tout ce qui tombe jusqu'à la suivante aussi
+        d0 = apres ? Math.max(...S.payes.filter((p) => p <= t)) : 0,
+        risque = S.risqueDes(t, prix),
+        sans = S.risqueDes(t, 0),
+        reste = apres ? r2(S.connu[fin] - vecu(t)) : F.reste,
+        jours = apres ? fin - t + 1 : F.jours,
+        // ton budget d'un jour de cette période : le même du premier au dernier jour
+        part = Math.max(0, r2((apres ? S.connu[fin] - vecu(d0) : F.reste) / (apres ? fin - d0 + 1 : F.jours))),
+        R = t ? {deja: 0, part, reste: part, apres} : null;
+      let V = t ? {verdict: risque <= SUR ? 'oui' : risque <= 0.35 ? 'juste' : 'non', jour: null} : verdictAchat(M, prix, risque, sans);
+      if (R && V.verdict !== 'oui' && R.part > 0 && reste - prix > -0.004) {
+        R.n = Math.max(1, Math.ceil(prix / R.part - 1e-6));
+        R.jusque = addDays(M.today, t + R.n - 1);
+        if (R.n === 1 && risque - sans <= SUR) V = {verdict: 'oui', jour: R};
+        else if (V.verdict === 'non' && R.n <= Math.min(SERRE, fin - t + 1)) V = {verdict: 'juste', jour: R};
+      }
+      L.push(
+        Object.assign(
+          {
+            t,
+            date: S.jour(t),
+            risque,
+            sans,
+            apres,
+            reste,
+            jours,
+            part,
+            paye: S.jour(fin + 1),
+            periode: S.payes.filter((p) => p <= t).length
+          },
+          V
+        )
+      );
+    }
+    return L;
+  }
+  // le premier jour, après aujourd'hui, où ce prix passe
+  function premierOui(M, prix) {
+    const S = suites(M);
+    return (S && jugerAchatLe(M, prix, 1, S.clair).find((x) => x.verdict === 'oui')) || null;
+  }
+  /* Deux questions, pas une : est-ce que ce prix te met en danger, et est-ce qu'il tient dans ton budget ?
+     Quand c'est ton rythme habituel qui te mène sous zéro, un petit achat n'y est pour rien : s'il rentre dans ta journée, c'est oui.
+     jour : le verdict vient de ton budget du jour (R.n = nombre de jours de budget), pas du risque. */
+  function verdictAchat(M, prix, risque, sans, f) {
+    const v = risque <= SUR ? 'oui' : risque <= 0.35 ? 'juste' : 'non',
+      R = v === 'oui' || (f != null && Math.abs(f - 1) > 0.012) ? null : joursDeBudget(M, prix);
+    if (R && R.n === 1 && risque - sans <= SUR) return {verdict: 'oui', jour: R};
+    if (R && v === 'non' && R.n && R.n <= SERRE) return {verdict: 'juste', jour: R};
+    return {verdict: v, jour: null};
+  }
+  // la même phrase partout où un achat est jugé sur ton budget du jour (p : comment écrire une somme ; R.apres : un autre jour qu'aujourd'hui)
+  function achatDuJour(M, prix, R, p) {
+    p = p || eur;
+    if (R.n === 1 && R.apres != null)
+      return p(prix) + ', ça rentre dans ton budget du jour, ' + (R.apres ? 'environ ' : '') + '<b>' + p(R.part) + '</b>.';
+    return R.n === 1
+      ? p(prix) +
+          ', ça rentre dans ta journée : ' +
+          (R.deja
+            ? 'il te reste <b>' + p(R.reste) + "</b> à dépenser aujourd'hui, après tes " + p(R.deja)
+            : 'tu peux dépenser <b>' + p(R.reste) + "</b> aujourd'hui") +
+          '.'
+      : p(prix) + ", c'est " + R.n + " jours de budget. Ça passe si tu ne dépenses rien d'autre jusqu'au " + fj(R.jusque) + ' compris.';
+  }
+  // et le vrai danger, qui ne vient pas de lui
+  function achatRythme(M, a, p, apres) {
+    const h = M.fdm.scen[1].parJour;
+    return (
+      (a.sans > SUR ? "Le danger, c'est ton rythme : à " : 'À ') +
+      (p || eur)(h) +
+      " par jour comme d'habitude, " +
+      (apres ? sousZero(a.sans) + ' avant la paye suivante' : risqueDit(M, a.sans)) +
+      (chances(a.risque) === chances(a.sans) ? ', avec ou sans cet achat.' : ' sans cet achat, ' + chances(a.risque) + ' avec.')
+    );
   }
   /* une chance, dite comme on la dit : « 7 chances sur 10 », « 1 chance sur 20 » */
   // un nom de prélèvement et son prix, sans écrire deux fois le même montant
@@ -3101,6 +3244,7 @@
     ).sort((a, b) => a.localeCompare(b, 'fr'));
   // une dépense saisie sur la page disparaît dès que la banque l'enregistre (même montant, entre la veille et 4 jours après).
   // Une opération de la banque en remplace une seule, la plus proche en date, et hérite de la catégorie choisie par Evan.
+  const autrePoste = (a, b) => +(!!a && !!b && a !== 'À identifier' && b !== 'À identifier' && a !== b);
   function dedupProvisoires(D) {
     const T = D.transactions || [],
       saisie = (t) => t.source === 'page' || (t.provisoire && t.source !== 'banque'),
@@ -3114,11 +3258,11 @@
       banque.forEach((x) => {
         if ((t.sauf || []).includes(x.id)) return;
         if (Math.abs(n(x.montant) - mt) < 0.01 && String(x.date) >= addDays(d0, -1) && String(x.date) <= addDays(d0, 4))
-          paires.push({t, x, e: Math.abs(diffDays(x.date, d0))});
+          paires.push({t, x, e: Math.abs(diffDays(x.date, d0)), autre: autrePoste(t.categorie, x.categorie)});
       });
     });
     paires
-      .sort((a, b) => a.e - b.e)
+      .sort((a, b) => a.autre - b.autre || a.e - b.e)
       .forEach(({t, x}) => {
         if (pris.has(x) || parties.has(t)) return;
         pris.add(x);
@@ -3129,6 +3273,8 @@
           x.a_confirmer = false;
           x.question = '';
         }
+        // le nom que tu lui as donné (« Bière ») reste accroché à la ligne de la banque, comme l'agent le fait dans tes données
+        if (t.libelle && !x.precision_evan && !/^Dépense saisie/.test(t.libelle)) x.precision_evan = t.libelle;
       });
     if (parties.size) D.transactions = T.filter((t) => !parties.has(t));
   }
@@ -4094,10 +4240,15 @@
       );
   }
   const jourE = (e) => String(e.date || '').slice(0, 10);
-  function vivants(M) {
+  // la date de fin se lit dans le texte de l'agent, avant qu'un chiffre du jour n'y prenne place
+  function alertesDe(M) {
     (M.D.alertes || []).forEach((a) => {
       if (a && a.message) a.fin = finAlerte(a);
     });
+    return alertesUtiles(M);
+  }
+  function vivants(M) {
+    alertesDe(M);
     const remplir = (t) =>
         t.replace(/\{([a-z_0-9]+)(?::([^{}]{1,40}))?(?:-(\d+(?:[.,]\d+)?))?\}/g, (tout, k, c, moins) => {
           try {
@@ -4363,7 +4514,11 @@
           '"><b>' +
           (ok ? 'Oui, ça passe.' : juste ? 'Possible, mais tu finis très juste.' : 'Non, pas avant la paye.') +
           '</b> ' +
-          (Jg ? chances(Jg.auj.risque).replace(/^./, (x) => x.toUpperCase()) + " de passer sous zéro d'ici là. " : '') +
+          (Jg && Jg.jour
+            ? achatDuJour(M, v, Jg.jour) + ' ' + achatRythme(M, Jg.auj) + ' '
+            : Jg
+              ? chances(Jg.auj.risque).replace(/^./, (x) => x.toUpperCase()) + " de passer sous zéro d'ici là. "
+              : '') +
           'Avec ' +
           eur(v) +
           ' en plus, il te reste ' +
@@ -4501,7 +4656,7 @@
       (r) => -r.paid.montant
     );
     // rien de ce mois ne m'est parvenu : zéro serait faux
-    const cache = M.jourVu ? '' : "ta banque n'a encore rien montré de " + MOISL[+M.cur.slice(5, 7) - 1],
+    const cache = M.jourVu ? '' : "ta banque n'a encore rien montré " + deMois(M.cur),
       su = (k, v) => (cache && !v ? [k[0], '?', cache] : k);
     $('mkpis').innerHTML = [
       [
@@ -5790,7 +5945,7 @@
     if (!r) return "C'est déjà retiré de ce qu'il te reste.";
     const manque = r2(r.debutA - r.finA),
       quand = MOISL[+prevM(r.m).slice(5) - 1];
-    if (manque <= 0) return 'La paye de ' + MOISL[+r.m.slice(5) - 1] + ' suffit à la payer, si tu tiens tes enveloppes.';
+    if (manque <= 0) return 'La paye ' + deMois(r.m) + ' suffit à la payer, si tu tiens tes enveloppes.';
     return (
       'Ce mois-là sort ' +
       eur0(manque) +
@@ -7040,8 +7195,11 @@
     merchant,
     clair,
     deMois,
+    deN,
+    queN,
     etListe,
     soldeLe,
+    compteLe,
     moisNormal,
     parMois90,
     horsEnveloppe,
@@ -7091,6 +7249,14 @@
     fileEnvois,
     suites,
     jugerAchat,
+    jugerAchatLe,
+    premierOui,
+    verdictAchat,
+    achatDuJour,
+    achatRythme,
+    joursDeBudget,
+    partDuJour,
+    prixMax,
     chances,
     sousZero,
     risqueDit,

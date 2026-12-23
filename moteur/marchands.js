@@ -174,6 +174,8 @@
     else if (/^F (COTIS|FRAIS|COMM|REFAB|SAISIE)|^FRAIS|^COTIS|^COMMISSION|EUROCOMPTE|^COMPTE JEUNE$/.test(t)) type = 'frais';
     else if (/^(REM CHQ|REMISE)/.test(t)) type = 'cheque';
     else if (/^REMBT|^AVOIR|^REGLT SINISTRE/.test(t)) type = 'remboursement';
+    // la banque écrit en capitales comment l'argent est parti ; dans un libellé réécrit en clair, « carte » n'est qu'une supposition
+    const sur = type !== 'carte' || !/[a-zà-ÿ]{3}/.test(k) || /^(?:\d+ )?(?:PAIEMENTS?|ACHAT|FACTURE|PSC|CB)\b/.test(t);
     // un virement Wero ou Paylib finit par le petit mot de celui qui l'envoie : ce n'est pas son nom
     if (/^VIR INST/.test(t)) {
       const mot = / [a-zà-ÿ][^A-Z]*$/.exec(k);
@@ -248,8 +250,9 @@
       .replace(/\s+/g, ' ')
       .trim();
     let nom = null;
+    // un virement réécrit en clair (« Virement d'un proche ») garde le nom de la personne derrière le petit mot : la même que sur les relevés
     for (const [re, x] of LOCAUX.concat(NOMS))
-      if (re.test(brut)) {
+      if (re.test(brut) || (type === 'virement' && t && re.test(t))) {
         nom = x;
         break;
       }
@@ -261,7 +264,13 @@
             .replace(/VIR DE .*/, '')
             .replace(/\s+/g, ' ')
             .trim()
-        ).replace(/ ([a-z])$/, (m, a) => ' ' + a.toUpperCase() + '.') || 'Virement';
+        )
+          .replace(/ ([a-z])$/, (m, a) => ' ' + a.toUpperCase() + '.')
+          // « Ta Belle-Mere », en majuscules sans accents sur le relevé
+          .replace(
+            /^(T[ao]n?) (belle|beau|grand)[- ](mere|pere|frere|soeur)$/i,
+            (m, a, x, y) => a + ' ' + x.toLowerCase() + '-' + {m: 'mère', p: 'père', f: 'frère', s: 'sœur'}[y.charAt(0).toLowerCase()]
+          ) || 'Virement';
     if (type === 'virement' && !/[A-Za-zÀ-ÿ]{2}/.test(nom)) nom = 'Un numéro de téléphone';
     if (!nom && type === 'frais')
       nom = /COTIS|EUROCOMPTE|COMPTE JEUNE/.test(brut)
@@ -301,7 +310,8 @@
       zone: ville ? ville.zone : null,
       lat: ville ? ville.lat : null,
       lon: ville ? ville.lon : null,
-      enLigne
+      enLigne,
+      sur
     };
     CACHE.set(k, r);
     return r;

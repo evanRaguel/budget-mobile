@@ -64,6 +64,9 @@
         );
       }
     }
+    // « lunettes », « lessive », « chargeur » : une chose de tous les jours, et le poste qui va avec
+    const K = s.trim().split(' ').map(C.objet).filter(Boolean);
+    if (K.length && K.every((k) => k === K[0])) return Object.assign(R, {cat: K[0], p: 0.8, pourquoi: "d'après le mot"});
     const r = NEO.trieur().lire({libelle: W.join(' ').toUpperCase(), montant: -(montant || 10), date});
     R.liste = r.liste;
     // sans aucun mot reconnu, le trieur ne ferait que parier sur le prix : mieux vaut te demander
@@ -88,7 +91,18 @@
       o = banque || note;
     if (!o) return null;
     pris.add(o);
-    return {o, banque: o === banque};
+    // même prix, mais tu parles d'autre chose : « 30 € de fruits » n'est sans doute pas ton plein de la veille. Je demande.
+    return {o, banque: o === banque, doute: o === banque && autreChose(z, o)};
+  }
+  // tu nommes un poste précis, ta banque un autre, et aucun mot ne les rapproche
+  function autreChose(z, o) {
+    if (z.cat === IN || o.cat === IN || z.cat === o.cat || !(z.p >= 0.45)) return false;
+    const L = (t) =>
+        NEO.plat(t)
+          .split(' ')
+          .filter((w) => w.length > 3),
+      W = L(NEO.joli(o) + ' ' + (o.libelle || '') + ' ' + (o.note || ''));
+    return !L(z.lib).some((w) => W.some((x) => x.startsWith(w.slice(0, 5))));
   }
   function lire(t, edits) {
     const M = NEO.M,
@@ -109,6 +123,7 @@
       if (!z.lib) z.lib = z.cat === IN ? 'Dépense' : z.cat;
       z.deja = z.montant && !z.futur ? dejaVu(z, pris) : null;
       z.quand = E.quand;
+      z.meme = E.meme;
       z.bon = !!z.montant && !z.futur && (!z.deja || E.quand);
     });
     R.bons = R.achats.filter((z) => z.bon);
@@ -167,16 +182,30 @@
     else if (z.deja && !z.quand) {
       const o = z.deja.o,
         range = z.deja.banque && z.cat !== IN && o.cat !== z.cat;
-      bas =
-        '<p class="ph-mot ok">' +
-        (z.deja.banque
-          ? "Ta banque l'a déjà : " + e(NEO.joli(o)) + ', ' + b.fj(o.date) + '. Rien à noter.'
-          : "Tu l'as déjà notée. Je ne la compte pas deux fois.") +
-        ' ' +
-        (range ? '<button type="button" data-act="ph-ranger" data-k="' + k + '">La ranger en ' + e(z.cat) + '</button> ' : '') +
-        '<button type="button" data-act="ph-quand" data-k="' +
-        k +
-        '">C\'en est une autre</button></p>';
+      if (z.deja.doute && !z.meme)
+        bas =
+          '<p class="ph-mot">Ta banque a compté ' +
+          P(z.montant) +
+          ' le ' +
+          b.fj(o.date) +
+          ' : ' +
+          e(NEO.joli(o)) +
+          '. C\'est la même dépense ? <button type="button" data-act="ph-meme" data-k="' +
+          k +
+          '">Oui, c\'est elle</button> <button type="button" data-act="ph-quand" data-k="' +
+          k +
+          '">Non, une autre</button></p>';
+      else
+        bas =
+          '<p class="ph-mot ok">' +
+          (z.deja.banque
+            ? "Ta banque l'a déjà : " + e(NEO.joli(o)) + ', ' + b.fj(o.date) + '. Rien à noter.'
+            : "Tu l'as déjà notée. Je ne la compte pas deux fois.") +
+          ' ' +
+          (range ? '<button type="button" data-act="ph-ranger" data-k="' + k + '">La ranger en ' + e(z.cat) + '</button> ' : '') +
+          '<button type="button" data-act="ph-quand" data-k="' +
+          k +
+          '">C\'en est une autre</button></p>';
     } else if (env && I.s.effet && I.s.effet.cat[z.cat] != null) {
       const v = I.s.effet.cat[z.cat],
         part = v / env;
@@ -414,7 +443,15 @@
       '<button type="button" class="d-bt fort" data-act="ph-noter"' +
       (n && !I.s.envoi ? '' : ' disabled') +
       '>' +
-      (I.s.envoi ? 'Je note…' : n ? 'Noter ' + P(R.total) : R && R.achats.some((z) => z.manque) ? 'Il manque un prix' : 'Rien à noter') +
+      (I.s.envoi
+        ? 'Je note…'
+        : n
+          ? 'Noter ' + P(R.total)
+          : R && R.achats.some((z) => z.manque)
+            ? 'Il manque un prix'
+            : R && R.achats.some((z) => z.deja && z.deja.doute && !z.meme)
+              ? 'La même, ou une autre ?'
+              : 'Rien à noter') +
       '</button>';
     I.d.innerHTML = dessous(I);
     I.t.querySelectorAll('.ph-man input').forEach((x) => {
@@ -444,6 +481,8 @@
     I.el.className = 'ph';
     I.el._i = I;
     I.s = {texte: (o && o.texte) || '', edits: {}, fait: null, envoi: false, effet: null, vues: new Set()};
+    // tu viens de dire que c'en est une autre : je ne le redemande pas
+    if (o && o.autre) lire(I.s.texte, {}).achats.forEach((z) => z.deja && (I.s.edits[z.cle] = {quand: true}));
     const voix = !I.o.sansChamp && (window.SpeechRecognition || window.webkitSpeechRecognition);
     I.el.innerHTML =
       (I.o.sansChamp
@@ -728,6 +767,10 @@
       edit(I, achat(I, b), {quand: true});
       maj(I);
     },
+    'ph-meme': (I, b) => {
+      edit(I, achat(I, b), {meme: true});
+      maj(I);
+    },
     'ph-ranger': async (I, b) => {
       const z = achat(I, b),
         o = z.deja.o;
@@ -920,9 +963,14 @@
       monter(el.querySelector('.ph-ici'));
     }
   });
-  // une phrase tapée dans « Demande-moi tout » peut être une dépense : « 12,50 tabac hier »
+  // une phrase tapée dans « Demande-moi tout » peut être une dépense : « 12,50 tabac hier », « j'ai dépensé 12 € au resto »
+  const PASSE =
+    / (?:j ai|je viens de|je viens d|je me suis|on a) (?:encore |juste |deja |aussi )?(?:depense\w*|paye\w*|achete\w*|claque\w*|mis|mettre|pris|prendre|retire\w*|lache\w*|craque\w*|laisse\w*|commande\w*|mange\w*|fait|faire|rempli\w*|recharge\w*|offert|offrir|donne\w*|prete\w*|perdu|perdre|verse\w*|envoye\w*|vire\w*) /;
   const FILTRE =
-    /\b(?:plus|moins|entre|depuis|jusqu|objectif|budget|paiements?|depenses?|achats|operations?|par (?:mois|jour|semaine|an)|en (?:20\d\d|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)|embauche|salaire|net|brut|gagne|gagner|cote|economise|virement|dette|quand|si)\b/;
+    /\b(?:plus|moins|entre|depuis|jusqu|objectif|budget|paiements?|depenses?|achats|operations?|par (?:mois|jour|semaine|an)|en (?:20\d\d|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)|embauche|salaire|net|brut|gagne|gagner|cote|economise|virement|dette|quand|si|chapitres?|paliers?)\b/;
+  // « 100 dollars en euros », « 1 200 € en heures de travail » : une conversion, pas une dépense
+  const AUTRE_UNITE =
+    /\b\d+(?:\.\d+)? (?:dollars?|livres? sterling|francs?|yens?|roubles?|dirhams?|dinars?)\b|\ben (?:euros?|heures?|temps|dollars?)\b/;
   NEO.phrase = {
     lire,
     monter,
@@ -933,12 +981,14 @@
     possible: (q) => {
       if (!window.SAISIE || !NEO.M) return false;
       const s = window.CERVEAU.norm(q);
-      if (FILTRE.test(s)) return false;
+      if (/[$£]/.test(q) || AUTRE_UNITE.test(s)) return false;
+      const dit = PASSE.test(s);
+      if (FILTRE.test(dit ? s.replace(PASSE, ' ') : s)) return false;
       const R = window.SAISIE.lire(q, {jour: NEO.M.today});
       return (
         R.genre === 'depense' &&
         R.achats.length > 0 &&
-        R.achats.every((z) => z.montant > 0 && z.mots.length > 0 && z.mots.length <= 5 && !z.futur)
+        R.achats.every((z) => z.montant > 0 && (dit || z.mots.length > 0) && z.mots.length <= 5 && !z.futur)
       );
     },
     ouvrir: (t, o) => {
@@ -948,7 +998,7 @@
         classe: 'n-ph',
         html: (o && o.note ? '<p class="n-note">' + o.note + '</p>' : '') + '<div class="ph-ici"></div>',
         apres: (z) => {
-          const I = monter(z.querySelector('.ph-ici'), {fiche: 1, texte: t || ''});
+          const I = monter(z.querySelector('.ph-ici'), {fiche: 1, texte: t || '', autre: o && o.autre});
           if (I.q) {
             I.q.focus();
             I.q.setSelectionRange(I.q.value.length, I.q.value.length);
@@ -957,6 +1007,6 @@
       });
     }
   };
-  NEO.ACTES['ph-ouvrir'] = (b) => NEO.phrase.ouvrir(b.dataset.t);
+  NEO.ACTES['ph-ouvrir'] = (b) => NEO.phrase.ouvrir(b.dataset.t, {autre: !!b.dataset.autre});
   NEO.apres.push(() => tous());
 })();

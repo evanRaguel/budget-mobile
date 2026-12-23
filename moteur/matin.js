@@ -174,7 +174,7 @@
         (plus ? ' te coûtera ' : pluriel ? ' te coûtent ' : ' te coûte ') +
         eur(B().n(e.budget)) +
         ' par mois' +
-        (plus ? ' à partir de ' + B().fml(String(e.debut).slice(0, 7)) : '') +
+        (plus ? ' à partir ' + B().deM(String(e.debut).slice(0, 7)) : '') +
         '.',
       n: n == null ? 3 : n
     };

@@ -339,7 +339,7 @@
     [/ joue(?= )/, 'jeux video']
   ];
   const VIDE =
-    / (?:combien|aurais je|j aurais|j en serais|je serais|a combien|ou|ouu|sur mon compte|sur le compte|en banque|aujourd hui|maintenant|actuellement|de cote|et|si|que|imagine|moins|plus|de moins|de plus|en moins|en plus|maximum|max|seulement|juste|du tout|completement|totalement|au total|en tout|quoi|donc|alors|stp|svp|sans|par (?:deux|trois|quatre|2|3|4)|ca (?:ferait|donnerait|fait|donne)|qu est ce que|la moitie|moitie|divise|reduit|fois|pourcent|euros?|jamais|pas|rien|toujours|tout|trop|autant|de|du|des|d|a|mes|mon|ma|mis|depense|depenses|depenser|achete|acheter|achats?|fait|ete|eu|j|je|n|ne|m|me|on|tu|avais|avait|etais|etait|aurais)(?= )/g;
+    / (?:combien|aurais je|j aurais|j en serais|je serais|a combien|ou|ouu|sur mon compte|sur le compte|en banque|aujourd hui|maintenant|actuellement|de cote|et|si|que|imagine|moins|plus|de moins|de plus|en moins|en plus|maximum|max|seulement|juste|du tout|completement|totalement|au total|en tout|quoi|donc|alors|stp|svp|sans|par (?:deux|trois|quatre|2|3|4)|ca (?:ferait|donnerait|fait|donne)|qu est ce que|la moitie|moitie|(?:deux |trois )?(?:tiers|quarts?)|divise|reduit|fois|pourcent|euros?|jamais|pas|rien|toujours|tout|trop|autant|de|du|des|d|a|mes|mon|ma|mis|depense|depenses|depenser|achete|acheter|achats?|fait|ete|eu|j|je|n|ne|m|me|on|tu|avais|avait|etais|etait|aurais)(?= )/g;
 
   function partDe(s) {
     // « deux fois moins », « 30 % de », « rien »
@@ -348,6 +348,7 @@
     if (/ (?:deux|2) fois moins | (?:la )?moitie | divis\w* (?:\w+ ){0,4}par (?:deux|2) /.test(s)) return 50;
     if (/ (?:trois|3) fois moins | divis\w* (?:\w+ ){0,4}par (?:trois|3) /.test(s)) return 200 / 3;
     if (/ (?:quatre|4) fois moins | (?:trois quarts?) | divis\w* (?:\w+ ){0,4}par (?:quatre|4) /.test(s)) return 75;
+    if (/ (?:deux|2) tiers /.test(s)) return 200 / 3;
     if (/ un tiers (?:de |en )?moins | (?:d )?un tiers /.test(s)) return 100 / 3;
     if (/ un quart (?:de |en )?moins | (?:d )?un quart /.test(s)) return 25;
     return 0;
@@ -368,7 +369,10 @@
     const c = C.comprendre('combien j ai ' + (recu ? 'recu ' : 'depense ') + (s.trim() + (borne || '')).trim());
     const dit = c && (c.ents.length || c.mots.length || c.min != null || c.max != null || c.wd || c.type || c.enLigne || c.prix != null);
     if (!dit) return {rate: s.trim()};
-    const f = {ents: c.ents.map((x) => ({t: x.t, v: x.v, nom: C.nomEnt(x)})), mots: c.mots};
+    const f = {
+      ents: c.ents.map((x) => Object.assign({t: x.t, v: x.v, nom: C.nomEnt(x)}, x.etroit ? {etroit: x.etroit} : null)),
+      mots: c.mots
+    };
     ['min', 'max', 'prix', 'wd', 'type', 'enLigne'].forEach((k) => {
       if (c[k] != null && c[k] !== false) f[k] = c[k];
     });
@@ -493,6 +497,12 @@
       sans = !m && (SANS.test(s0) || REJOUE.test(s0));
     if (!m && !sans) return null;
     if (sans && / (?:si|quand) /.test(s0) && !REJOUE.test(s0)) return null;
+    // « combien j'aurais économisé sans le tabac en 2026 ? » : ce que tu aurais de plus aujourd'hui
+    if (sans)
+      s0 = s0.replace(
+        / (j aurais|aurais je|on aurait) (?:pu )?(?:economise|epargne|garde|mis de cote|mis)(?:e|es|s|r)?(?: d argent| de cote)?(?= )/,
+        ' $1'
+      );
     let s = /%|pour ?cents?/i.test(q || '') ? C.norm(String(q).replace(/(\d+(?:[.,]\d+)?)\s*(?:%|pour ?cents?\b)/gi, '$1 pourcent ')) : s0;
     if (COURS.test(s) && !/ (?:frais|abonnement\w*) /.test(s)) return cadre({q, s0, m: 'autrefois', au: {cours: 1, R: []}});
     const an = C.periodes(
@@ -504,7 +514,11 @@
         false
       ),
       ilya = s.match(/ il y a (un|une|\d+) (ans?|mois) /);
+    // « sans le resto, j'aurais combien en 2034 ? » : une date à venir n'est pas le passé rejoué
+    if (sans && an.P.some((p) => p.a > NEO.M.today)) return null;
+    an.s = an.s.replace(/ ¤(?= )/g, ' ');
     let per = an.P[0] && !an.P[0].futur ? an.P[0] : null;
+    if (sans && per && per.jour && per.a === NEO.M.today) per = null; // « j'aurais combien aujourd'hui ? » : le jour où on compte, pas celui qu'on rejoue
     if (ilya) {
       const n = /^un/.test(ilya[1]) ? 1 : +ilya[1],
         d = NEO.M.today,

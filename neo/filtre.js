@@ -131,7 +131,7 @@
           : w.map((x) => JOURS[x]).join(' et ');
   const teinteEnt = (x) => {
     const H = window.HORIZON.TEINTE,
-      g = x.t === 'grp' ? x.v[0] : x.t === 'cat' ? B().groupOf(x.v[0]).nom : x.t === 'march' && x.g ? x.g.L[0].grp : null;
+      g = x.t === 'grp' ? x.v[0] : x.t === 'cat' ? B().groupOf(x.v[0]).nom : x.t === 'march' && x.g && x.g.L[0] ? x.g.L[0].grp : null;
     return g ? H[g] || H.Autres : null;
   };
   const maj = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -329,14 +329,7 @@
         a,
         b: mz + '-' + b.dim(mz),
         mois: true,
-        nom:
-          'de ' +
-          b.MOISL[+ma.slice(5) - 1] +
-          (ma.slice(0, 4) !== mz.slice(0, 4) ? ' ' + ma.slice(0, 4) : '') +
-          ' à ' +
-          b.MOISL[+mz.slice(5) - 1] +
-          ' ' +
-          mz.slice(0, 4),
+        nom: (ma.slice(0, 4) !== mz.slice(0, 4) ? b.deM(ma) : b.deMois(ma)) + ' à ' + b.MOISL[+mz.slice(5) - 1] + ' ' + mz.slice(0, 4),
         futur: false
       };
     return {

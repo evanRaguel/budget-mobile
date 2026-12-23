@@ -374,42 +374,45 @@
       add(
         f.brut >= mini - 0.5,
         f.brut >= mini - 0.5 ? 'Ton brut respecte le minimum du SMIC' : 'Ton brut est sous le minimum légal',
-        B.eur(f.brut) + ' brut, minimum ' + Math.round(tx * 100) + ' % du SMIC de ' + B.fml(f.mois) + ' = ' + B.eur(mini),
+        B.eur(f.brut) + ' brut, minimum ' + Math.round(tx * 100) + ' % du SMIC ' + B.deM(f.mois) + ' = ' + B.eur(mini),
         Math.max(0, B.r2(mini - f.brut))
       );
     }
     if (f.position && f.statut !== 'IC') {
       const pos = f.position.split('.').slice(0, 2).join('.'),
+        // la part écrite dans ton contrat, lue par la page
+        tx = ((window.MESURES && window.MESURES.paye && window.MESURES.paye(M)) || {}).taux || 0.55,
         m = MINI[pos];
       if (!m && pos < '2.2')
         add(
           true,
           'Position ETAM ' + f.position + ' : le SMIC est plus favorable que le minimum Syntec',
-          'sous la position 2.2, 53 % du minimum conventionnel reste sous ton salaire actuel'
+          'sous la position 2.2, ' + Math.round(tx * 100) + ' % du minimum conventionnel reste sous ton salaire actuel'
         );
       else if (m) {
-        const du = B.r2(m * 0.53),
+        const du = B.r2(m * tx),
           ec = B.r2(du - (f.brut || 0));
         add(
           ec <= 0.5,
           ec > 0.5
             ? 'Ta position ETAM ' + f.position + ' te donne droit à plus'
             : 'Position ETAM ' + f.position + ' : ton salaire est au-dessus du minimum Syntec',
-          '53 % du minimum conventionnel (' +
+          Math.round(tx * 100) +
+            ' % du minimum conventionnel (' +
             B.eur0(m) +
             ') = ' +
             B.eur(du) +
             (ec > 0.5
-              ? ' : ' + B.eur(ec) + ' brut de plus par mois, avec rappel depuis ton arrivée. La lettre RH « classification » est prête.'
+              ? ' : ' + B.eur(ec) + ' brut de plus par mois, avec rappel depuis ton arrivée. La lettre pour les RH est prête.'
               : ''),
           ec > 0.5 ? ec : 0
         );
-      } else add(null, 'Position ' + f.position + ' lue', 'pas dans ma grille : montre-la aux RH avec la lettre « classification »');
+      } else add(null, 'Position ' + f.position + ' lue', 'pas dans ma grille : montre-la aux RH, la lettre est prête');
     } else if (!f.position && !f.coefficient)
       add(
         null,
         'Classification Syntec absente ou illisible',
-        "elle doit figurer sur le bulletin (article R3243-1 du Code du travail) : c'est ma question p10, et la lettre RH est prête"
+        'elle doit figurer sur le bulletin (article R3243-1 du Code du travail) : demande-la aux RH, la lettre est prête'
       );
     add(
       f.mutuelle ? true : false,
@@ -566,7 +569,7 @@
         );
         LU = null;
         renderFiches(CUR);
-        B.toast('Fiche de ' + B.fml(mois) + ' vérifiée.');
+        B.toast('Fiche ' + B.deM(mois) + ' vérifiée.');
       };
     el.querySelectorAll('[data-del]').forEach((b) => {
       b.onclick = () => {

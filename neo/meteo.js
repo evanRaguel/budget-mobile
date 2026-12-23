@@ -118,21 +118,13 @@
       court = (t) => {
         const d = S.jour(t);
         return t < 7 ? (B().JOURSL ? B().JOURSL[B().wd(d)] : B().fjj(d)) : 'le ' + B().fj(d);
-      };
+      },
+      jusque = (t) => " jusqu'" + (t === 0 ? 'à ce soir' : court(t).replace(/^(le )?/, (q, le) => (le ? 'au ' : 'à ')));
     let h = '';
     if (niveau(Z.risques[pire]) <= 1)
-      h =
-        TEMPS[n0.n].nom +
-        (n0.b >= Z.n - 1 ? ' tout du long' : " jusqu'à " + (n0.b === 0 ? 'ce soir' : court(n0.b))) +
-        '. Le jour le plus juste : ' +
-        court(pire) +
-        '.';
+      h = TEMPS[n0.n].nom + (n0.b >= Z.n - 1 ? ' tout du long' : jusque(n0.b)) + '. Le jour le plus juste : ' + court(pire) + '.';
     else {
-      h =
-        n0.n >= 2
-          ? TEMPS[n0.n].nom + " dès aujourd'hui."
-          : TEMPS[n0.n].nom + " jusqu'à " + (n0.b === 0 ? 'ce soir' : court(n0.b)).replace(/^le /, 'au ').replace('à au', 'au') + '.';
-      h = h.replace("jusqu'à au", "jusqu'au");
+      h = n0.n >= 2 ? TEMPS[n0.n].nom + " dès aujourd'hui." : TEMPS[n0.n].nom + jusque(n0.b) + '.';
       h += ' Le pire : ' + TEMPS[niveau(Z.risques[pire])].nom.toLowerCase() + ' ' + court(pire) + '.';
       const p = S.payes.find((t) => t > pire && t < Z.n);
       if (p != null) h += ' Ça se lève ' + court(p) + ', avec ta paye.';

@@ -235,10 +235,12 @@
     dites.forEach((t, a) =>
       vues.forEach((x, b) => {
         const k = C.page.get(x.date) - C.page.get(t.date);
-        if (x.c === t.c && k >= -1 && k <= 4 && !t.sauf.includes(x.id)) couples.push([Math.abs(k), a, b]);
+        if (x.c === t.c && k >= -1 && k <= 4 && !t.sauf.includes(x.id))
+          couples.push([Math.abs(k), a, b, t.cat !== SANS_NOM && x.cat !== SANS_NOM && t.cat !== x.cat ? 1 : 0]);
       })
     );
-    couples.sort((x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2]);
+    // à prix égal, celle du même poste d'abord, puis la plus proche en date
+    couples.sort((x, y) => x[3] - y[3] || x[0] - y[0] || x[1] - y[1] || x[2] - y[2]);
     const finies = new Set(),
       prises = new Set();
     couples.forEach(([, a, b]) => {

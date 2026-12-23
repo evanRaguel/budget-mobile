@@ -686,7 +686,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
           'Sorti de ton compte ' + (m === M.cur ? 'depuis le 1er' : 'ce mois-là'),
           joursPasses || depM ? B.eur(depM) : '?',
           !joursPasses
-            ? "ta banque n'a encore rien montré de " + B.MOISL[+m.slice(5, 7) - 1]
+            ? "ta banque n'a encore rien montré " + B.deMois(m)
             : (S.projets + S.dettes > 0.004 ? B.esc(S.dit) + '. ' : '') +
                 B.plural(sansDep, 'jour') +
                 ' sans aucune dépense sur ' +
@@ -1321,7 +1321,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   }
   const ouiMaintenant = (M, v) => {
     const J = meilleurJour(M, v);
-    if (J) return {ok: J.verdict === 'oui', juste: J.verdict === 'juste'};
+    if (J) return {ok: J.verdict === 'oui', juste: J.verdict === 'juste', jour: J.jour};
     const G = B.finDeMois(M, v),
       s0 = G.scen[0],
       s1 = G.scen[1];
@@ -1341,7 +1341,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   const phraseJour = (J) => {
     if (!J) return '';
     const a = "Acheté aujourd'hui : <b>" + B.chances(J.auj.risque) + '</b> de passer sous zéro avant ta paye';
-    if (J.verdict === 'oui') return a + ". Le jour n'y change presque rien.";
+    if (J.verdict === 'oui' && !J.jour) return a + ". Le jour n'y change presque rien.";
     if (J.sur)
       return (
         'Meilleur jour : <b>' +
@@ -1391,7 +1391,11 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         '</b></div>' +
         '<div class="vt" style="margin-top:4px">' +
         (now.ok ? B.pill('maintenant : oui') : now.juste ? B.pill('maintenant : très juste', 'warn') : B.pill('pas maintenant', 'bad')) +
-        (i >= 0 ? B.pill('sans danger dès ' + B.fml(T.months[i]), i === 0 ? '' : 'mut') : B.pill('pas sans découvert avant 2035', 'bad')) +
+        (now.jour
+          ? B.pill(now.jour.n === 1 ? 'rentre dans ta journée' : now.jour.n + ' jours de budget', now.jour.n === 1 ? '' : 'mut')
+          : i >= 0
+            ? B.pill('sans danger dès ' + B.fml(T.months[i]), i === 0 ? '' : 'mut')
+            : B.pill('pas sans découvert avant 2035', 'bad')) +
         '</div>' +
         (J ? '<p class="note" style="margin:4px 0 0">' + phraseJour(J) + '</p>' : '') +
         (pv
@@ -1474,7 +1478,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   }
   WHY.envies = () => ({
     t: 'Comment je juge une envie',
-    h: "<p><b>Maintenant</b> : je retire le prix de ton compte et je regarde les moments de ton passé qui ressemblent à aujourd'hui. « Oui » si tu as moins de 15 chances sur 100 de passer sous zéro avant ta paye, « très juste » jusqu'à 35, sinon « pas maintenant ».</p><p><b>Sans danger dès</b> : le premier mois à partir duquel ta trajectoire (enveloppes tenues, sans aucune aide) ne passe plus jamais sous zéro une fois le prix retiré.</p><p><b>Meilleur jour</b> (à partir de 50 €) : je refais le même calcul pour chaque jour jusqu'à la veille de ta deuxième paye.</p>"
+    h: "<p><b>Maintenant</b> : je retire le prix de ton compte et je regarde les moments de ton passé qui ressemblent à aujourd'hui. « Oui » si tu as moins de 15 chances sur 100 de passer sous zéro avant ta paye, « très juste » jusqu'à 35, sinon « pas maintenant ». Un petit prix qui rentre dans ton budget du jour passe aussi ; jusqu'à trois jours de budget, c'est « très juste ».</p><p><b>Sans danger dès</b> : le premier mois à partir duquel ta trajectoire (enveloppes tenues, sans aucune aide) ne passe plus jamais sous zéro une fois le prix retiré.</p><p><b>Meilleur jour</b> (à partir de 50 €) : je refais le même calcul pour chaque jour jusqu'à la veille de ta deuxième paye.</p>"
   });
 
   /* --- « Puis-je me l'acheter ? » : le meilleur jour en plus --- */
@@ -2251,8 +2255,8 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         B.eur0(mm) +
         '</div><small>' +
         Math.round((mm / Math.max(M.salaireMois(o.depart), 1)) * 100) +
-        ' % de ton salaire de ' +
-        B.fml(o.depart) +
+        ' % de ton salaire ' +
+        B.deM(o.depart) +
         '</small></div><div class="kpi"><span>Installation</span><div class="num">' +
         B.eur0(o.install) +
         '</div><small>en ' +
@@ -2993,6 +2997,8 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     } catch (e) {}
     B.toast('Sélectionne le texte et copie-le.');
   }
+  // la part du salaire minimum écrite dans ton contrat ; à défaut, celle de la branche pour une licence en 1re année
+  const tauxPaye = (M) => ((window.MESURES && window.MESURES.paye && window.MESURES.paye(M)) || {}).taux || 0.55;
   function lettres(M) {
     const pf = M.profil,
       c = pf.contrat || {},
@@ -3003,7 +3009,8 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       deb = c.debut ? ' depuis le ' + jour(c.debut) : '',
       fin = c.fin ? jour(c.fin) : '';
     const ex = SYNTEC.etam[1],
-      exMin = B.r2(ex[1] * 0.53);
+      tx = tauxPaye(M),
+      exMin = B.r2(ex[1] * tx);
     return [
       {
         id: 'syntec',
@@ -3020,7 +3027,9 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
           ex[0] +
           ' (' +
           B.eur0(ex[1]) +
-          ' brut), 53 % donneraient ' +
+          ' brut), ' +
+          Math.round(tx * 100) +
+          ' % donneraient ' +
           B.eur(exMin) +
           " brut par mois.\n\nMerci d'avance pour votre retour.\n\n[Ton prénom et ton nom]",
         src: ['d6222', 'syntec']
@@ -3056,7 +3065,11 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   }
   function renderLettres(M) {
     const el = card('conseil', 'p-lettres', {wide: true, after: '#p-opps'});
-    const L = lettres(M).concat(lettresFiches(M));
+    // une seule lettre sur le salaire : celle de ta fiche, plus complète, remplace le modèle
+    const LF = lettresFiches(M),
+      L = lettres(M)
+        .filter((x) => !(x.id === 'syntec' && LF.some((y) => y.id === 'rh-paye')))
+        .concat(LF);
     let h =
       '<h2>Tes lettres prêtes' +
       why('lettres') +
@@ -3096,7 +3109,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   }
   WHY.lettres = () => ({
     t: "D'où viennent ces lettres",
-    h: "<p><b>Classification Syntec</b> : à 21 ans et plus, ton salaire d'apprenti se calcule sur le plus haut entre le SMIC et le minimum de ta position dans la convention (article D6222-26). Si ta position est ETAM 2.3 ou plus, ou cadre, le minimum dépasse ton salaire actuel.</p><p><b>Participation</b> : obligatoire si l'entreprise a employé au moins 50 salariés chaque mois pendant 5 ans ; les apprentis y ont droit (ancienneté demandée : 3 mois au plus). <b>Prime carburant</b> : jamais obligatoire, c'est l'employeur qui décide ; le plafond sans impôt de 1 000 € pour 2027 n'est pas encore définitif.</p><p><b>Mutuelle</b> : l'employeur doit proposer une complémentaire santé à tous ses salariés, sans condition d'ancienneté, et en payer au moins 50 %. Un apprenti peut en être dispensé dans certains cas, à sa demande écrite (par exemple quand sa part atteint 10 % de son salaire brut, ou s'il est déjà couvert ailleurs). Ta fiche de paie ne montre aucune mutuelle : la lettre demande pourquoi, et combien te coûterait ta part. <b>Heures supplémentaires</b> : un apprenti majeur peut en faire, payées selon les règles de l'entreprise. <b>Cooptation</b> : jamais obligatoire, c'est une prime que certaines entreprises versent.</p>"
+    h: "<p><b>Classification Syntec</b> : à 21 ans et plus, ton salaire d'apprenti se calcule sur le plus haut entre le SMIC et le minimum de ta position dans la convention (article D6222-26). Selon ta position, ce minimum peut dépasser ton salaire actuel.</p><p><b>Participation</b> : obligatoire si l'entreprise a employé au moins 50 salariés chaque mois pendant 5 ans ; les apprentis y ont droit (ancienneté demandée : 3 mois au plus). <b>Prime carburant</b> : jamais obligatoire, c'est l'employeur qui décide ; le plafond sans impôt de 1 000 € pour 2027 n'est pas encore définitif.</p><p><b>Mutuelle</b> : l'employeur doit proposer une complémentaire santé à tous ses salariés, sans condition d'ancienneté, et en payer au moins 50 %. Un apprenti peut en être dispensé dans certains cas, à sa demande écrite (par exemple quand sa part atteint 10 % de son salaire brut, ou s'il est déjà couvert ailleurs). Ta fiche de paie ne montre aucune mutuelle : la lettre demande pourquoi, et combien te coûterait ta part. <b>Heures supplémentaires</b> : un apprenti majeur peut en faire, payées selon les règles de l'entreprise. <b>Cooptation</b> : jamais obligatoire, c'est une prime que certaines entreprises versent.</p>"
   });
 
   // les mêmes conversations que le simulateur d'appel (moteur/appels.js) : une seule source pour les montants, les dates et les règles

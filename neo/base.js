@@ -75,7 +75,9 @@
   function indexer(M) {
     const MA = window.MARCHANDS,
       num = window.TEMPS.num,
-      X = {M, rep: MA && MA.reperes, L: [], marchands: {}, cats: {}, villes: {}, zones: {}, mois: {}};
+      X = {M, rep: MA && MA.reperes, L: [], marchands: {}, cats: {}, villes: {}, zones: {}, mois: {}},
+      H = {},
+      flou = [];
     M.ops.forEach((o, i) => {
       // de l'argent parti sans détail n'a pas de marchand
       const l = o.reconnue === 'reste' ? {type: 'sans'} : MA ? MA.lire(o.libelle) : {},
@@ -102,11 +104,23 @@
         };
       x.txt = ' ' + plat([o.libelle, l.marchand, o.cat, o.note, o.precision, x.ville].filter(Boolean).join(' ')) + ' ';
       X.L.push(x);
+      // la banque a écrit comment l'argent est parti, ou alors le libellé a été réécrit pour toi et il ne le dit plus
+      if (l.sur && x.cle) {
+        const h = (H[x.cle + (x.v < 0)] = H[x.cle + (x.v < 0)] || {});
+        h[x.type] = (h[x.type] || 0) + 1;
+      } else if (l.sur === false) flou.push(x);
       if (x.cle) ranger(X.marchands, x.cle, l.marchand, x);
       ranger(X.cats, x.cat, x.cat, x);
       if (x.ville) ranger(X.villes, x.ville, x.ville, x);
       if (x.zone) ranger(X.zones, x.zone, x.zone, x);
       (X.mois[x.mois] = X.mois[x.mois] || []).push(x);
+    });
+    // libellé réécrit : le moyen de paiement habituel de ce marchand, sinon celui de ce genre de somme
+    flou.forEach((x) => {
+      const h = H[x.cle + (x.v < 0)];
+      if (h) x.type = Object.keys(h).sort((a, b) => h[b] - h[a])[0];
+      else if (x.v > 0) x.type = x.k === 'rembachat' ? 'remboursement' : 'virement';
+      else if (x.grp === 'Charges fixes') x.type = /^Loyer/.test(x.cat) ? 'virement' : 'prelevement';
     });
     return X;
   }

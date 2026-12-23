@@ -371,8 +371,78 @@
         return o ? 'Le prochain : <b>' + e(nomDe(o)) + '</b>, ' + P(o.montant) + ' le ' + jour(o.date) + '.' : '';
       },
       ['Voir mes prélèvements', 'mois', 'fixes'],
-      ['echeance', 'rejet'],
-      'prelevement automatique'
+      ['virement', 'rejet'],
+      'prelevement automatique|prlv|prlv sepa|sepa|prelevement sepa'
+    ],
+    [
+      'banque',
+      'virement',
+      'virement',
+      '',
+      "De l'argent envoyé d'un compte à un autre. C'est celui qui paie qui le décide ; pour un prélèvement, c'est celui qui encaisse.",
+      (M) => {
+        const o = NEO.base(M)
+          .L.filter((x) => x.type === 'virement' && x.v > 0)
+          .pop();
+        return o ? 'Le dernier reçu : <b>' + P(o.v) + '</b>, ' + e(o.nom) + ', le ' + jour(o.date) + '.' : '';
+      },
+      null,
+      ['prelevement', 'rib'],
+      'vir|vir sepa|virement sepa|virement bancaire'
+    ],
+    [
+      'banque',
+      'rib',
+      'RIB',
+      '',
+      "L'adresse de ton compte, avec son numéro, l'IBAN. Tu la donnes pour recevoir de l'argent ou pour autoriser un prélèvement. Elle ne montre pas ce qu'il y a sur ton compte.",
+      null,
+      null,
+      ['virement', 'prelevement'],
+      'iban|numero de compte|rib iban'
+    ],
+    [
+      'banque',
+      'sans-contact',
+      'paiement sans contact',
+      '',
+      "Un paiement en posant ta carte ou ton téléphone sur l'appareil, sans taper de code. Avec la carte, au-dessus de 50 €, il faut le taper. Sur un relevé, il est souvent écrit « PSC ».",
+      (M) => {
+        const o = M.ops.filter((x) => x.montant < 0 && /sans contact|\bPSC\b/i.test(x.libelle + ' ' + (x.note || ''))).pop();
+        return (
+          (o ? 'le dernier que je connais : <b>' + P(-o.montant) + '</b>, le ' + jour(o.date) + '. Ta' : 'ta') +
+          ' banque ne dit pas toujours lesquels le sont, donc je ne peux pas en faire le total.'
+        );
+      },
+      null,
+      ['terminal', 'prelevement'],
+      'psc|sans contact|paiement psc|cb sans contact'
+    ],
+    [
+      'banque',
+      'terminal',
+      'terminal de paiement',
+      '',
+      "L'appareil, ou le site, qui encaisse la carte pour un petit commerçant : SumUp, Zettle, PayPlug… Son nom passe devant sur ton relevé : le vrai vendeur, c'est ce qui est écrit après.",
+      (M) => {
+        const L = M.ops.filter((x) => x.montant < 0 && /\b(?:SUMUP|ZETTLE|IZETTLE|PAYPLUG|STRIPE)\b/i.test(x.libelle)),
+          o = L[L.length - 1];
+        return o ? 'Le dernier : <b>' + P(-o.montant) + '</b>, « ' + e(o.libelle) + ' », le ' + jour(o.date) + '.' : '';
+      },
+      null,
+      ['sans-contact', 'virement'],
+      'sumup|sum up|zettle|izettle|payplug|stripe|terminal|tpe'
+    ],
+    [
+      'banque',
+      'agios',
+      'agios',
+      'agios?',
+      "Les intérêts que la banque prend quand ton compte est sous zéro. Plus c'est bas et plus ça dure, plus ils montent.",
+      null,
+      ['Voir mes frais de banque', 'conseil', 'p4-frais'],
+      ['decouvert', 'commission'],
+      'interets debiteurs|interets de decouvert'
     ],
     [
       'banque',
@@ -1128,7 +1198,29 @@
     n: null,
     sens: null
   });
+  // combien on peut y mettre au plus : un chiffre officiel, avec sa page et sa date
+  const PLAFONDS = {'livret-a': 22950, lep: 10000, 'livret-jeune': 1600},
+    PAGE_PLAFONDS = 'https://www.economie.gouv.fr/particuliers/livrets-epargne-taux-conditions',
+    LIVRET = '(livrets? a|lep|livrets? d epargne populaires?|livrets? jeunes?)',
+    DIT_PLAFOND = new RegExp(
+      ' (?:plafonds?|maximum|max|limite)(?: (?:de|d|des|du|la|le|un|mon|sur|pour|versements?|depots?))* ' +
+        LIVRET +
+        ' | combien (?:d argent )?(?:je peux|on peut|peut on|puis je|j ai le droit de) (?:mettre|verser|placer|deposer|epargner|garder)(?: au (?:max|maximum|plus)| d argent)* (?:sur|dans) (?:un |le |mon |ton )?' +
+        LIVRET +
+        ' '
+    );
   function lire(s0, q) {
+    // « combien sans contact », « je peux payer sans contact ? » : ce n'est pas un commerçant à chercher
+    if (
+      /^ (?:(?:combien |j ai |je |on |mes |les |mon |peux |peut |paye |paie |payer |depense |paiements? |achats? |depenses? |en |par )+)?sans contact $/.test(
+        s0
+      ) &&
+      PAR['sans-contact']
+    )
+      return cadre(q, s0, PAR['sans-contact']);
+    const p = DIT_PLAFOND.exec(s0),
+      l = p && connu(p[1] || p[2]);
+    if (l && PLAFONDS[l.id]) return Object.assign(cadre(q, s0, l), {plafond: 1});
     const a = AVANT.exec(s0),
       b = !a && APRES.exec(s0);
     if (!a && !b) return null;
@@ -1144,6 +1236,23 @@
     C.REP.mot = (c) => {
       const x = PAR[c.mot],
         t = chez(x);
+      if (c.plafond)
+        return {
+          gros: PLAFONDS[x.id],
+          phrase: 'Tu peux verser <b>' + P0(PLAFONDS[x.id]) + '</b> au plus sur un ' + e(x.mot) + '. Les intérêts, eux, peuvent dépasser.',
+          notes: t ? [t] : [],
+          act: ['Lire la page officielle', 'g-source', ' data-u="' + PAGE_PLAFONDS + '"'],
+          suites: ["C'est quoi « " + x.mot + ' » ?']
+            .map((d) => [d, cadre(c.q, c.s0, x)])
+            .concat(
+              x.voisins
+                .filter((v) => PLAFONDS[v])
+                .map((v) => ['Et pour le ' + PAR[v].mot + ' ?', Object.assign(cadre(c.q, c.s0, PAR[v]), {plafond: 1})])
+            ),
+          source: "Ministère de l'Économie, page du 18 septembre 2026, relue le 23 décembre 2026.",
+          ops: [],
+          n: 0
+        };
       return {
         gros: null,
         court: maj(x.mot),
@@ -1169,5 +1278,18 @@
         plus('mot', maj(x.mot), 'Que veut dire ce mot ?', () => ouvrir(x.id), {m: x.dit.join(' ') + ' definition mot', d: x.def, w: 1})
       );
     });
-  NEO.mots = {poser, ouvrir, tous, lire, secours, L, chez: (id) => chez(PAR[id])};
+  const nom = (c) => (c.plafond ? 'Plafond · ' : 'Le mot · ') + maj(PAR[c.mot].mot);
+  NEO.mots = {
+    poser,
+    ouvrir,
+    tous,
+    lire,
+    secours,
+    L,
+    chez: (id) => chez(PAR[id]),
+    sait: (c) => c.m === 'mot' && !!PAR[c.mot],
+    nom,
+    compris: (c) => [{r: 'fixe', nom: nom(c)}],
+    choix: () => []
+  };
 })();

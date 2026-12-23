@@ -588,7 +588,7 @@
       };
       const rien = M.vieux && !M.jourVu; // un mois dont ta banque n'a encore rien montré : pleines, elles mentiraient
       return NEO.bloc(
-        'Tes enveloppes de ' + b.MOISL[+M.cur.slice(5) - 1],
+        'Tes enveloppes ' + b.deMois(M.cur),
         rien
           ? "Je ne sais pas ce que tu as dépensé : ta banque n'a rien envoyé depuis le " +
               b.fj(M.vuLe) +
@@ -1129,6 +1129,24 @@
         1
       );
   }
+  // le jour de ce que tu paies, quand il est connu : un départ, une séance
+  const jourMeme = (ec) => {
+    const b = B(),
+      x = ec && NEO.contrats ? NEO.contrats.evenements().find((y) => y.e.id === ec.id) : null;
+    return x
+      ? '<p>' +
+          b.esc(x.nom.charAt(0).toUpperCase() + x.nom.slice(1)) +
+          ' : <b>' +
+          b.fjj(x.date) +
+          ' ' +
+          x.date.slice(0, 4) +
+          '</b>, ' +
+          dansJ(b.diffDays(NEO.M.today, x.date)) +
+          '.' +
+          (x.note ? ' ' + b.esc(x.note) : '') +
+          '</p>'
+      : '';
+  };
   NEO.ficheEcheance = (o, i) => {
     const b = B(),
       T = NEO.T,
@@ -1159,7 +1177,9 @@
           : o.e
             ? b.esc(o.e.objet || '') + (o.e.beneficiaire ? '. Pour ' + b.esc(o.e.beneficiaire) + '.' : '')
             : 'Prélèvement qui revient chaque mois, vu sur tes relevés.') +
-        '</p><button type="button" class="n-lien" data-act="jour" data-j="' +
+        '</p>' +
+        jourMeme(ec) +
+        '<button type="button" class="n-lien" data-act="jour" data-j="' +
         d +
         '">Aller à ce jour</button>' +
         (ec && ec.id && !paye && i > T.auj ? boutonsDue(o.retard) : '')

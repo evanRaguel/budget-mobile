@@ -283,7 +283,7 @@
     if (O.rythme) K.push(['Ton rythme', maj(tousLes(O.rythme.med)), 'sur tes derniers passages']);
     if (O.an12 && O.n > 1) K.push(['Sur 12 mois', P(O.an12, {rond: 1}), 'soit ' + P(O.an12 / 12, {rond: 1}) + ' par mois']);
     if (O.rang && O.tot > 0) K.push(['Son rang', O.rang === 1 ? 'La première' : O.rang + 'e', 'sur ' + O.sur + ' enseignes']);
-    if (O.part >= 0.01 && O.tot > 0) K.push(['Sa part', Math.round(O.part * 100) + ' %', 'de ' + esc(O.cat)]);
+    if (O.part >= 0.01 && O.tot > 0) K.push(['Sa part', Math.round(O.part * 100) + ' %', B().deN(esc(B().min1(O.cat)))]);
     if (O.pers && O.n && O.recu) K.push(['Différence', P(Math.abs(O.recu - O.tot)), O.recu > O.tot ? 'reçus de plus' : 'envoyés de plus']);
     h +=
       '<dl class="n-cles">' +

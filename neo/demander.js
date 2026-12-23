@@ -140,6 +140,13 @@
     let r = C.demander(q, avant, {enCours: true});
     const L = completer(q);
     if (r && Z.length && !r.ops.length && (r.cadre.mots || []).length) r = null;
+    if (r && r.cadre.m === 'noter' && NEO.phrase && NEO.phrase.possible(q)) {
+      // le ticket dit déjà tout
+      R = null;
+      zone().innerHTML = '';
+      aNoter(q);
+      return;
+    }
     if (r) {
       dernQ = q.trim();
       nb = 6;
@@ -359,12 +366,12 @@
     if (r.html) h += r.html;
     if (r.notes.length) h += '<div class="d-notes">' + r.notes.map((x) => '<p>' + x + '</p>').join('') + '</div>';
     if (r.exemples) h += exemples();
-    if (r.vigie && NEO.vigieListe) h += NEO.vigieListe(4);
+    if (r.vigie && NEO.vigieListe && r.vigie.length !== 0) h += Array.isArray(r.vigie) ? NEO.vigieListe(6, r.vigie) : NEO.vigieListe(4);
     const B1 = [];
     if (r.preuve) B1.push(['Prouve-le', 'preuve', ' data-p="' + r.preuve + '"']);
     if (r.act) B1.push([r.act[0], r.act[1], r.act[2] || '']);
     if (r.jour && !r.exemples) B1.push(['Voir ce jour sur la mer', 'jour', ' data-j="' + r.jour + '"']);
-    const pin = !r.exemples && !r.ecran && !o.vif && NEO.epingles ? NEO.epingles.bouton(r) : '';
+    const pin = !r.exemples && !r.ecran && !r.leger && !o.vif && NEO.epingles ? NEO.epingles.bouton(r) : '';
     if (B1.length || pin)
       h +=
         '<div class="d-boutons">' +
@@ -403,8 +410,12 @@
         r.due.map((x) => NEO.ligneDue(x, T.idx(String(x.date).slice(0, 10)), 1)).join('') +
         '</div>';
     if (r.source)
-      h += '<p class="d-source">' + r.source + ' ' + (r.ms < 1 ? "Moins d'une milliseconde." : Math.round(r.ms) + ' ms.') + '</p>';
-    if (!o.vif && !r.exemples) {
+      h +=
+        '<p class="d-source">' +
+        r.source +
+        (r.seul ? '' : ' ' + (r.ms < 1 ? "Moins d'une milliseconde." : Math.round(r.ms) + ' ms.')) +
+        '</p>';
+    if (!o.vif && !r.exemples && !r.seul) {
       // quand l'appareil doute, il le dit et propose Claude en grand ; sinon l'avis de Claude reste à portée
       const dt = NEO.conversation ? NEO.conversation.doute(r.dit || r.nom, r) : null;
       h += dt
@@ -499,16 +510,32 @@
     ['top', 'Par jour de la semaine', {par: 'jsem', tri: null}],
     ['record', 'Mois le plus cher', {par: 'mois', s0: ''}],
     ['comparer', 'Comparer'],
+    ['normal', 'Normal ou pas ?', {ton: 'normal', prix: null}],
     ['part', 'Part du total'],
     ['dernier', 'Dernière fois'],
     ['premier', 'Première fois'],
     ['recu', 'Argent reçu', {sens: 'recu'}],
     ['bilan', 'Bilan']
   ];
+  // une question sur l'avenir se tourne vers l'avenir : ni « mois dernier », ni « plus gros paiements »
+  const DEVANT = [
+      ['vivre', 'Ce qui va partir', {cote: 0, calme: 0, suffit: 0, gagne: 0}],
+      ['prochain', 'Paiements prévus'],
+      ['solde', 'Mon solde', {ents: []}],
+      ['paye', 'Ma paye', {ents: []}],
+      ['dettes', 'Mes dettes', {ents: []}],
+      ['vivre', 'Mettre de côté', {cote: 1, ents: []}],
+      ['moyenne', 'Moyenne par mois', {par: 'mois', enNb: false, per: []}],
+      ['evolution', 'Mois par mois', {par: 'mois', per: []}]
+    ],
+    devant = (c) =>
+      /^(?:vivre|prochain|paye|dettes)$/.test(c.m) ||
+      (c.m === 'recu' && !!c.venir) ||
+      (c.m === 'solde' && c.per.length > 0 && c.per[0].b > NEO.M.today);
   let CH = [];
   const figee = (c, x) => {
     const autre = C.ailleurs(c);
-    return !!autre && x.r === 'm' && !autre.choix(c, x).length;
+    return x.r === 'fixe' || (!!autre && !autre.choix(c, x).length);
   }; // une puce qui n'a rien d'autre à proposer n'est pas un bouton
   function choix(k) {
     const x = R.compris[k],
@@ -523,15 +550,22 @@
     if (autre) autre.choix(c, x).forEach((y) => L.push(y));
     else if (x.r === 'm') {
       const filtre = c.ents.length || c.mots.length || c.wd || c.type || c.min != null || c.max != null;
-      MESURES.forEach((m) => {
-        if (/^(part|premier|dernier)$/.test(m[0]) && !filtre) return;
-        if (m[0] === 'bilan' && (filtre || !c.per.length)) return;
-        L.push([
-          m[1],
-          av(c, Object.assign({m: m[0], sens: null, prix: m[0] === 'depense' ? null : c.prix}, m[2] || {})),
-          c.m === m[0] && (!(m[2] || {}).par || m[2].par === c.par)
-        ]);
-      });
+      if (devant(c))
+        DEVANT.forEach((m) => {
+          if (filtre && m[2] && m[2].ents) return; // ton solde et ta paye n'ont pas de poste
+          if (m[2] && m[2].cote && !c.per.length) return;
+          L.push([m[1], av(c, Object.assign({m: m[0], sens: null}, m[2] || {})), c.m === m[0] && !!c.cote === !!(m[2] || {}).cote]);
+        });
+      else
+        MESURES.forEach((m) => {
+          if (/^(part|premier|dernier)$/.test(m[0]) && !filtre) return;
+          if (m[0] === 'bilan' && (filtre || !c.per.length)) return;
+          L.push([
+            m[1],
+            av(c, Object.assign({m: m[0], sens: null, prix: m[0] === 'depense' ? null : c.prix}, m[2] || {})),
+            c.m === m[0] && (!(m[2] || {}).par || m[2].par === c.par)
+          ]);
+        });
     }
     if (x.r === 'e') {
       const ent = c.ents[x.k],
@@ -566,22 +600,58 @@
           return {a: a + '-01', b: M.cur + '-28', mois: true, glisse: true, nom: 'sur les ' + n + ' derniers mois'};
         },
         met = (p) => av(c, {per: c.per.map((y, j) => (j === x.k ? p : y))});
-      [
-        ['Ce mois-ci', C.mPer(M.cur)],
-        ['Le mois dernier', C.mPer(dm)],
-        ['3 derniers mois', glisse(3)],
-        ['12 derniers mois', C.der12()],
-        [String(an), C.aPer(an)],
-        [String(an - 1), C.aPer(an - 1)],
-        ['Depuis le début', C.toutPer()]
-      ].forEach((y) => L.push([y[0], met(y[1]), c.per[x.k].nom === y[1].nom]));
-      grille = calendrier(c, x.k, met);
+      if (devant(c)) {
+        const an1 = an + 1;
+        [
+          'avant ma paye',
+          "d'ici la fin du mois",
+          'le mois prochain',
+          'en ' + b.fml(b.nextM(b.nextM(M.cur))),
+          "d'ici la fin de l'année",
+          'en ' + an1,
+          'en ' + (an + 2)
+        ].forEach((t) => {
+          const p = C.periodes(C.norm(t), M, true).P[0];
+          if (!p || (c.m === 'paye' && /paye/.test(t))) return;
+          const nom = p.nom.charAt(0).toUpperCase() + p.nom.slice(1);
+          // en décembre, « la fin du mois » et « la fin de l'année » sont le même jour
+          if (!L.some((y) => y[1].per[x.k].a === p.a && y[1].per[x.k].b === p.b)) L.push([nom, met(p), c.per[x.k].nom === p.nom]);
+        });
+        if (c.m === 'vivre' || c.m === 'prochain') L.push([c.m === 'vivre' ? 'Un mois ordinaire' : 'Sans date', av(c, {per: []})]);
+      } else
+        [
+          ['Ce mois-ci', C.mPer(M.cur)],
+          ['Le mois dernier', C.mPer(dm)],
+          ['3 derniers mois', glisse(3)],
+          ['12 derniers mois', C.der12()],
+          [String(an), C.aPer(an)],
+          [String(an - 1), C.aPer(an - 1)],
+          ['Depuis le début', C.toutPer()]
+        ].forEach((y) => L.push([y[0], met(y[1]), c.per[x.k].nom === y[1].nom]));
+      if (!devant(c)) grille = calendrier(c, x.k, met);
     }
     if (/^[wbd]$/.test(x.r))
       L.push(['Retirer', av(c, x.r === 'w' ? {mots: []} : x.r === 'b' ? {min: null, max: null} : {wd: null}), false, 'non']);
     if (x.r === 'd') [1, 2, 3, 4, 5, 6, 0].forEach((j) => L.push([b.JOURSL[j], av(c, {wd: [j]}), c.wd.length === 1 && c.wd[0] === j]));
     if (x.r === 'b')
       [20, 50, 100, 200].forEach((v) => L.push(['plus de ' + v + ' €', av(c, {min: v, max: null}), c.min === v && c.max == null]));
+    if (x.r === 'q' && NEO.plusTard) NEO.plusTard.choix(c).forEach((y) => L.push(y));
+    // « hors tabac » : chaque poste s'enlève ou se remet du bout du doigt
+    if (x.r === 'h' && c.sauf && !autre) {
+      L.push(['Tout compter', av(c, {sauf: null}), false, 'non']);
+      Object.values(X.cats)
+        .filter((g) => g.dep > 0)
+        .sort((p, q) => q.dep - p.dep)
+        .slice(0, 16)
+        .forEach((g) => {
+          const la = c.sauf.some((y) => y.t === 'cat' && y.v.includes(g.cle));
+          L.push([
+            'Hors ' + b.min1(g.nom),
+            av(c, {sauf: la ? c.sauf.filter((y) => !(y.t === 'cat' && y.v.includes(g.cle))) : c.sauf.concat([{t: 'cat', v: [g.cle]}])}),
+            la
+          ]);
+        });
+    }
     if (x.r === 'x')
       ([-50, -10, 10, 50].forEach((v) => {
         const n = b.r2(c.prix + v);
@@ -670,7 +740,7 @@
       if (!k.startsWith(w) || k === w || X.prio.get(k) <= 1) return;
       const x = X.L.get(k),
         id = x.t + x.v.join('|');
-      if (vu.has(id)) return;
+      if (vu.has(id) || (x.g && x.g.fantome)) return;
       vu.add(id);
       const g = x.t === 'march' ? b.marchands[x.v[0]] : x.t === 'cat' ? b.cats[x.v[0]] : x.t === 'ville' ? b.villes[x.v[0]] : null;
       T.push({nom: C.nomEnt(x), mot: k, n: g ? g.L.length : 1, x});
@@ -903,7 +973,7 @@
       q = (R && (R.dit || R.nom)) || dernQ;
     if (!q) return;
     bt.disabled = true;
-    const r = NEO.conversation ? await NEO.conversation.confier(q, R) : await b.envoyer('question', {texte: q});
+    const r = NEO.conversation ? await NEO.conversation.confier(q, R, avant) : await b.envoyer('question', {texte: q});
     bt.disabled = false;
     if (!r.ok) {
       if (!NEO.conversation) b.toast(b.bilanEnvoi(r, ''));

@@ -25,29 +25,28 @@
   const VERDICT = {confirme: ['Confirmé', IC.oui], complete: ['Complété', IC.plus], corrige: ['Corrigé', IC.change]};
 
   /* ---------- le doute : quand la première réponse ne suffit pas ---------- */
-  const SAIT = /^(acheter|atteindre|tenir|vigie|mot)$/; // ces réponses-là portent déjà un avis calculé
+  const SAIT = /^(acheter|atteindre|tenir|vigie|mot|pourquoi|normal|comparer|vivre|bienpaye|rappel|manque|conseil|repete)$/; // ces réponses-là portent déjà un avis calculé
   function doute(q, r) {
     if (!r) return {k: 'inconnu', t: "Je n'ai pas su lire cette question avec mes calculs."};
     const c = r.cadre || {},
       s = C().norm(q);
-    if (C().AVIS.test(s) && !SAIT.test(r.m || c.m || '') && !r.verdict && (c.large || !C().ailleurs(c)))
+    if (c.agent) return {k: 'avis', t: c.agent}; // ce que seul ton agent peut faire
+    if (C().AVIS.test(s) && !c.suivi && (!SAIT.test(r.m || c.m || '') || c.ton === 'avis') && !r.verdict && (c.large || !C().ailleurs(c)))
       return {k: 'avis', t: "Les chiffres sont justes, mais tu demandes un avis : c'est à Claude de te le donner."};
+    // tes mots, avec tes accents
+    const dit = (w) => '« ' + ((c.dits || {})[w.trim()] || w.trim()) + ' »';
     const L = (c.ignores || []).filter((w) => w.trim().length > 2);
-    if (L.length)
+    if (L.length && r.m !== 'acheter')
       return {
         k: 'mots',
         L: L.map((w) => w.trim()),
-        t:
-          "Je n'ai pas tenu compte de " +
-          L.map((w) => '« ' + w.trim() + ' »').join(', ') +
-          ' : je ne connais pas ' +
-          (L.length > 1 ? 'ces mots.' : 'ce mot.')
+        t: "Je n'ai pas tenu compte de " + L.map(dit).join(', ') + ' : je ne connais pas ' + (L.length > 1 ? 'ces mots.' : 'ce mot.')
       };
     if (r.vide && (c.mots || []).length)
       return {
         k: 'mots',
         L: c.mots.map((w) => w.trim()),
-        t: "Je n'ai rien trouvé avec " + c.mots.map((w) => '« ' + w.trim() + ' »').join(', ') + '.'
+        t: "Je n'ai rien trouvé avec " + (c.chose ? '« ' + c.chose.dit + ' »' : c.mots.map(dit).join(', ')) + '.'
       };
     return null;
   }
@@ -118,12 +117,22 @@
     return (j === NEO.M.today ? "aujourd'hui" : B().fj(j)) + ' à ' + h;
   };
 
+  // « et avant ? » ne veut rien dire tout seul : la question d'avant part avec elle
+  const apresQuoi = (q, r, prec) => {
+      if (!prec || (r && !(r.cadre || {}).suivi) || q.split(/\s+/).length > 6) return '';
+      return String(prec.q || C().nommer(prec) || '')
+        .replace(/<[^>]*>/g, '')
+        .slice(0, 120);
+    },
+    texteDe = (x) => (x.apres ? x.q + ' (juste après : « ' + x.apres + ' »)' : x.q);
+
   /* ---------- la première vitesse ---------- */
   function poser(q, prec) {
     q = String(q || '').trim();
     if (!q) return null;
     const t0 = performance.now(),
-      r = C().demander(q, prec === undefined ? S.cadre : prec),
+      avant = prec === undefined ? S.cadre : prec,
+      r = C().demander(q, avant),
       ms = Math.max(1, Math.round(performance.now() - t0)),
       d = doute(q, r || null);
     if (r && r.ecran) {
@@ -136,7 +145,8 @@
       q: q.slice(0, 400),
       at: new Date().toISOString(),
       rep: r ? Object.assign(resume(q, r), {ms}) : null,
-      doute: d || undefined
+      doute: d || undefined,
+      apres: apresQuoi(q, r, avant) || undefined
     };
     S.vif = {id: x.id, r};
     S.cadre = r ? r.cadre : null;
@@ -157,7 +167,7 @@
     S.envoi.add(id);
     dessiner();
     const r = await b.envoyer('question', {
-      texte: x.q,
+      texte: texteDe(x),
       appareil: Object.assign({}, x.rep || {phrase: '', compris: 'question pas comprise'}, x.doute ? {doute: x.doute.t} : {})
     });
     S.envoi.delete(id);
@@ -165,7 +175,7 @@
         .evLocal()
         .slice()
         .reverse()
-        .find((y) => y.type === 'question' && y.data && y.data.texte === x.q),
+        .find((y) => y.type === 'question' && y.data && y.data.texte === texteDe(x)),
       g = gardes().find((y) => y.id === id) || x;
     if (r.ok && ev) {
       g.envoi = ev.id;
@@ -175,7 +185,7 @@
     dessiner();
   }
   // une question posée ailleurs (la feuille « Demander ») rejoint le fil avec la réponse que tu as sous les yeux, puis part chez Claude
-  async function confier(q, r) {
+  async function confier(q, r, avant) {
     q = String(q || '').trim();
     if (!q) return {ok: false};
     const x = {
@@ -183,7 +193,8 @@
       q: q.slice(0, 400),
       at: new Date().toISOString(),
       rep: r ? Object.assign(resume(q, r), {ms: Math.max(1, Math.round(r.ms || 1))}) : null,
-      doute: doute(q, r || null) || undefined
+      doute: doute(q, r || null) || undefined,
+      apres: (!r && apresQuoi(q, null, avant)) || undefined
     };
     S.vif = {id: x.id, r: r || null};
     garder(x);

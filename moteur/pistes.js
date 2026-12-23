@@ -213,6 +213,7 @@
       garder: v.garder || '',
       mise: b.n(v.mise),
       voies: lire(v.voies, []) || [],
+      voiesTitre: v.voies_titre || '',
       preuve: lire(v.preuve, null),
       action: v.action || '',
       actionLiee: v.action_liee || '',

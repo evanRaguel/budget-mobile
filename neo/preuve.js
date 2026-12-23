@@ -226,7 +226,7 @@
             f: L.length ? () => parPoste(L, nbo(L.length) + ' en ' + mois(m)) : null
           }
         ],
-        source: 'Ton relevé de banque de ' + mois(m) + ". Chaque achat est compté le jour où tu l'as fait."
+        source: 'Ton relevé de banque ' + B().deM(m) + ". Chaque achat est compté le jour où tu l'as fait."
       };
     }
     const O = [],
@@ -507,7 +507,7 @@
     m = m || M.payMois;
     const r = (M.profil.revenus || []).find((x) => String(x.du) <= m && m <= String(x.au || '9999-12')),
       v = M.salaireMois(m);
-    const nom = m === M.payMois ? 'Ta prochaine paye' : 'Ta paye de ' + mois(m);
+    const nom = m === M.payMois ? 'Ta prochaine paye' : 'Ta paye ' + B().deM(m);
     if (!r || !r.brut)
       return {
         nom,

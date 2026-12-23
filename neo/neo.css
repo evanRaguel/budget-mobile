@@ -2193,12 +2193,49 @@ button.n-ligne:active {
   display: inline-flex;
   align-items: center;
 }
+a.d-bt {
+  color: var(--encre);
+  text-decoration: none;
+}
 .d-bt.fort {
   background: var(--lagon);
   color: #03231f;
 }
 .d-bt[disabled] {
   opacity: 0.5;
+}
+/* une réponse en étapes : « ma carte est volée », « comment lire cette page » */
+.et-pas {
+  counter-reset: pas;
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.et-pas li {
+  position: relative;
+  min-height: 30px;
+  padding: 3px 0 0 42px;
+  line-height: 1.5;
+  color: var(--doux);
+  counter-increment: pas;
+}
+.et-pas li::before {
+  content: counter(pas);
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 15px;
+  background: rgba(120, 225, 245, 0.18);
+  color: var(--encre);
+  font: 700 15px/30px var(--titre);
+  text-align: center;
+}
+.et-pas b {
+  color: var(--encre);
 }
 .d-suites {
   display: flex;

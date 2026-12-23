@@ -77,15 +77,21 @@
     const p = per[U.quand],
       r = part(V0, U.prix),
       s = part(V0, 0),
-      n = niveau(r);
-    const apres = per.findIndex((x, k) => k > U.quand && part(creux(x, U.f), U.prix) <= B().SUR);
+      // un prix peut aussi tenir dans ton budget du jour : aujourd'hui comme après une paye, les mêmes règles que partout
+      le = (x) => (Math.abs(U.f - 1) > 0.012 ? null : (B().jugerAchatLe(NEO.M, U.prix, x.a, x.a) || [])[0]),
+      W = U.quand ? le(p) : B().verdictAchat(NEO.M, U.prix, r, s, U.f),
+      reste = U.quand && W && NEO.plusTard ? NEO.plusTard.tenu(W, U.prix) : null, // tes enveloppes tenues, ça passe
+      n = reste != null ? 'juste' : W ? W.verdict : niveau(r);
+    const apres = per.findIndex((x, k) => k > U.quand && (le(x) || {verdict: niveau(part(creux(x, U.f), U.prix))}).verdict === 'oui');
     return {
       p,
       r,
       s,
+      jour: W && W.jour,
       mot: n === 'non' && apres >= 0 ? 'attends' : n,
       apres,
-      effort: n === 'oui' ? null : S.effort(p.a, U.prix, B().SUR),
+      reste,
+      effort: r <= B().SUR ? null : S.effort(p.a, U.prix, B().SUR),
       max: plafond(V0, B().SUR)
     };
   }
@@ -98,23 +104,28 @@
       lui = U.nom ? 'cet achat' : 'lui',
       F = NEO.M.fdm;
     if (!U.quand && NEO.M.payJour && F.reste < 0) return b.manque(NEO.M).dire('<b>' + P(-F.reste) + '</b>');
+    if (j.jour) return maj(b.achatDuJour(NEO.M, U.prix, j.jour, P)) + ' ' + b.achatRythme(NEO.M, {risque: j.r, sans: j.s}, P, j.jour.apres);
     let h = maj(b.sousZero(j.r, 1)) + ' ' + (U.quand ? 'entre le ' + jourDe(j.p.debut) + ' et ' : 'avant ') + borne(j.p);
-    if (Math.abs(j.r - j.s) < 0.004) h += ', avec ou sans ' + lui + '.';
+    if (b.chances(j.r) === b.chances(j.s)) h += ', avec ou sans ' + lui + '.';
     else h += ', contre ' + b.chances(j.s) + ' sans ' + lui + '.';
     return h;
   }
   function conseil(j) {
     const h = NEO.M.fdm.hab.parJour,
       b = B();
-    if (j.mot === 'oui')
+    if (j.mot === 'oui' && !j.jour)
       return 'À ' + P(parJour()) + " par jour, tu peux aller jusqu'à <b>" + P(Math.floor(j.max), {rond: 1}) + '</b> sans danger.';
-    let t = j.apres >= 0 ? 'Après ' + nomPaye(per[j.apres].debut) + ', il passe. ' : '';
+    let t =
+      (j.apres >= 0 && !j.jour ? 'Après ' + nomPaye(per[j.apres].debut) + ', il passe. ' : '') +
+      (j.reste != null
+        ? 'Si tu tiens tes enveloppes, il te resterait ' + P(Math.round(j.reste), {rond: 1}) + ' juste avant ' + borne(j.p) + '. '
+        : '');
     if (j.effort != null)
       return (
         t +
-        (j.s > b.SUR ? "Le problème, c'est ton rythme. " : '') +
-        "Pour qu'il passe " +
-        (U.quand ? '' : 'maintenant') +
+        (j.jour
+          ? 'Pour être tranquille ensuite'
+          : (j.s > b.SUR ? "Le problème, c'est ton rythme. " : '') + "Pour qu'il passe" + (U.quand ? '' : ' maintenant')) +
         ' : <b>' +
         P(j.effort * h) +
         " par jour</b> au plus d'ici " +
@@ -123,7 +134,9 @@
         P(h) +
         '.'
       );
-    return t + "Même sans rien dépenser d'autre, il ne passe pas.";
+    return j.jour
+      ? 'Le reste du temps, garde ta carte au chaud : au moindre imprévu, tu passes sous zéro.'
+      : t + "Même sans rien dépenser d'autre, il ne passe pas.";
   }
 
   /* ---------- des prix de ta vie ---------- */
@@ -293,7 +306,7 @@
         ''
       ) +
       '</dl>' +
-      (i >= 0
+      (i >= 0 && !j.jour
         ? '<p class="n-note">Sans jamais repasser sous zéro ensuite : à partir ' + b.deM(D.months[i]) + ', si tu tiens tes enveloppes.</p>'
         : '')
     );
@@ -1331,7 +1344,7 @@ void main(){
     achat: (b) => {
       const v = +(b && b.dataset.v),
         va = () => {
-          if (v > 0) regler({prix: v, nom: b.dataset.n || ''});
+          if (v > 0) regler({prix: v, nom: b.dataset.n || '', quand: +b.dataset.q || 0});
           NEO.sommaire.aller('achat');
         };
       NEO.fermer(() => {

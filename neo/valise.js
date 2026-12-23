@@ -911,7 +911,7 @@
       const P = (c.per || []).filter((p) => !p.futur && !p.tout),
         p = P[0],
         plage = P.length > 1 && P.every((x) => x.mois) && / (?:a|au|jusqu) /.test(s0),
-        cat = c.ents.length && c.ents.every((x) => x.t === 'cat'),
+        cat = c.ents.length && c.ents.every((x) => x.t === 'cat' && !x.etroit),
         plus = c.mots.length || c.min != null || c.max != null || c.wd || c.type || c.enLigne || c.prix != null;
       if (p && p.mois) {
         const L = plage ? P : [p],
@@ -928,7 +928,7 @@
       else if (c.ents.length || plus || o.p)
         o.f = Object.assign(cadre({}), {
           m: 'depense',
-          ents: c.ents.map((x) => ({t: x.t, v: x.v, nom: C.nomEnt(x)})),
+          ents: c.ents.map((x) => Object.assign({t: x.t, v: x.v, nom: C.nomEnt(x)}, x.etroit ? {etroit: x.etroit} : null)),
           mots: c.mots,
           min: c.min,
           max: c.max,

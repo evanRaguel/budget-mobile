@@ -56,13 +56,13 @@
     lep: 'lep|livret d epargne populaire',
     bce: 'bce|banque centrale(?: europeenne)?|taux directeurs?',
     gazole:
-      'gazole|gasoil|diesel|prix (?:du|de l|de|a la|au) (?:carburant|essence|litre|pompe)|litres? (?:de|d) (?:gazole|gasoil|diesel|essence|carburant)|a la pompe|(?:carburant|essence) (?:est |c est )?a combien|a combien (?:est|c est) (?:l |le )?(?:essence|carburant)|combien coute (?:l |le )?(?:essence|carburant)(?= $)',
+      'gazole|gasoil|diesel|prix (?:du|de l|de|a la|au) (?:carburant|essence|litre|pompe)|litres? (?:de|d) (?:gazole|gasoil|diesel|essence|carburant)|a la pompe|(?:carburant|essence) (?:est |c est )?a combien|a combien (?:est|c est) (?:l |le )?(?:essence|carburant)|combien coute (?:l |le )?(?:essence|carburant)(?= $)|(?:prix (?:du|d un)|combien (?:coute )?(?:le|un)|c est combien (?:le|un)) plein(?: (?:d essence|de gazole|de carburant))?|(?:essence|carburant|plein|pompe|station)(?: (?:la|le|les|l|qui|est|a|au|soit|essence|service))* (?:moins|pas) chere?s?|(?:moins|pas) chere?s? (?:(?:pour|en|l|le|la|du|d|de|mon|faire) )*(?:essence|carburant|plein|pompe|station)',
     dollar: 'dollars?|taux de change|cours de l euro|euro en dollars?',
     'claude-max': '(?:prix|tarif) (?:de |du |d )?(?:l )?(?:abonnement )?claude(?: max)?',
     'apple-music': '(?:prix|tarif) (?:de |du |d )?(?:l )?(?:abonnement )?apple(?: music)?',
     'prix-france': 'inflation (?:en france|francaise|nationale)|prix en france',
     'prix-guadeloupe':
-      'inflation|hausse des prix|les prix (?:augmentent|montent|ont (?:augmente|monte)|en guadeloupe)|cout de la vie|vie chere'
+      'inflation|hausse des prix|les prix (?:augmentent|montent|ont (?:augmente|monte)|vont (?:augmenter|monter|baisser|grimper)|en guadeloupe)|cout de la vie|vie chere'
   };
   const RE = Object.keys(MOTS).map((k) => [k, new RegExp(' (?:' + MOTS[k] + ') ')]);
   // « combien j'ai dépensé en… », « mes heures au SMIC », « mon inflation » : d'autres instruments répondent
@@ -89,7 +89,7 @@
   // « augmente de 2 % », « baisse de 10 centimes » : la valeur visée part de celle d'aujourd'hui
   function vise(q, s, m) {
     const r =
-      /\b(augment\w*|mont\w*|hausse|prend\w*|prenait|gagn\w*|baiss\w*|descend\w*|perd\w*|chut\w*|diminu\w*) (?:encore )?de (\d+(?:[.,]\d+)?)\s*(%|pour cent|€|euros?|centimes?|cts?|points?|\$|dollars?)?/.exec(
+      /\b(augment\w*|mont\w*|hausse|prend\w*|prenait|gagn\w*|baiss\w*|descend\w*|perd\w*|chut\w*|diminu\w*) (?:encore )?(?:de )?(\d+(?:[.,]\d+)?)\s*(%|pour cent|€|euros?|centimes?|cts?|points?|\$|dollars?)?/.exec(
         String(q || '')
           .toLowerCase()
           .normalize('NFD')
@@ -105,6 +105,10 @@
       if (usd) return /^(cent|ct|€|eur)/.test(u) ? 1 / (1 / m.v + g * (/^c/.test(u) ? x / 100 : x)) : m.v / (1 + (g * x) / 100);
       return m.v + g * d;
     }
+    // le nombre écrit en lettres : « prend vingt centimes »
+    const l =
+      / (augment\w*|mont\w*|prend\w*|grimp\w*|baiss\w*|descend\w*|perd\w*|diminu\w*) (?:encore )?(?:de )?(\d+(?:\.\d+)?) euros /.exec(s);
+    if (l) return m.v + (/^(?:baiss|descend|perd|diminu)/.test(l[1]) ? -1 : 1) * +l[2];
     return nombre(s);
   }
   // une valeur sans rapport avec ce chiffre (« le SMIC à 2 € ») n'est pas une hypothèse
@@ -121,6 +125,40 @@
       if (m && D.some((x) => x.id === k) && (!r || m[0].length > r.l)) r = {id: k, l: m[0].length};
     });
     return r && r.id;
+  }
+  // « si l'essence prend 20 centimes », « c'est combien le litre ? », « combien de litres j'ai mis ? » : le prix d'un litre à la pompe
+  function litre(s0, q, K) {
+    const T = (re) => re.test(s0),
+      li = T(/ litres? /);
+    if (
+      !T(/ (?:essence|gazole|gasoil|diesel|carburants?|pleins?|pompe|litres?) /) ||
+      (li && T(/ litres? (?:de |d )(?!essence|gazole|gasoil|diesel|carburant)/))
+    )
+      return null;
+    const m = X().trouver(M(), 'gazole');
+    if (!m || !(m.v > 0)) return null;
+    if (T(/ (?:si|et si|imagine que) .*(?:augment|mont|prend|prenn|grimp|flamb|baiss|diminu|descend|perd|pass|tomb|est a|etait a)/)) {
+      const x = s0.match(/ (\d+(?:\.\d+)?) euros /);
+      if (!x || !(li || +x[1] <= 1)) return null;
+      const z = possible(m, vise(q, s0, m));
+      return K('mesure', z != null ? {mesure: 'gazole', si: z} : {mesure: 'gazole'});
+    }
+    const eu = s0.match(/ (\d+(?:\.\d+)?) euros /),
+      lt = s0.match(/ (\d+(?:\.\d+)?) litres? /);
+    if (T(/ combien de litres? /))
+      return eu
+        ? K('mesure', {mesure: 'gazole', combien: +eu[1], unite: '€'})
+        : K('mesure', {
+            mesure: 'gazole',
+            litres: 1,
+            per: C.periodes(s0, M(), false)
+              .P.filter((p) => !p.futur)
+              .slice(0, 1)
+          });
+    if (lt && !eu && T(/ (?:combien|coute\w*|fait|font|prix) /)) return K('mesure', {mesure: 'gazole', combien: +lt[1], unite: 'L'});
+    if (T(/ (?:combien|prix|cout\w*|vaut|c est quoi) .*litre /) && !T(/ \d+(?:\.\d+)? (?:euros|litres?) /))
+      return K('mesure', {mesure: 'gazole'});
+    return null;
   }
   // la presse du matin et la tournée du robot
   const PRESSE =
@@ -145,11 +183,13 @@
         if (z != null) return K('mesure', {mesure: prec.mesure, si: z});
       }
     }
-    if (prec && prec.m === 'nouvelles' && T(/^ (?:et|ou|sinon|sur|pour)\b/) && th()) return K('nouvelles', {theme: th()});
+    const lt = litre(s0, q, K);
+    if (lt) return lt;
+    if (prec && /^(?:nouvelles|neuf)$/.test(prec.m) && T(/^ (?:et|ou|sinon|sur|pour)\b/) && th()) return K('nouvelles', {theme: th()});
     if (
       NEO.inflation &&
       T(
-        /\b(?:mon|ma|mes|ton) (?:propre )?(?:inflation|hausse des prix|panier)\b|\b(?:mes|tes) (?:prix|achats|courses) (?:\w+ ){0,3}(?:augmente\w*|monte\w*|plus chere?s?|pris combien)\b|\b(?:inflation|hausse des prix) (?:a|pour) moi\b|\b(?:est ce que )?tout (?:augmente|devient plus cher)\b|\bvie (?:est|devient) (?:plus |trop )?chere (?:pour moi)?\b/
+        /\b(?:mon|ma|mes|ton) (?:propre )?(?:inflation|hausse des prix|panier)\b|\b(?:mes|tes) prix (?:\w+ ){0,3}(?:augmente\w*|monte\w*|baisse\w*|plus chere?s?|pris combien)\b|\b(?:mes|tes|les) (?:achats|courses) (?:\w+ ){0,3}(?:plus chere?s?|pris combien)\b|\bprix (?:de|des) (?:mes |les |tes )?(?:achats|courses)\b|\b(?:inflation|hausse des prix) (?:a|pour) moi\b|\b(?:est ce que )?tout (?:augmente|devient plus cher)\b|\bvie (?:est|devient) (?:plus |trop )?chere (?:pour moi)?\b/
       )
     )
       return K('perso');
@@ -162,7 +202,25 @@
       if (prec && prec.m === 'titres' && T(/^ (?:et|ou|sinon|sur|pour)\b/) && (su || th())) return K('titres', quoi);
       if (T(TOURNEE) && !T(/\b(?:cuisine|aspirateur|tondeuse|depens\w*|achete\w*|paye|coute\w*)\b/)) return K('tournee');
     }
-    const k = T(SORTI) ? null : mesureDe(s0);
+    // « l'essence va augmenter ? », « le SMIC va monter ? » : personne ne le sait ; je dis où on en est, et quand ça peut bouger
+    const va =
+        T(/ (?:va|vont|devrait|devraient|risque|peut|quand) .*(?:augment|mont|grimp|baiss|diminu|descend|chang|boug)\w* /) &&
+        (!T(/ (?:ma|mes|mon) /) || T(/ impots? /)),
+      k = T(SORTI)
+        ? null
+        : va && T(/ impots? /) && X().trouver(M(), 'bareme')
+          ? 'bareme'
+          : mesureDe(s0) ||
+            (va && T(/ (?:essence|gazole|gasoil|diesel|carburants?|sans plomb) /) && X().trouver(M(), 'gazole') ? 'gazole' : null);
+    if (k && va && !/\d/.test(s0)) return K('mesure', {mesure: k, avenir: 1});
+    // « je vais payer des impôts ? », « combien d'impôts je paie ? » : ta situation d'abord
+    if (
+      T(/ (?:impots?|imposable|impose) /) &&
+      T(/ (?:pay\w*|combien|impose|imposable|dois|quand) /) &&
+      !T(/ (?:declar\w*|fiscale?|foncier|locaux?|locale) /) &&
+      X().trouver(M(), 'bareme')
+    )
+      return K('mesure', {mesure: 'bareme', impot: 1});
     if (k) {
       const mk = X().trouver(M(), k),
         v = nombre(s0),
@@ -280,6 +338,56 @@
             .join('') +
           '</div>'
       });
+    if (c.impot && i && i.t) {
+      const D = String(i.t).split(/\. (?=[A-ZÀÉÈÊÎÔ])/);
+      return Object.assign(base, {
+        gros: 0,
+        court: null,
+        phrase: '<b>' + TX(D[0].replace(/\.$/, '')) + '.</b>',
+        notes: D.slice(1)
+          .map((x) => TX(x.replace(/\.$/, '') + '.'))
+          .concat([
+            'Ce qui ne paie rien : ' +
+              dit(X().ecrire(m)) +
+              (m.detail ? ' ' + dit(/^(?:par|brut|sur)\b/.test(m.detail) ? m.detail : '(' + m.detail + ')') : '') +
+              '.'
+          ])
+      });
+    }
+    if (c.avenir) {
+      const jr = M().today,
+        p = m.prochain && m.prochain.le && m.prochain.le > jr ? m.prochain : null,
+        ecrit = m.depuis && m.depuis > jr, // le changement est déjà publié, il attend sa date
+        av = m.avant && m.avant.v != null && m.avant.v !== m.v && !/^prix-/.test(m.id) ? m.avant.v : null;
+      return Object.assign(base, {
+        phrase:
+          '<b>' +
+          (m.id === 'bareme'
+            ? ecrit && av != null && m.v > av
+              ? "Non, plutôt l'inverse"
+              : "Rien ne l'annonce"
+            : ecrit
+              ? 'Oui, ' + le(m.depuis)
+              : p && p.v != null
+                ? maj(dit((p.sens ? p.sens + ' ' : '') + X().ecrire(m, p.v))) + ' attendu ' + le(p.le)
+                : p
+                  ? (p.stable ? 'Pas ' : 'Réponse ') + le(p.le)
+                  : 'Je ne le devine pas') +
+          '.</b> ' +
+          (m.id === 'bareme'
+            ? 'La part de ton revenu qui ne paie rien ' + (ecrit ? 'passe à ' + val + ' ' + le(m.depuis) : 'est de ' + val)
+            : maj(dit(m.nom)) + ' : ' + val + (ecrit ? '' : " aujourd'hui")) +
+          (av != null
+            ? ', contre ' + dit(X().ecrire(m, av)) + (ecrit ? ' jusque-là' : m.depuis ? ' avant ' + le(m.depuis) : ' avant')
+            : '') +
+          '.',
+        notes: [
+          p && p.t ? TX(p.t) : ecrit ? '' : 'Je le surveille, et je te dis quand il bouge.',
+          p && p.n ? 'Lu chez ' + dit(p.n) + '.' : '',
+          i && i.t ? TX(i.t) : ''
+        ]
+      });
+    }
     if (c.si != null && q) {
       const r = q.f(c.si),
         d = b.r2(r.v),
@@ -295,6 +403,47 @@
           (Math.abs(d) < 0.005 ? '<b>rien ne change</b> pour toi.' : '<b>' + P(d, {signe: 1}) + per + '</b>.'),
         notes: [TX(maj(r.t.replace(/\.$/, '')) + '.'), "Aujourd'hui : " + dit(X().ecrire(m)) + '.'],
         suites: [[m.nom, K2(c, 'mesure', {mesure: m.id})]].concat(suites.slice(0, 3))
+      });
+    }
+    if (c.litres) {
+      // tes litres : ce que tu as payé, au prix du litre ce jour-là (le même plafond dans toutes les stations)
+      const du = m.depuis || M().today.slice(0, 8) + '01',
+        d0 = m.avant && m.avant.v > 0 ? b.prevM(du.slice(0, 7)) + '-01' : du,
+        pe = (c.per || [])[0] || null,
+        dv = pe && pe.a > d0 ? pe.a : d0,
+        fv = pe && pe.b < M().today ? pe.b : M().today,
+        L = C.filtrer(cadre({m: 'depense', ents: C.entites(' essence ', M(), false).E.slice(0, 1)}), null).filter(
+          (y) => y.v < 0 && y.k === 'depense' && y.date >= dv && y.date <= fv
+        ),
+        quand = fv < dv ? '' : fv < M().today ? ' du ' + b.fj(dv) + ' au ' + b.fj(fv) : ' depuis le ' + b.fj(dv),
+        nb = L.reduce((a, y) => a - y.v / (y.date >= du ? m.v : m.avant.v), 0),
+        tot = b.r2(L.reduce((a, y) => a - y.v, 0)),
+        lo = nb.toLocaleString('fr-FR', {maximumFractionDigits: nb < 10 ? 1 : 0});
+      return Object.assign(base, {
+        gros: nb,
+        court: lo + ' litres',
+        phrase:
+          fv < dv
+            ? "Je n'ai pas le prix du litre avant le " + b.fj(d0) + ' : je ne peux pas compter tes litres.'
+            : L.length
+              ? 'Environ <b>' + lo + ' litres</b>' + quand + ', pour ' + P(tot) + ' en ' + b.plural(L.length, 'fois', 'fois') + '.'
+              : 'Aucun plein vu' + quand + '.',
+        notes: [
+          !L.length
+            ? ''
+            : 'Compté au prix maximum du gazole, le même dans toute la Guadeloupe : ' +
+              dit(X().ecrire(m)) +
+              ' depuis le ' +
+              b.fj(du) +
+              (L.some((y) => y.date < du) ? ', ' + dit(X().ecrire(m, m.avant.v)) + ' avant' : '') +
+              '.',
+          'Ta banque ne donne pas les litres : seulement la somme.'
+        ],
+        ops: L,
+        suites: [
+          [m.nom, K2(c, 'mesure', {mesure: m.id})],
+          ['Tes dépenses en essence', cadre({m: 'depense', ents: C.entites(' essence ', M(), false).E.slice(0, 1)})]
+        ].concat(suites.slice(0, 2))
       });
     }
     if (c.combien != null) {
@@ -333,6 +482,10 @@
     }
     const h = m.prochain,
       N = [
+        // « où est l'essence la moins chère ? » : ce que je sais, et ce que je n'ai pas
+        m.id === 'gazole' && / (?:moins|pas) chere?s? /.test(c.s0 || '')
+          ? "C'est un plafond, le même partout en Guadeloupe : aucune station ne peut vendre plus cher. Le prix de chaque station, je ne l'ai pas."
+          : '',
         i && i.t ? TX(i.t) : '',
         m.avant && m.depuis && m.depuis <= M().today && !/^prix-/.test(m.id)
           ? 'Avant le ' + an(m.depuis) + ' : ' + dit(X().ecrire(m, m.avant.v)) + '.'
@@ -793,7 +946,27 @@
     });
   }
   NEO.ACTES['de-voir'] = (b) => aller(b.dataset.k);
+  // la nouvelle de ton fil qui parle du prix de cette chose-là, si elle est récente
+  const PRIX_N = / (?:hausses?|baisses?|augment\w*|perd|gagne|pris|prix|cher|de plus|de moins|passe a|ajoute|monte\w*) /;
+  function nouvelleSur(mots) {
+    const b = B(),
+      W = mots.map((w) => NEO.plat(w).trim()).filter((w) => w.length > 3);
+    if (!FI() || !W.length) return null;
+    return (
+      FI()
+        .liste(M())
+        .filter((x) => x.avis !== 'non' && x.date <= M().today && b.diffDays(x.date, M().today) <= 120)
+        .map((x) => {
+          const t = ' ' + NEO.plat(x.titre) + ' ';
+          return {x, n: PRIX_N.test(t) ? W.filter((w) => t.includes(' ' + w)).length : 0};
+        })
+        .filter((y) => y.n)
+        .sort((y, z) => z.n - y.n || (y.x.date < z.x.date ? 1 : -1))
+        .map((y) => y.x)[0] || null
+    );
+  }
   NEO.dehors = {
+    nouvelleSur,
     lire,
     compris,
     choix,

@@ -63,7 +63,7 @@
   const LIRE = {
     q(p, M) {
       const r = C.demander(p.q, null, {neuf: true});
-      if (!r || r.ecran) return null;
+      if (!r || r.ecran || r.leger) return null;
       const g = r.graph,
         x = Object.assign(nommer(r), {
           gros: r.court || '',
@@ -494,7 +494,7 @@
       const r = t.getBoundingClientRect();
       S.prise = {t, dx: ev.clientX - r.left, dy: ev.clientY - r.top, bouge: false};
     });
-    const fin = () => {
+    const fin = (ev) => {
       clearTimeout(lg);
       const p = S.prise;
       S.prise = null;
@@ -503,7 +503,7 @@
       p.t.style.transition = 'transform .2s';
       p.t.style.transform = '';
       if (p.bouge) {
-        S.muet = performance.now();
+        S.muet = NEO.heureDe(ev);
         const L = toutes(),
           O = [...g.querySelectorAll('.ep-t[data-k]')].map((x) => L[+x.dataset.k]).filter(Boolean);
         if (O.length === L.length) garder(O);
@@ -632,9 +632,9 @@
     const M = NEO.M,
       meme = (q) => {
         const x = q && C.demander(q, null, {neuf: true});
-        return x && !x.ecran && x.phrase === r.phrase && x.nom === r.nom;
+        return x && !x.ecran && !x.leger && x.phrase === r.phrase && x.nom === r.nom;
       };
-    if (!r || r.ecran) return null;
+    if (!r || r.ecran || r.leger) return null;
     if (r.m === 'mesure' && window.MESURES) {
       const m = window.MESURES.trouver(M, r.cadre.mesure);
       if (m && meme(m.nom)) return {k: 'q', q: m.nom};
@@ -803,7 +803,7 @@
     'ep-ouvrir': (b, ev) => {
       const k = +b.dataset.k,
         q = ev && ev.target.closest && ev.target.closest('[data-ep]');
-      if (S.muet && performance.now() - S.muet < 420) return;
+      if (S.muet && NEO.heureDe(ev) - S.muet < 420) return;
       if (S.edit && !b.dataset.f) {
         if (q && q.dataset.ep === 'oter') NEO.ACTES['ep-oter'](b);
         else if (q)

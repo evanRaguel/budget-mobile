@@ -362,7 +362,7 @@
           publie: jour(Z.maj),
           par: 'robot',
           officiel: true,
-          note: "calculé sur l'indice de " + B().fml(Z.mois[k])
+          note: "calculé sur l'indice " + B().deM(Z.mois[k])
         });
     }
     if (r)
@@ -617,7 +617,7 @@
         s = trouver(M, 'smic'),
         S = s ? s.v : p && p.smicUtilise;
       if (!p || !S) return null;
-      const t = +(m.param.taux || 0.53),
+      const t = +(m.param.taux || 0.55),
         a = p.brutDe(S),
         f = (x) => {
           const br = Math.max(a, B().r2(t * x));
@@ -649,8 +649,14 @@
       const h = M.traj ? M.profil.revenus.find((x) => String(x.du) <= M.traj.hireM && M.traj.hireM <= String(x.au || '9999')) : null,
         n = h ? h.net : 2000;
       return {
-        court: 'rien à payer',
-        t: "Apprenti, tu n'en paies pas : ton salaire est exonéré jusqu'au SMIC annuel. À l'embauche, l'impôt est déjà retiré des montants que je t'affiche.",
+        court: M.profil && M.profil.contrat && String(M.profil.contrat.fin || '') < M.today ? 'déjà retiré' : 'rien à payer',
+        t:
+          M.profil &&
+          M.profil.contrat &&
+          /apprenti/i.test(String(M.profil.contrat.type || '')) &&
+          !(String(M.profil.contrat.fin || '') < M.today)
+            ? "Apprenti, tu n'en paies pas : ton salaire est exonéré jusqu'au SMIC annuel. À l'embauche, l'impôt est déjà retiré des montants que je t'affiche."
+            : "L'impôt est déjà retiré des montants que je t'affiche.",
         curseur: {
           nom: 'Avec un salaire versé de',
           v0: n,

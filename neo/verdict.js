@@ -870,8 +870,8 @@
           eu +
           '</b> ' +
           (le ? 'du ' + quand : B().deM(S.juste.livre.C.mois[p.m].nom)) +
-          ' sont passés de ' +
-          e(p.de) +
+          ' sont passés ' +
+          B().deN(e(p.de)) +
           ' à ' +
           e(p.vers) +
           (x ? ' :' + nom : hesite) +

@@ -495,6 +495,8 @@
     );
     if (dett) L.push({i: T.idx(dett), nom: 'Fin de tes dettes'});
     if (M.traj && M.traj.hireM) L.push({i: T.idx(M.traj.hireM + '-01'), nom: 'Embauche espérée'});
+    if (NEO.contrats)
+      NEO.contrats.evenements().forEach((x) => L.push({i: T.idx(x.date), nom: x.nom.charAt(0).toUpperCase() + x.nom.slice(1)}));
     L.push({i: T.N - 1, nom: 'Fin 2034'});
     return (T.rep = L.filter((r) => r.i >= 0 && r.i < T.N).sort((x, y) => x.i - y.i));
   }
@@ -1103,6 +1105,8 @@
   }
 
   /* ---------- gestes ---------- */
+  // l'heure du geste lui-même : sur un téléphone chargé, la page peut le traiter une seconde plus tard, et un simple toucher serait pris pour un appui long
+  const heureDe = (e) => NEO.heureDe(e);
   function gestes(el) {
     const P = new Map();
     let x0 = 0,
@@ -1126,7 +1130,7 @@
       if (P.size === 1) {
         x0 = tx = e.clientX;
         c0 = S.c;
-        t0 = performance.now();
+        t0 = heureDe(e);
         bouge = false;
         vx = 0;
         S.prise = true;
@@ -1163,7 +1167,7 @@
         astuceVue();
       }
       if (!bouge) return;
-      const t = performance.now(),
+      const t = heureDe(e),
         dtm = Math.max(1, t - (el._t || t - 16));
       vx = mixe(vx, ((e.clientX - tx) / dtm) * 1000, 0.45);
       tx = e.clientX;
@@ -1186,8 +1190,8 @@
       if (P.size) return;
       S.prise = false;
       el.style.cursor = '';
-      if (!bouge && e.type === 'pointerup' && performance.now() - t0 < 500) toucher(e.clientX, e.clientY);
-      else if (bouge && !fixe() && performance.now() - (el._t || 0) < 80) {
+      if (!bouge && e.type === 'pointerup' && heureDe(e) - t0 < 500) toucher(e.clientX, e.clientY);
+      else if (bouge && !fixe() && heureDe(e) - (el._t || 0) < 80) {
         S.v = (-vx / S.L) * S.w;
         if (NEO.reduit || Math.abs(S.v) < S.w * 0.04) {
           S.v = 0;
@@ -1200,7 +1204,7 @@
     el.addEventListener(
       'touchend',
       (e) => {
-        if (S.agi && performance.now() - S.agi < 700 && e.cancelable) e.preventDefault();
+        if (S.agi && heureDe(e) - S.agi < 700 && e.cancelable) e.preventDefault(); // sinon le clic qui suit refermerait la fiche à peine ouverte
         S.agi = 0;
       },
       {passive: false}

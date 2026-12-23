@@ -794,7 +794,7 @@
       x0 = e.clientX;
       y0 = e.clientY;
       j0 = P.jour;
-      t0 = performance.now();
+      t0 = NEO.heureDe(e);
       bouge = false;
       remuer();
     });
@@ -825,7 +825,7 @@
         avancer(P.but);
         return;
       }
-      if (e.type !== 'pointerup' || performance.now() - t0 > 600 || hypot(e.clientX - x0, e.clientY - y0) > 9) return;
+      if (e.type !== 'pointerup' || NEO.heureDe(e) - t0 > 600 || hypot(e.clientX - x0, e.clientY - y0) > 9) return;
       const f = viser(e.clientX, e.clientY);
       if (f) detail(f);
       else if (P.auto) NEO.fermer();

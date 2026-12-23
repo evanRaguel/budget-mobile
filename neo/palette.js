@@ -449,9 +449,7 @@
         });
     });
     Object.values(X.villes).forEach((g) => plus('ville', g.nom, 'Ville, ' + nb(g.nb), null, {v: () => P0(g.dep), q: g.nom, w: 3}));
-    M.months.forEach((m) =>
-      plus('mois', b.fml(m), 'Mois', null, {v: () => P0((M.stat[m] || {dep: 0}).dep), q: 'bilan de ' + b.fml(m), w: 4})
-    );
+    M.months.forEach((m) => plus('mois', b.fml(m), 'Mois', null, {v: () => P0((M.stat[m] || {dep: 0}).dep), q: 'bilan ' + b.deM(m), w: 4}));
     M.months
       .map((m) => m.slice(0, 4))
       .filter((y, i, A) => A.indexOf(y) === i)

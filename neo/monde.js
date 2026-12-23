@@ -935,7 +935,7 @@
     z.addEventListener('pointerdown', (ev) => {
       if (ev.target.closest('button')) return;
       const [x, y] = pt(ev);
-      d0 = {x, y, lon: I.lon, lat: I.lat, px: x, pt: performance.now(), souris: ev.pointerType === 'mouse'};
+      d0 = {x, y, lon: I.lon, lat: I.lat, px: x, pt: NEO.heureDe(ev), souris: ev.pointerType === 'mouse'};
       mv = 0;
       I.elan = 0;
       if (d0.souris) z.setPointerCapture(ev.pointerId);
@@ -958,7 +958,7 @@
         const k = deg() / Math.max(0.35, Math.cos(I.lat * RAD));
         I.lon = court(0, d0.lon - dx * k);
         if (d0.souris) I.lat = bor(d0.lat + dy * deg(), -60, 70);
-        const t = performance.now();
+        const t = NEO.heureDe(ev);
         if (t - d0.pt > 24) {
           d0.v = (-(x - d0.px) * k) / ((t - d0.pt) / 1000);
           d0.px = x;
@@ -974,7 +974,7 @@
       z.classList.remove('pris');
       if (!d || pince) return;
       if (mv) {
-        I.elan = NEO.reduit || performance.now() - d.pt > 80 ? 0 : bor(d.v || 0, -160, 160);
+        I.elan = NEO.reduit || NEO.heureDe(ev) - d.pt > 80 ? 0 : bor(d.v || 0, -160, 160);
         lire();
         reveiller();
         return;

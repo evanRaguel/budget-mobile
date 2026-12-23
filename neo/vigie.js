@@ -420,7 +420,7 @@
       }));
   const rejouerEnveloppes = (c) => {
     const L = moisEnveloppes(c);
-    if (!L.length) return 'Tes enveloppes datent de ' + c.b.fml(ENVELOPPES_DEPUIS) + ' : pas encore de mois fini à rejouer.';
+    if (!L.length) return 'Tes enveloppes datent ' + c.b.deM(ENVELOPPES_DEPUIS) + ' : pas encore de mois fini à rejouer.';
     const d = L[L.length - 1],
       n = L.filter((x) => x.trop.length).length;
     return (
@@ -660,7 +660,7 @@
     (c) => {
       const L = c.M.rec.filter((r) => r.statut === 'pas vu' && r.expected && c.j(r.expected) <= -5);
       if (c.M.vieux) return {calme: pasVu(c.M)};
-      if (!L.length) return {calme: 'Tous ceux de ' + c.b.MOISL[+c.M.cur.slice(5) - 1] + ' sont passés ou pas encore dus.'};
+      if (!L.length) return {calme: 'Tous ceux ' + c.b.deMois(c.M.cur) + ' sont passés ou pas encore dus.'};
       return L.map((r) => ({
         niveau: 'info',
         titre: e(net(r.libelle)) + ' : prélèvement pas venu',
@@ -1552,7 +1552,7 @@
         s = p.E.prochaine;
       return {
         niveau: 'info',
-        titre: P0(p.gain) + " d'ici un an avec " + e(p.nom),
+        titre: "Jusqu'à " + P0(p.gain) + " d'ici un an : " + e(p.nom),
         phrase: e(s.t) + ' : ' + dureeP(s.min) + '. ' + maj1(chanceP(p)) + '.',
         eur: p.gain,
         j: 20,
@@ -2109,7 +2109,7 @@
     '</small></span><span class="n-chev">' +
     NEO.svg(NEO.IC.suite, 16) +
     '</span></button>';
-  NEO.vigieListe = (n) => '<div class="v-liste">' + NEO.vigie().actifs.slice(0, n).map(ligne).join('') + '</div>';
+  NEO.vigieListe = (n, L) => '<div class="v-liste">' + (L || NEO.vigie().actifs).slice(0, n).map(ligne).join('') + '</div>';
   let tout = false;
   NEO.module('maintenant', {
     id: 'vigie',
