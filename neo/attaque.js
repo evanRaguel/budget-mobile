@@ -673,7 +673,9 @@
         } catch (e) {
           L = [];
         }
-      if (!L || !L.length) return '';
+      // une offre finie n'a plus rien à dire
+      L = (L || []).filter((x) => !x.fin || String(x.fin).slice(0, 10) >= M().today);
+      if (!L.length) return '';
       const b = B();
       return (
         '<div class="n-carte"><header><h2>Vérifié, pas pour toi</h2><p class="n-note">J\'ai regardé ces aides' +

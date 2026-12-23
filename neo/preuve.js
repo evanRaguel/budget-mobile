@@ -71,10 +71,24 @@
       op: '÷',
       sur: CALC,
       L: [
-        {nom: 'Ce qui te reste', v: D.reste, sous: "jusqu'à la paye du " + date(M.payDate), f: F.reste},
-        {nom: 'Jours à tenir', v: D.jours, u: 'j', sous: "d'aujourd'hui au " + date(B().addDays(M.payDate, -1)) + ' compris'}
+        {nom: 'Ce qui te reste', v: D.reste, sous: M.payJusqua, f: F.reste},
+        {
+          nom: 'Jours à tenir',
+          v: D.jours,
+          u: 'j',
+          sous:
+            (M.vieux ? 'du ' + date(M.vuLe) + ', dernier jour connu, au ' : "d'aujourd'hui au ") +
+            date(B().addDays(M.payTient, -1)) +
+            ' compris'
+        }
       ],
-      source: 'Ta paye tombe entre le ' + M.payMin + ' et le ' + M.payMax + ' : je prends la date la plus tardive.'
+      source: M.vieux
+        ? M.muet.replace(/^t/, 'T') + ' : ce chiffre est celui de ce jour-là.'
+        : M.payJour
+          ? "Ta paye est attendue aujourd'hui : tant que je ne la vois pas, je compte jusqu'à demain."
+          : M.payAttendue
+            ? 'Ta paye devait arriver le ' + date(M.payPrevue) + " : tant qu'elle n'est pas là, je compte trois jours de plus."
+            : 'Ta paye arrive ' + M.payQuand + ' (jamais un week-end) : je prends la date la plus tardive.'
     };
   };
   F.reste = () => {
@@ -107,7 +121,7 @@
       L: M.fdm.list.map((o) => ({
         nom: net(o.label),
         v: -o.montant,
-        sous: date(o.date) + (o.type === 'fixe' ? ', prélèvement habituel' : ', échéance notée'),
+        sous: o.retard ? e(o.note || '') : date(o.date) + (o.type === 'fixe' ? ', prélèvement habituel' : ', échéance notée'),
         act: () => NEO.ficheEcheance(o, T.idx(String(o.date).slice(0, 10)))
       })),
       source: "Tes prélèvements qui reviennent chaque mois, et les échéances que tu m'as données."
@@ -383,10 +397,9 @@
     const M = NEO.M,
       b = B(),
       q = (o) => o.k === 'depense' && b.QUOTIDIEN.indexOf(o.cat) >= 0,
-      pm = b.prevM(M.cur),
-      d60 = b.addDays(M.today, -60),
-      L = M.ops.filter((o) => q(o) && (s.id === 'cur' ? o.mois === M.cur : s.id === '60' ? o.date > d60 : o.mois === pm)),
-      nj = s.id === 'cur' ? Math.max(M.day, 1) : s.id === '60' ? 60 : b.dim(pm),
+      d60 = b.addDays(M.connuLe, -60),
+      L = M.ops.filter((o) => q(o) && (s.id === '60' ? o.date > d60 && o.date <= M.connuLe : o.mois === s.m)),
+      nj = s.id === '60' ? 60 : s.jours,
       t = b.r2(-b.sum(L, (o) => o.montant));
     return {
       nom: 'Ta dépense par jour ' + s.nom,
@@ -491,10 +504,10 @@
   F.paye = (m) => {
     const M = NEO.M,
       b = B();
-    m = m || M.payDate.slice(0, 7);
+    m = m || M.payMois;
     const r = (M.profil.revenus || []).find((x) => String(x.du) <= m && m <= String(x.au || '9999-12')),
       v = M.salaireMois(m);
-    const nom = m === M.payDate.slice(0, 7) ? 'Ta prochaine paye' : 'Ta paye de ' + mois(m);
+    const nom = m === M.payMois ? 'Ta prochaine paye' : 'Ta paye de ' + mois(m);
     if (!r || !r.brut)
       return {
         nom,
@@ -527,9 +540,10 @@
       T = NEO.T;
     if (i != null && i > T.auj) {
       const d = T.date(i),
-        R = (NEO.M.D.echeances || [])
-          .filter((x) => x.type === 'dette' && x.statut !== 'payé' && String(x.date).slice(0, 10) > d)
-          .sort((x, y) => (x.date < y.date ? -1 : 1));
+        R = b
+          .dues(NEO.M, 'dette')
+          .filter((x) => x.d > d)
+          .map((x) => x.e);
       return R.length
         ? {
             nom: 'Encore à rendre après le ' + date(d) + ' ' + d.slice(0, 4),
@@ -565,7 +579,7 @@
                 L: x.prochaines.map((y) => ({
                   nom: date(y.date) + ' ' + String(y.date).slice(0, 4),
                   v: b.n(y.montant),
-                  sous: e(net(y.objet || ''))
+                  sous: e(net(y.objet || '')) + (String(y.date).slice(0, 10) <= NEO.M.today ? ', pas encore passé' : '')
                 }))
               })
             : null

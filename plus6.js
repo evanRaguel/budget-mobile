@@ -51,9 +51,9 @@
         .filter((x) => x.type !== 'paye' && x.date <= fin)
         .map((x) => Object.assign({}, x));
     // les payes attendues, mois par mois (date la plus tardive, comme partout sur la page)
-    let m = M.payDate.slice(0, 7);
+    let m = M.payMois;
     for (let i = 0; i < 12; i++) {
-      const d = B.mdate(m, Math.max(M.payMax, 1));
+      const d = i ? M.payeLe(m) : M.payDate;
       if (d >= M.today && d <= fin)
         L.push({date: d, type: 'paye', texte: 'Paye attendue au plus tard', montant: M.salaireMois(m), note: 'net prévu'});
       m = B.nextM(m);
@@ -326,14 +326,13 @@
     });
     return {R, vu};
   }
-  // SMIC brut mensuel (35 h) : les deux montants vérifiés dans ta fiche ; avant juin 2026, je ne compare pas
-  const SMIC_HIST = [
-    ['2026-12', 1897.35],
-    ['2026-06', 1867.02]
-  ];
-  const smicDe = (m) => {
-    const x = SMIC_HIST.find((y) => m >= y[0]);
-    return x ? x[1] : null;
+  // SMIC brut mensuel (35 h) de ce mois-là : ton agent tient toute son histoire (mesure « smic »), et la valeur lue ce matin passe devant
+  const smicDe = (M, m) => {
+    const x = (M.D.mesures || []).find((y) => y.id === 'smic'),
+      L = ((x && x.histoire) || []).slice().sort((a, b) => String(a.du).localeCompare(String(b.du))),
+      k = L.filter((y) => String(y.du).slice(0, 7) <= m).pop(),
+      v = window.MESURES && m >= M.cur ? (window.MESURES.trouver(M, 'smic') || {}).v : null;
+    return v || (k ? B.n(k.v) : null);
   };
   // minimum Syntec brut mensuel par position ETAM : la même grille que ta lettre RH (avenant en vigueur)
   const MINI = {'2.2': 1905, '2.3': 2045, '3.1': 2185, '3.2': 2340};
@@ -366,12 +365,12 @@
         );
       else add(null, 'Paye pas encore vue sur ton compte', 'net attendu : ' + B.eur(f.net));
     }
-    if (f.brut && f.mois && smicDe(f.mois)) {
+    if (f.brut && f.mois && smicDe(M, f.mois)) {
       const tx = (() => {
           const r = (M.profil.revenus || []).find((x) => String(x.du) <= B.nextM(f.mois) && B.nextM(f.mois) <= String(x.au || '9999'));
           return r && /61 %/.test(r.base || '') ? 0.61 : 0.55;
         })(),
-        mini = B.r2(smicDe(f.mois) * tx);
+        mini = B.r2(smicDe(M, f.mois) * tx);
       add(
         f.brut >= mini - 0.5,
         f.brut >= mini - 0.5 ? 'Ton brut respecte le minimum du SMIC' : 'Ton brut est sous le minimum légal',

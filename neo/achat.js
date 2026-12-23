@@ -90,11 +90,14 @@
     };
   }
   const jourDe = (d) => B().fj(d);
-  const borne = (p) => 'ta paye du ' + jourDe(p.paye);
+  const nomPaye = (d) => (d === NEO.M.payDate ? NEO.M.payNom : 'ta paye du ' + jourDe(d));
+  const borne = (p) => nomPaye(p.paye);
 
   function phrase(j) {
     const b = B(),
-      lui = U.nom ? 'cet achat' : 'lui';
+      lui = U.nom ? 'cet achat' : 'lui',
+      F = NEO.M.fdm;
+    if (!U.quand && NEO.M.payJour && F.reste < 0) return b.manque(NEO.M).dire('<b>' + P(-F.reste) + '</b>');
     let h = maj(b.sousZero(j.r, 1)) + ' ' + (U.quand ? 'entre le ' + jourDe(j.p.debut) + ' et ' : 'avant ') + borne(j.p);
     if (Math.abs(j.r - j.s) < 0.004) h += ', avec ou sans ' + lui + '.';
     else h += ', contre ' + b.chances(j.s) + ' sans ' + lui + '.';
@@ -105,7 +108,7 @@
       b = B();
     if (j.mot === 'oui')
       return 'À ' + P(parJour()) + " par jour, tu peux aller jusqu'à <b>" + P(Math.floor(j.max), {rond: 1}) + '</b> sans danger.';
-    let t = j.apres >= 0 ? 'Après ta paye du ' + jourDe(per[j.apres].debut) + ', il passe. ' : '';
+    let t = j.apres >= 0 ? 'Après ' + nomPaye(per[j.apres].debut) + ', il passe. ' : '';
     if (j.effort != null)
       return (
         t +
@@ -939,6 +942,11 @@ void main(){
     '<form class="u-form" id="u-form" hidden><input id="u-nom" type="text" maxlength="60" placeholder="C\'est quoi ?" aria-label="Nom de l\'envie"><button type="submit" class="d-bt fort">Garder</button></form></div>';
   function rendre(n) {
     S = B().suites(NEO.M);
+    if (!S && NEO.M.aveugle) {
+      n._pret = false; // la carte se remontera entière au prochain dessin
+      n.hidden = false;
+      return NEO.bloc('Je le prends ?', '', NEO.sansSolde('Je ne peux pas te le dire.'));
+    }
     if (!S) {
       n.innerHTML = '';
       n.hidden = true;

@@ -424,11 +424,9 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         "d'aujourd'hui au " + B.fjj(M.payDate)
       );
       h +=
-        '<p class="note">La paye : tes dernières sont tombées entre le ' +
-        M.payMin +
-        ' et le ' +
-        M.payMax +
-        " du mois (un jour négatif = fin du mois d'avant). Je prends toujours la date la plus tardive, pour ne jamais compter sur un argent pas encore arrivé. Les dépenses occasionnelles (santé, voiture, cadeaux…) ne sont pas dans les " +
+        '<p class="note">La paye : tes dernières sont arrivées ' +
+        M.payQuand +
+        '. Une banque ne vire rien le week-end, ni le 1er janvier, à Pâques, le 1er mai ou à Noël : je compte donc en jours ouvrés, et je prends toujours la date la plus tardive, pour ne jamais compter sur un argent pas encore arrivé. Les dépenses occasionnelles (santé, voiture, cadeaux…) ne sont pas dans les ' +
         B.eur(F.parJour) +
         ' : elles se prennent dessus.</p>';
       return {t: 'Comment je calcule ton reste', h};
@@ -606,8 +604,8 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     futur.forEach((x) => (futD[x.date] = futD[x.date] || []).push(x));
     const payD = {},
       pm = M.payDate.slice(0, 7);
-    if (m === pm && M.payDate > M.today) payD[M.payDate] = M.salaireMois(m);
-    else if (m > pm) payD[B.mdate(m, Math.max(M.payMax, 1))] = M.salaireMois(m);
+    if (m === pm) payD[M.payDate] = M.salaireMois(M.payMois);
+    else if (m > M.payMois) payD[M.payeLe(m)] = M.salaireMois(m);
     const ref = serie(M, (o) => o.montant < 0 && !B.isInterne(o.cat), B.addDays(M.today, -180), B.addDays(M.today, -1))
       .map((x) => x.v)
       .filter((v) => v > 0)
@@ -643,14 +641,15 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       if (passe) {
         const o = sortie(d),
           e = entree(d);
-        joursPasses++;
+        const su = !M.vieux || d <= M.connuLe; // un jour que ta banque n'a pas montré n'est pas un jour sans dépense
+        if (su) joursPasses++;
         depM += o;
-        if (o < 0.005) sansDep++;
+        if (o < 0.005 && su) sansDep++;
         if (!maxJ || o > maxJ.v) maxJ = {d, v: o};
         if (o > 0.005) {
           inner += '<i>−' + kc(o) + '</i>';
           style = 'background:rgba(224,70,70,' + (0.08 + 0.42 * Math.min(o / p90, 1)).toFixed(2) + ')';
-        } else if (d < M.today && d >= debutDonnees(M)) inner += '<i class="zero">0</i>';
+        } else if (d < M.today && d >= debutDonnees(M)) inner += '<i class="zero">' + (su ? '0' : '?') + '</i>';
         if (e > 0.005) inner += '<i class="gain">+' + kc(e) + '</i>';
       } else {
         cls.push('fut');
@@ -685,12 +684,15 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       resume +=
         B.row(
           'Sorti de ton compte ' + (m === M.cur ? 'depuis le 1er' : 'ce mois-là'),
-          B.eur(depM),
-          (S.projets + S.dettes > 0.004 ? B.esc(S.dit) + '. ' : '') +
-            B.plural(sansDep, 'jour') +
-            ' sans aucune dépense sur ' +
-            joursPasses +
-            (maxJ && maxJ.v > 0 ? ', plus gros jour : ' + B.fjj(maxJ.d) + ' (' + B.eur(maxJ.v) + ')' : '')
+          joursPasses || depM ? B.eur(depM) : '?',
+          !joursPasses
+            ? "ta banque n'a encore rien montré de " + B.MOISL[+m.slice(5, 7) - 1]
+            : (S.projets + S.dettes > 0.004 ? B.esc(S.dit) + '. ' : '') +
+                B.plural(sansDep, 'jour') +
+                ' sans aucune dépense sur ' +
+                joursPasses +
+                (M.vieux && m === M.cur ? ' connus' : '') +
+                (maxJ && maxJ.v > 0 ? ', plus gros jour : ' + B.fjj(maxJ.d) + ' (' + B.eur(maxJ.v) + ')' : '')
         ) +
         (Math.abs(depM - dep) > 0.004
           ? B.row(
@@ -794,7 +796,12 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     if (!S) return null;
     const t = Math.max(0, S.J - 1),
       L = S.vie.map((l) => S.connu[t] - l[t]).sort((a, b) => a - b);
-    return {p10: quantile(L, 0.1), p50: quantile(L, 0.5), p90: quantile(L, 0.9), risque: S.risqueDes(0, 0), L, jours: S.J, n: S.n};
+    // le milieu est ton rythme « comme d'habitude » : un seul chiffre, ici et dans ta fin de mois
+    const h = M.fdm.hab,
+      lo = quantile(L, 0.1),
+      hi = quantile(L, 0.9),
+      me = h && h.id === 'hab' && h.soldePaye >= lo && h.soldePaye <= hi ? h.soldePaye : quantile(L, 0.5);
+    return {p10: lo, p50: me, p90: hi, risque: S.risqueDes(0, 0), L, jours: S.J, n: S.n};
   }
   function histo(L, lo, hi) {
     const nb = 24,
@@ -879,12 +886,12 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       el = card('mois', 'p-an', {col: 0});
     const sLy = M.stat[ly],
       sNow = M.stat[M.cur];
-    if (!sLy || !sLy.ops.length) {
+    if (!sLy || !sLy.ops.length || !M.jourVu) {
       el.hidden = true;
       return;
     }
     el.hidden = false;
-    const cut = B.mdate(ly, M.day),
+    const cut = B.mdate(ly, M.jourVu),
       dep = (o) => o.k === 'depense' && o.montant < 0;
     const now = {},
       per = {},
@@ -916,7 +923,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       ' ' +
       ly.slice(0, 4) +
       '</h2><p class="note">À date égale : du 1er au ' +
-      M.day +
+      M.jourVu +
       ' de chaque mois, dépenses seulement (sans les projets ni les dettes). La dernière colonne donne ' +
       B.MOISL[+ly.slice(5, 7) - 1] +
       ' ' +
@@ -1179,29 +1186,31 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   function renderReserves(M) {
     const el = card('accueil', 'p-res', {col: 1});
     const fin = B.addDays(M.today, 75);
-    const L = (M.D.echeances || [])
-      .filter((e) => e.statut !== 'payé' && B.n(e.montant) >= 100 && String(e.date) > M.today && String(e.date) <= fin)
-      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const L = B.dues(M).filter((x) => x.v >= 100 && x.d <= fin);
     if (!L.length) {
       el.hidden = true;
       return;
     }
     el.hidden = false;
-    const P = payes(M),
-      jp = Math.max(M.payMax, 1);
+    const P = payes(M);
     let h =
       '<h2>Argent déjà promis</h2><p class="note">Les grosses sommes des 75 prochains jours. Ce qui tombe avant ta paye est déjà retiré de ton reste ; le reste se prépare dès la paye d\'avant.</p>';
-    L.forEach((e) => {
-      const d = String(e.date).slice(0, 10),
-        mt = B.n(e.montant),
-        avant = d < M.payDate;
-      let paye = M.payDate;
-      while (B.addDays(paye, 0) && B.mdate(B.nextM(paye.slice(0, 7)), jp) <= d) paye = B.mdate(B.nextM(paye.slice(0, 7)), jp);
+    L.forEach((x) => {
+      const e = x.e,
+        d = x.d,
+        mt = x.v,
+        avant = x.retard || d < M.payDate;
+      let mp = M.payMois,
+        paye = M.payDate;
+      while (M.payeLe(B.nextM(mp)) <= d) {
+        mp = B.nextM(mp);
+        paye = M.payeLe(mp);
+      }
       const memeJour = !avant && B.diffDays(paye, d) <= 3;
       h += B.row(
         B.esc(B.nomDu(e)),
         B.eur(mt),
-        B.fjj(d) +
+        (x.retard ? B.quandDu(M, e) : B.fjj(d)) +
           ' · ' +
           (avant
             ? 'déjà compté dans ton reste pour vivre'
@@ -1216,7 +1225,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
               : 'pris sur la paye du ' +
                 B.fj(paye) +
                 ' · soit ' +
-                Math.round((mt / Math.max(1, M.salaireMois(paye.slice(0, 7)))) * 100) +
+                Math.round((mt / Math.max(1, M.salaireMois(mp))) * 100) +
                 ' % de cette paye')
       );
     });
@@ -1824,11 +1833,9 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
           M.ops.filter((o) => o.cat === cat && o.montant < 0 && o.date >= debut),
           (o) => o.montant
         );
-      // essence : 2 derniers mois complets + mois en cours extrapolé (ton usage actuel de la voiture)
-      const m1 = B.prevM(M.cur),
-        m2 = B.prevM(m1);
-      const curX = (st(M.cur) / Math.max(M.day, 1)) * B.dim(M.cur);
-      const essence = st(m1) > 0 && st(m2) > 0 ? (st(m1) + st(m2) + curX) / 3 : (tot('Essence') * 30.4) / jours;
+      // essence : la même règle que ta vie courante, tes 90 derniers jours ; moins de 90 jours de route, depuis ton premier plein
+      const assez = B.diffDays(debut, M.connuLe) >= 89,
+        essence = assez ? B.parMois90(M, (o) => o.cat === 'Essence') : (tot('Essence') * 30.4) / jours;
       const entretien = (tot('Entretien voiture') * 30.4) / jours;
       const env = (M.D.enveloppes || []).find((e) => /Assurance auto/i.test(e.categorie || '')),
         envE = (M.D.enveloppes || []).find((e) => e.categorie === 'Entretien voiture');
@@ -1838,17 +1845,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         assur: env ? B.n(env.budget) : 0,
         assurDebut: env && env.debut,
         essence,
-        essenceMethode:
-          st(m1) > 0 && st(m2) > 0
-            ? 'moyenne ' +
-              (/^[aeiou]/.test(B.MOISL[+m2.slice(5, 7) - 1]) ? "d'" : 'de ') +
-              B.MOISL[+m2.slice(5, 7) - 1] +
-              ', ' +
-              B.MOISL[+m1.slice(5, 7) - 1] +
-              ' et ' +
-              B.MOISL[+M.cur.slice(5, 7) - 1] +
-              ' (compté au même rythme jusqu’à la fin du mois)'
-            : 'depuis ton premier plein',
+        essenceMethode: assez ? 'tes 90 derniers jours, ramenés à un mois' : 'depuis ton premier plein',
         entretien,
         totEntretien: tot('Entretien voiture'),
         envEntretien: envE ? B.n(envE.budget) : 0,
@@ -1922,7 +1919,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   }
   WHY.voiture = () => ({
     t: 'Comment je calcule le coût de ta ' + B.PERSO.voiture,
-    h: "<p>Assurance : ton prélèvement prévu. Essence : ton usage actuel, moyenne des 2 derniers mois complets et du mois en cours extrapolé. Entretien : tout ce que tu as payé en entretien et réparations depuis que tu roules tous les jours (premier mois d'une suite sans trou d'au moins 30 € d'essence par mois), ramené au mois. Les pleins isolés d'avant ne comptent pas. Contrôle technique : ton montant, réparti sur 24 mois.</p><p class=\"note\">Pas compté : la valeur de la voiture qui baisse chaque année, et les amendes.</p>"
+    h: "<p>Assurance : ton prélèvement prévu. Essence : ton usage actuel, tes 90 derniers jours ramenés à un mois. Entretien : tout ce que tu as payé en entretien et réparations depuis que tu roules tous les jours (premier mois d'une suite sans trou d'au moins 30 € d'essence par mois), ramené au mois. Les pleins isolés d'avant ne comptent pas. Contrôle technique : ton montant, réparti sur 24 mois.</p><p class=\"note\">Pas compté : la valeur de la voiture qui baisse chaque année, et les amendes.</p>"
   });
 
   /* ================= 13. plan sur 12 mois avec événements ================= */
@@ -2054,16 +2051,23 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     const box = $('simu');
     if (!box || box.querySelector('#p-scen')) return;
     const dep0 = B.simDefaut(M).depart,
-      P = [];
+      P = [],
+      apres = (k) => {
+        let m = M.cur;
+        while (k--) m = B.nextM(m);
+        return m;
+      };
     if (dep0 !== 'jamais') P.push({l: 'Ne pas déménager', s: {depart: 'jamais'}});
-    ['2027-06', '2027-09', '2028-01']
-      .filter((x) => x !== dep0 && x > M.cur)
-      .slice(0, 2)
+    // les prochains débuts de bail habituels : juin, septembre, janvier
+    [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+      .map(apres)
+      .filter((x) => x !== dep0 && /-(01|06|09)$/.test(x))
+      .slice(-2)
       .forEach((x) => P.push({l: 'Départ en ' + B.fml(x), s: {depart: x}}));
     P.push(
       {l: 'Embauche à 1 800 €', s: {embauche: 1800}},
       {l: 'Embauche à 2 400 €', s: {embauche: 2400}},
-      {l: '+150 €/mois dès mars', s: {extra: 150, extraDu: '2027-03'}},
+      {l: '+150 €/mois dès ' + B.fml(apres(3)), s: {extra: 150, extraDu: apres(3)}},
       {l: 'Vie courante à ' + B.eur0(M.plan.base.v), s: {vie: Math.round(M.plan.base.v / 5) * 5}}
     );
     const d = document.createElement('div');
@@ -2814,7 +2818,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   SRC.syntec = ['Grille Syntec (avenant du 26/06/2024, étendu le 08/11/2024)', 'https://payfit.com/fr/ccn/syntec/grille-salaire/'];
   SRC.particip = ['Participation : qui y a droit (service-public.fr)', 'https://www.service-public.gouv.fr/particuliers/vosdroits/F16362'];
   SRC.carbu = [
-    'Prime carburant 2027 : votée au Sénat, pas définitive',
+    'Prime carburant 2027 : article du 10 décembre 2026',
     'https://lautomobiliste.fr/10/12/2026/prime-carburant-2027-1000-euros-prolongation-senat/'
   ];
   SRC.mutuelle = [

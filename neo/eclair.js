@@ -221,7 +221,7 @@ window.ECLAIR = (() => {
       return true;
     }
   }
-  Object.assign(E, {fini, garder});
+  Object.assign(E, {fini, garder, decor});
 
   let jeton = false;
   try {
@@ -241,6 +241,7 @@ window.ECLAIR = (() => {
     }
   } else if ($('lock')) {
     $('lock').innerHTML = '<div class="lk"><h1>Ton budget</h1><p>J\'ouvre la page…</p></div>'; // l'écran d'accès arrive avec le moteur
+    $('lock').style.backgroundImage = decor();
     $('lock').hidden = false;
   }
   return E;

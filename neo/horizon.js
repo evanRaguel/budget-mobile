@@ -475,13 +475,9 @@
     if (T.rep) return T.rep;
     const M = T.M,
       L = [];
-    let dett = null;
-    (M.D.echeances || [])
-      .filter((e) => e.type === 'dette' && e.statut !== 'payé')
-      .forEach((e) => {
-        const d = String(e.date).slice(0, 10);
-        if (!dett || d > dett) dett = d;
-      });
+    const dett = B()
+      .dues(M, 'dette')
+      .reduce((m, x) => (m && m > x.d ? m : x.d), null);
     let hi = 0,
       lo = 0;
     for (let i = 0; i <= T.auj; i++) {
@@ -508,8 +504,9 @@
       barque = im;
       reveiller();
     };
-    im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(BARQUE(NEO.equipage || 1));
+    im.src = image(NEO.equipage || 1);
   }
+  const image = (n) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(BARQUE(n));
   // un canot saintois : coque basse, grand-voile immense, foc ; « 2034 » dans la voile, c'est là qu'on va
   const BARQUE = (n) =>
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 250" width="480" height="500"><defs><linearGradient id="v" x1="0" y1="0" x2="1" y2=".25"><stop offset="0" stop-color="#dfe9f2"/><stop offset=".55" stop-color="#ffffff"/><stop offset="1" stop-color="#eaf2f7"/></linearGradient><linearGradient id="f" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d3e2ee"/></linearGradient><linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffdf6"/><stop offset="1" stop-color="#dcd6c6"/></linearGradient></defs>' +
@@ -1336,20 +1333,41 @@
       p = NEO.prix;
     let etiq, v, fmt, sous, s2;
     if (auj) {
-      if (F.reste >= 0) {
+      if (M.vieux && M.payPerdue) {
+        // muette depuis plus d'une paye : seul le solde de ce jour-là veut encore dire quelque chose
+        etiq = 'Le ' + b.fj(M.vuLe) + ', tu avais';
+        v = M.solde;
+        sous = "ta banque n'a rien envoyé depuis";
+      } else if (M.vieux) {
+        // ta banque se tait : le dernier chiffre sûr, avec sa date, jamais montré comme celui du jour
+        etiq = 'Le ' + b.fj(M.vuLe) + (F.reste >= 0 ? ', il te restait' : ', il allait te manquer');
+        v = Math.abs(F.reste);
+        sous = "ta banque n'a rien envoyé depuis";
+      } else if (F.reste >= 0) {
         etiq = 'Tu peux dépenser';
         v = F.parJour;
-        sous = "par jour jusqu'à la paye du " + b.fj(M.payDate);
+        sous = 'par jour ' + M.payJusqua;
       } else {
-        etiq = 'Il va te manquer';
+        const q = b.manque(M);
+        etiq = q ? q.etiq : 'Il va te manquer';
         v = -F.reste;
-        sous = "d'ici la paye du " + b.fj(M.payDate);
+        sous = q ? q.sous : M.payDici;
       }
-      // en une ligne sur un téléphone
-      s2 =
-        S.L < 420 || S.couche
-          ? p(M.solde) + (S.L < 350 ? ', dont ' : ' en banque, dont ') + p(F.tot) + ' promis'
-          : p(M.solde) + ' sur ton compte, dont ' + p(F.tot) + ' déjà promis';
+      // en une ligne sur un téléphone ; des promesses plus grosses que le solde n'en font pas partie
+      const dont = F.tot > M.solde ? '' : 'dont ';
+      s2 = M.vieux
+        ? M.payPerdue
+          ? 'Donne ton solde : tout repart juste'
+          : p(M.solde) + ' ce jour-là, ' + dont + p(F.tot) + ' promis'
+        : S.L < 420 || S.couche
+          ? p(M.solde) + (S.L < 350 ? ', ' : ' en banque, ') + dont + p(F.tot) + ' promis'
+          : p(M.solde) + ' sur ton compte, ' + dont + p(F.tot) + ' déjà promis';
+    } else if (E.muet) {
+      // un jour que ta banque n'a jamais montré : le dernier solde, avec sa date, et rien d'inventé
+      etiq = b.fjj(d) + ' ' + d.slice(0, 4);
+      v = E.solde;
+      sous = 'ton solde du ' + b.fj(M.vuLe) + ', le dernier connu';
+      s2 = "Ta banque n'a rien montré de ce jour-là";
     } else if (!E.futur) {
       etiq = b.fjj(d) + ' ' + d.slice(0, 4);
       v = E.solde;
@@ -1361,13 +1379,23 @@
       const pr = i < T.paye;
       if (i > T.paye + 370) fmt = b.eur0;
       sous = pr ? b.esc(F.scen[0].nom) : 'si tu tiens tes enveloppes';
-      s2 =
-        p(T.Bas[i], {rond: i > T.paye + 370}) +
-        ' ' +
-        (pr ? b.esc(F.scen[1].nom) : 'si tu gardes ton rythme actuel') +
-        (E.age ? ' · tu auras ' + E.age + ' ans' : '');
+      s2 = M.aveugle
+        ? 'Calculé depuis ton solde du ' + b.fj(M.vuLe)
+        : p(T.Bas[i], {rond: i > T.paye + 370}) +
+          ' ' +
+          (pr ? b.esc(F.scen[1].nom) : 'si tu gardes ton rythme actuel') +
+          (E.age ? ' · tu auras ' + E.age + ' ans' : '');
     }
-    return {etiq: etiq.charAt(0).toUpperCase() + etiq.slice(1), v, fmt: fmt || b.eur, sous, s2, d, auj, neg: v < 0 || (auj && F.reste < 0)};
+    return {
+      etiq: etiq.charAt(0).toUpperCase() + etiq.slice(1),
+      v,
+      fmt: fmt || b.eur,
+      sous,
+      s2,
+      d,
+      auj,
+      neg: v < 0 || (auj && F.reste < 0 && !(M.vieux && M.payPerdue))
+    };
   }
   function textes(i) {
     const T = S.T,
@@ -1685,7 +1713,8 @@
     });
   }
   function donnees(T) {
-    const prem = !S.T;
+    const avant = S.T,
+      prem = !avant;
     T.cle = S.nT = (S.nT || 0) + 1;
     S.T = T;
     PA = new Float64Array(T.N + 1);
@@ -1739,7 +1768,21 @@
           meteo();
           cielDuJour(Math.round(S.c));
         }
+        S.absent = document.hidden;
       });
+    } else if (avant.auj !== T.auj) {
+      /* un autre jour a commencé, page ouverte : la barque restée à aujourd'hui part pour le nouveau, et toute page
+         rouverte le lendemain revient à aujourd'hui. Sinon le grand chiffre du matin serait celui d'hier. */
+      if (S.absent || (!S.prise && (S.ct == null ? Math.round(S.c) : S.ct) === avant.auj)) {
+        S.v = 0;
+        S.ct = T.auj;
+        S.auto = true;
+        if (NEO.reduit || Math.abs(S.c - T.auj) > 400) {
+          S.c = T.auj;
+          S.ct = null;
+          S.auto = false;
+        }
+      }
     }
     S.jour = -1;
     S.cle = '';
@@ -1748,6 +1791,7 @@
   }
   window.HORIZON = {
     S,
+    barque: () => image(1),
     mots,
     meteo,
     motMeteo,

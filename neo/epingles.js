@@ -30,7 +30,7 @@
 
   /* ---------- lire une épingle : son nom, sa valeur, ce qui la dessine, où elle mène ---------- */
   const maj = (s) => s.charAt(0).toUpperCase() + s.slice(1),
-    bas = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+    bas = (s) => B().min1(s);
   // « Décembre 2026 » devient « ce mois-ci » : l'épingle suivra le mois en cours, elle ne restera pas figée
   function periode(p, nom) {
     const M = NEO.M;
@@ -136,22 +136,27 @@
       const x = (M.D.echeances || []).find((y) => (y.id || y.objet) === p.v),
         T = NEO.T;
       if (!x) return null;
-      const d = String(x.date).slice(0, 10),
+      const du = B()
+          .dues(M)
+          .find((y) => y.e === x),
+        d = String(x.date).slice(0, 10),
         i = T.idx(d),
         n = B().diffDays(M.today, d),
         v = B().n(x.montant),
         o = (T.obl[i] || []).find((y) => Math.abs(y.montant - v) < 0.005);
       return {
         n: String(x.objet || x.beneficiaire).replace(/\s*\([^)]*\)/g, ''),
-        gros: maj(quand(d)),
+        // sa date est passée et ta banque ne l'a pas montrée : elle est toujours à payer
+        gros: du && du.retard ? 'Pas encore partie' : maj(quand(d)),
         v: n,
         jours: 1,
-        s: P(v) + ', le ' + B().fj(d),
+        s: P(v) + ', ' + (du && du.retard ? 'prévue le ' : 'le ') + B().fj(d),
         sH: 1,
-        fini: x.statut === 'payé' || n < 0,
+        fini: !du,
         compte: Math.max(0, Math.min(1, 1 - n / 30)),
         c: '#ffd36a',
-        go: () => (o ? NEO.ficheEcheance(o, i) : NEO.ACTES.jour({dataset: {j: d}}))
+        go: () =>
+          du ? NEO.ACTES['due-ouvrir']({dataset: {id: x.id || x.objet}}) : o ? NEO.ficheEcheance(o, i) : NEO.ACTES.jour({dataset: {j: d}})
       };
     },
     dette(p, M) {
@@ -167,7 +172,7 @@
         jauge: t > 0 ? 1 - x.reste / t : 1,
         bien: 1,
         c: '#c9adff',
-        s: q ? 'ensuite ' + P(B().n(q.montant)) + ' le ' + B().fj(String(q.date).slice(0, 10)) : "c'est fini",
+        s: q ? 'ensuite ' + P(B().n(q.montant)) + ' ' + B().quandDu(M, q) : "c'est fini",
         sH: 1,
         go: () => NEO.ficheDette(k)
       };
@@ -391,14 +396,16 @@
         .filter((x) => x.type === 'variable' && st[x.categorie] > 0)
         .sort((x, y) => st[y.categorie] - st[x.categorie]);
     if (env[0]) met({k: 'q', q: env[0].categorie + ' ce mois-ci'});
-    const due = (M.D.echeances || [])
-      .filter((x) => x.statut !== 'payé' && String(x.date).slice(0, 10) >= M.today && b.n(x.montant) >= 100)
-      .sort((x, y) => (x.date < y.date ? -1 : 1))[0];
-    if (due) met({k: 'due', v: due.id || due.objet});
+    const due = b.dues(M).find((x) => x.v >= 100);
+    if (due) met({k: 'due', v: due.e.id || due.e.objet});
     if (M.dettes.reste > 0) met({k: 'q', q: 'Combien je dois ?'});
-    met({k: 'q', q: "Combien j'aurai fin " + b.MOISL[+b.nextM(M.cur).slice(5) - 1] + ' ?'});
+    // sans nouvelles de ta banque, rien de ce qui part de ton solde : je ne saurais pas répondre
+    if (M.aveugle) met({k: 'q', q: 'Ma paye est arrivée ?', n: 'Ta paye'});
+    else met({k: 'q', q: "Combien j'aurai fin " + b.MOISL[+b.nextM(M.cur).slice(5) - 1] + ' ?'});
     if (env[1]) met({k: 'q', q: env[1].categorie + ' ce mois-ci'});
-    ["Quand j'aurai 2 000 € ?", "Est-ce que je vais tenir jusqu'à la paye ?", 'SMIC', 'Mes abonnements'].forEach((q) => met({k: 'q', q}));
+    (M.aveugle ? [] : ["Quand j'aurai 2 000 € ?", "Est-ce que je vais tenir jusqu'à la paye ?"])
+      .concat('SMIC', 'Mes abonnements')
+      .forEach((q) => met({k: 'q', q}));
     return L;
   }
 

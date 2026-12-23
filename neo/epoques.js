@@ -22,7 +22,7 @@
     if (X.epoques) return X.epoques;
     const L = X.L.slice().sort((p, q) => p.j - q.j || p.i - q.i),
       j0 = L[0].j,
-      j1 = window.TEMPS.num(M.today),
+      j1 = window.TEMPS.num(M.connuLe),
       nb = Math.floor((j1 - j0) / 7) + 1;
     const noms = {
       lieux: Object.keys(X.zones).sort(),

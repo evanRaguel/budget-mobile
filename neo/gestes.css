@@ -358,6 +358,41 @@
   -webkit-appearance: none;
   appearance: none;
 }
+.du-dit {
+  margin: 14px 0 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(70, 240, 210, 0.12);
+  font: 500 16px/1.45 var(--texte);
+}
+.lu-ch small {
+  margin-left: 8px;
+  font: 500 14px var(--texte);
+  opacity: 0.8;
+}
+#lue-suite + .n-note {
+  margin-top: 16px;
+}
+.du-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 14px 0 10px;
+  font: 600 16px var(--texte);
+}
+.du-date input {
+  min-width: 168px;
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--trait);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  font: 600 16px var(--texte);
+  color: var(--encre);
+  -webkit-appearance: none;
+  appearance: none;
+}
 .ph-tot {
   padding: 12px 0 2px;
   border-top: 2px dashed rgba(27, 38, 50, 0.28);
@@ -417,6 +452,13 @@
   background: rgba(255, 255, 255, 0.14);
   font-weight: 650;
   font-size: 15px;
+}
+.ph-long {
+  flex-wrap: wrap;
+  padding: 12px 14px;
+}
+.ph-long button {
+  margin-left: 30px;
 }
 .ph-d h3 {
   margin: 22px 0 4px;

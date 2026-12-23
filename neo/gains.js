@@ -19,7 +19,7 @@
     jour = (d) => NEO.piste.jour(d),
     le = (d) => (/^\d/.test(jour(d)) ? 'le ' : '') + jour(d),
     maj = (s) => s.charAt(0).toUpperCase() + s.slice(1),
-    bas = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+    bas = (s) => B().min1(s);
   const cadre = (o) =>
     Object.assign(
       {

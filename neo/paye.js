@@ -29,7 +29,7 @@
     const M = NEO.M,
       X = NEO.base(M),
       b = B(),
-      auj = num(M.today),
+      auj = num(M.connuLe),
       c = F.etat(),
       filtre = F.actif() && !c.sens;
     // les arrivées d'argent, une par jour ; les dépenses qui dépendent de toi (sans tes charges fixes ni les très gros achats), ou ta sélection
@@ -273,7 +273,7 @@
     // la prochaine paye, et ce que quatre jours ordinaires te laisseraient
     const M = NEO.M,
       b = B();
-    if (D.filtre || D.extra < 20 || !M.payDate || M.payDate <= M.today) return '';
+    if (D.filtre || D.extra < 20 || !M.payDate || M.payDate <= M.today || M.aveugle) return '';
     return (
       '<div class="o-avis"><p>Prochaine paye vers le <b>' +
       b.fj(M.payDate) +
@@ -310,7 +310,8 @@
       phrase() +
       '</p>' +
       barres() +
-      '<p class="y-ou">Aujourd\'hui, tu es ' +
+      '<p class="y-ou">' +
+      (NEO.M.vieux ? 'Le ' + b.fj(NEO.M.vuLe) + ', tu étais ' : "Aujourd'hui, tu es ") +
       (D.rang === 0 ? 'le jour même' : 'à ' + b.plural(D.rang, 'jour')) +
       (D.rang === 0 ? " d'une arrivée d'argent" : " de la dernière arrivée d'argent") +
       ' (' +

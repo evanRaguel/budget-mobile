@@ -591,6 +591,9 @@ details > .in {
 .lk li + li {
   margin-top: 8px;
 }
+.lk-un {
+  white-space: nowrap;
+}
 .lk a {
   color: #ffd36a;
   display: inline-block;

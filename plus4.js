@@ -77,7 +77,9 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         .replace(/\s*\(mail [^)]*\)/gi, '')
         .trim()
     );
-  const provIds = (M) => new Set((M.D.transactions || []).filter((t) => t.source === 'page' || t.provisoire).map((t) => t.id));
+  // ce que ta banque n'a pas écrit elle-même : noté par toi, ou lu dans ton solde
+  const provIds = (M) =>
+    new Set((M.D.transactions || []).filter((t) => t.source === 'page' || t.provisoire || t.reconnue).map((t) => t.id));
 
   /* ================= 1. fraîcheur : jamais un chiffre périmé présenté comme sûr ================= */
   function fraicheur(M) {
@@ -87,14 +89,14 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     const dSolde = M.soldeDate ? B.diffDays(String(M.soldeDate).slice(0, 10), M.today) : 99;
     const au = M.audit,
       ecartNon = !!(au && !au.explique && Math.abs(au.ecart) >= 0.01);
-    return {hGen, dSolde, ecartNon, perime: dSolde > 3 || (hGen > 26 && hGen < 9999)};
+    return {hGen, dSolde, ecartNon, perime: M.vieux || (hGen > 26 && hGen < 9999)};
   }
   const ilya = (h) => (h < 48 ? Math.round(h) + ' h' : Math.round(h / 24) + ' jours');
   function formSolde(id) {
     return (
       '<div class="frm4"><input type="text" inputmode="decimal" id="' +
       id +
-      '-v" placeholder="ex. 1172,51" aria-label="Solde affiché dans ton appli"><button type="button" id="' +
+      '-v" placeholder="ex. 1234,56" aria-label="Solde affiché dans ton appli"><button type="button" id="' +
       id +
       '-b">Comparer</button></div><div id="' +
       id +
@@ -109,18 +111,54 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     const v = parseFloat(t);
     return isNaN(v) ? null : Math.round(v * 100) / 100;
   };
-  // compare un solde donné par toi au solde calculé, avec la même règle que la page
+  // ce que la page a lu dans ton solde, pour voir ce qu'un nouveau solde y ajoute
+  const traces = (M) => {
+    const R = {};
+    M.ops.forEach((o) => {
+      if (o.reconnue || o.vue) R[o.id] = o.montant;
+    });
+    return R;
+  };
+  /* Tes comptes relus comme si ta banque affichait ce solde : ce qui est parti, ce que j'y reconnais, ce qui reste sans détail.
+     C'est le moteur de la page, avec ce solde en plus : la réponse dit exactement ce que la page fera. */
+  let ESSAI = {};
   function comparerSolde(M, v) {
-    const hm = new Set((M.D.historique || []).map((h) => h.mois));
-    const r = B.auditSolde(
-      {historique: M.D.historique, transactions: M.D.transactions},
-      {soldes: [{date: M.today, solde: v, solde_banque: v}]},
-      hm
-    );
+    if (ESSAI.M === M && ESSAI.v === v) return ESSAI.r;
+    const D = JSON.parse(JSON.stringify(M.D)),
+      avant = traces(M);
+    D.soldes = (D.soldes || []).concat([{id: 'essai', date: M.today, solde: v, solde_banque: v, source: 'toi, appli de ta banque'}]);
+    const N = B.rejouer(D),
+      r = N.audit && Object.assign({}, N.audit, {neuves: N.ops.filter((o) => (o.reconnue || o.vue) && avant[o.id] !== o.montant)});
+    ESSAI = {M, v, r};
     return r;
+  }
+  const liste = (L) => L.map((o) => B.esc(B.clair(o)) + ' (' + B.eur(Math.abs(o.montant)) + ')').join(', ');
+  // ce qu'un nouveau solde raconte
+  function direLues(L) {
+    const paye = L.find((o) => /^paye:/.test(o.reconnue || '')),
+      notees = L.filter((o) => o.vue),
+      dites = L.filter((o) => o.reconnue && o.reconnue !== 'reste' && o !== paye),
+      parti = L.filter((o) => o.reconnue === 'reste' && o.montant < 0),
+      recu = L.filter((o) => o.reconnue === 'reste' && o.montant > 0),
+      R = [];
+    if (paye) R.push('Ta paye est arrivée' + (paye.environ ? ', environ ' + B.eur0(paye.montant) : ' : ' + B.eur(paye.montant)) + '.');
+    if (dites.length) R.push("J'y reconnais " + liste(dites) + '.');
+    if (notees.length) R.push("L'argent de ce que tu avais noté est parti : " + liste(notees) + '.');
+    if (parti.length)
+      R.push(
+        (dites.length || notees.length || paye ? 'Il reste ' : '') +
+          '<b>' +
+          B.eur(-B.sum(parti, (o) => o.montant)) +
+          '</b> partis sans détail' +
+          (dites.length || notees.length || paye ? '' : ' depuis le ' + B.fj(parti[0].date)) +
+          '.'
+      );
+    if (recu.length) R.push('<b>' + B.eur(B.sum(recu, (o) => o.montant)) + '</b> reçus sans détail.');
+    return R.join(' ');
   }
   function phraseComparaison(r, v) {
     if (!r) return "Je n'ai pas d'historique pour comparer.";
+    if (r.neuves && r.neuves.length) return direLues(r.neuves);
     if (Math.abs(r.ecart) < 0.005)
       return '<b class="ok4">Au centime près</b> : ' + B.eur(v) + ', exactement ce que donnent tes opérations.';
     if (r.explique)
@@ -155,11 +193,11 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     b.onclick = async () => {
       const v = lireMontant($(id + '-v').value);
       if (v == null) {
-        $(id + '-o').innerHTML = 'Écris le solde affiché dans ton appli, par exemple 1172,51.';
+        $(id + '-o').innerHTML = 'Écris le solde affiché dans ton appli, par exemple 1234,56.';
         return;
       }
       const r = comparerSolde(M, v);
-      DERNIERE = {id, at: Date.now(), h: 'Tu as recopié ' + B.eur(v) + ' : ' + phraseComparaison(r, v)};
+      DERNIERE = {id, at: Date.now(), h: 'Tu as recopié ' + B.eur(v) + '. ' + phraseComparaison(r, v)};
       $(id + '-o').innerHTML = DERNIERE.h;
       b.disabled = true;
       const res = await B.envoyer('solde', {
@@ -192,10 +230,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     let h;
     if (F.perime) {
       const why2 = [];
-      if (F.dSolde > 3)
-        why2.push(
-          'ton dernier solde de la banque date du ' + B.fjj(String(M.soldeDate).slice(0, 10)) + ', il y a ' + B.plural(F.dSolde, 'jour')
-        );
+      if (M.vieux) why2.push(M.muet);
       if (F.hGen > 26 && F.hGen < 9999)
         why2.push("ta page n'a pas été remise à jour depuis " + ilya(F.hGen) + ' (ton agent ne tourne peut-être plus)');
       h =
@@ -249,11 +284,26 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       Math.abs(au.ecart) < 0.005 ? B.pill('au centime') : au.explique ? B.pill('écart expliqué') : B.pill('écart à trouver', 'bad');
     h += '<div class="vt">' + st + '</div>';
     h += B.row('Fin ' + B.fml(au.baseMois) + ' (export de ta banque)', B.eur(au.base));
-    h += B.row('+ ' + B.plural(au.nb, 'opération') + ' de la banque depuis', B.eur(B.r2(au.calcule - au.base)));
+    const lu = M.lues.reste.concat(M.lues.reconnues),
+      sl = B.r2(B.sum(lu, (o) => o.montant));
+    h += B.row(
+      '+ ' + B.plural(au.nb - lu.length, 'opération') + ' de ta banque ou notées par toi depuis',
+      B.eur(B.r2(au.calcule - au.base - sl))
+    );
+    if (lu.length)
+      h += B.row(
+        '+ ' + B.plural(lu.length, 'somme lue', 'sommes lues') + ' dans ton solde, sans le détail de ta banque',
+        B.eur(sl),
+        lu.map((o) => B.esc(B.clair(o))).join(', ')
+      );
     h += B.row('= Solde calculé par ta page', B.eur(au.calcule), '', 'tot');
     h += B.row('Solde donné par ta banque', B.eur(au.banque), srcB(au.source) + ', ' + B.fj(au.date));
     if (Math.abs(au.ecart) < 0.005)
-      h += '<p class="msg">Les deux sont égaux au centime : aucune opération ne manque, aucune n\'est en double.</p>';
+      h += lu.length
+        ? '<p class="msg">Les deux sont égaux au centime. Ta banque n\'a pas encore envoyé le détail de ' +
+          B.plural(lu.length, 'somme') +
+          ' : je les ai lues dans ton solde, et le détail prendra leur place quand il arrivera.</p>'
+        : '<p class="msg">Les deux sont égaux au centime : aucune opération ne manque, aucune n\'est en double.</p>';
     else if (au.explique)
       h +=
         '<p class="msg">Écart de ' +
@@ -711,7 +761,8 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     );
   function abonnements(M) {
     return A.memo(M, 'abos4', () => {
-      const lim = B.addDays(M.today, -430);
+      const vu = M.connuLe; // ta banque se tait : un prélèvement que je ne vois pas n'est pas arrêté
+      const lim = B.addDays(vu, -430);
       const FIX = new Set((M.D.enveloppes || []).filter((e) => e.type === 'fixe').map((e) => e.categorie));
       const estCotis = (o) => /COTIS|EUROCOMPTE|EUC JEUNE|COMPTE JEUNE/i.test(o.libelle || '');
       const key = (o) =>
@@ -722,7 +773,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
             : 'm:' + B.merchant(o.libelle);
       const G = {};
       M.ops.forEach((o) => {
-        if (o.montant >= 0 || o.date < lim || o.k === 'interne' || o.k === 'dette') return;
+        if (o.montant >= 0 || o.date < lim || o.k === 'interne' || o.k === 'dette' || o.reconnue === 'reste') return;
         if (
           PAS_ABO.indexOf(o.cat) >= 0 ||
           B.PROJETS.indexOf(o.cat) >= 0 ||
@@ -768,7 +819,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
               vb = -bFirst.montant;
             if (Math.abs(vb - va) / va > 0.6 || Math.abs(vb - va) < 0.3) continue;
             a.remplacePar = b;
-            if (bFirst.date < B.addDays(M.today, -100)) continue;
+            if (bFirst.date < B.addDays(vu, -100)) continue;
             alertes.push({
               type: vb > va ? 'hausse' : 'baisse',
               nom,
@@ -799,8 +850,10 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
             couv = fen.filter((m) => ms.indexOf(m) >= 0).length / fen.length;
           const mensuel = !annuel && ms.length >= 3 && (couv >= 0.7 || (couv >= 0.6 && s.ops.length >= 4));
           if (!annuel && !mensuel) return;
+          // ceux que je suis un par un (M.rec) disent combien de fois par mois il revient ; sinon, ses six derniers mois
+          const suivis = M.rec.filter((r) => r.cat === last.cat && tol(r.montant, -last.montant)).length;
           const parMoisN = mensuel
-            ? Math.max(1, Math.round(B.median(ms.slice(-6).map((m) => s.ops.filter((o) => o.mois === m).length))))
+            ? suivis || Math.max(1, Math.round(B.median(ms.slice(-6).map((m) => s.ops.filter((o) => o.mois === m).length))))
             : 0;
           const x = {
             key: k,
@@ -818,15 +871,15 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
           };
           if (annuel) {
             x.prochain = B.addDays(last.date, 365);
-            if (last.date >= B.addDays(M.today, -400)) (ditArrete(M, last) ? arretes : annuels).push(x);
+            if (last.date >= B.addDays(vu, -400)) (ditArrete(M, last) ? arretes : annuels).push(x);
             return;
           }
-          const actif = last.date >= B.addDays(M.today, -45);
+          const actif = suivis > 0 || last.date >= B.addDays(vu, -45);
           if (actif) actifs.push(x);
-          else if (last.date >= B.addDays(M.today, -200) && !s.remplacePar) arretes.push(x);
+          else if (last.date >= B.addDays(vu, -200) && !s.remplacePar) arretes.push(x);
           // réapparu : un trou de plus de 2 mois puis un prélèvement récent
           for (let i = 1; i < s.ops.length; i++)
-            if (gaps[i - 1] > 62 && s.ops[i].date >= B.addDays(M.today, -45))
+            if (gaps[i - 1] > 62 && s.ops[i].date >= B.addDays(vu, -45))
               alertes.push({
                 type: 'reapparu',
                 date: s.ops[i].date,
@@ -843,7 +896,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
           x.slots = slots;
         });
         // nouveau : jamais vu avant les 75 derniers jours, au moins 2 prélèvements proches du même montant
-        if (L[0].date >= B.addDays(M.today, -75) && L.length >= 2 && tol(-L[0].montant, -L[L.length - 1].montant))
+        if (L[0].date >= B.addDays(vu, -75) && L.length >= 2 && tol(-L[0].montant, -L[L.length - 1].montant))
           alertes.push({
             type: 'nouveau',
             date: L[L.length - 1].date,
@@ -1125,9 +1178,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         if (date && date >= M.today && date <= fin)
           L.push({date, type, texte, montant: montant == null ? null : montant, note: note || ''});
       };
-      (M.D.echeances || [])
-        .filter((e) => e.statut !== 'payé')
-        .forEach((e) => add(String(e.date).slice(0, 10), 'paiement', B.nomDu(e), -B.n(e.montant)));
+      B.dues(M).forEach((x) => add(x.d, 'paiement', B.nomDu(x.e) + (x.retard ? ' : ' + B.quandDu(M, x.e) : ''), -x.v));
       (M.D.actions || []).filter((a) => !a.fait && a.echeance).forEach((a) => add(String(a.echeance).slice(0, 10), 'action', a.texte));
       try {
         A.opportunites(M)

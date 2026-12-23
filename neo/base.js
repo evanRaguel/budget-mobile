@@ -77,7 +77,8 @@
       num = window.TEMPS.num,
       X = {M, rep: MA && MA.reperes, L: [], marchands: {}, cats: {}, villes: {}, zones: {}, mois: {}};
     M.ops.forEach((o, i) => {
-      const l = MA ? MA.lire(o.libelle) : {},
+      // de l'argent parti sans détail n'a pas de marchand
+      const l = o.reconnue === 'reste' ? {type: 'sans'} : MA ? MA.lire(o.libelle) : {},
         j = num(o.date),
         x = {
           i,
@@ -322,8 +323,8 @@
     const T = NEO.T,
       a = Math.max(0, window.TEMPS.num(NEO.M.ops.reduce((d, o) => (o.date < d ? o.date : d), NEO.M.today)) - T.d0);
     let n = 0;
-    for (let i = a; i <= T.auj; i++) if (T.A[i] < 0) n++;
-    return {jours: n, sur: T.auj - a + 1};
+    for (let i = a; i <= T.vu; i++) if (T.A[i] < 0) n++;
+    return {jours: n, sur: T.vu - a + 1};
   }
   // l'enveloppe d'un poste ce mois-ci, ou null
   const enveloppe = (cat) => {

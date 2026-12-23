@@ -116,7 +116,7 @@
       L = NEO.base(M).L,
       X = L.filter((x) => per === 'tout' || x.mois.slice(0, 4) === per),
       d0 = per === 'tout' ? L.reduce((d, x) => (x.date < d ? x.date : d), M.today) : per + '-01-01',
-      fin = per === 'tout' || per === M.today.slice(0, 4) ? M.today : per + '-12-31';
+      fin = per === 'tout' || per === M.connuLe.slice(0, 4) ? M.connuLe : per + '-12-31';
     const n = b.diffDays(d0, fin) + 1,
       J = Array.from({length: n}, (x, i) => {
         const d = b.addDays(d0, i);

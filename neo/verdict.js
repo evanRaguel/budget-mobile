@@ -799,7 +799,7 @@
       t0 = performance.now();
     (D.historique || []).forEach((h) => (h.operations || []).forEach((o) => O.push({o, L: h.operations})));
     (D.transactions || []).forEach((o) => {
-      if (o.source !== 'page' && !o.provisoire) O.push({o, L: D.transactions});
+      if (o.source !== 'page' && !o.provisoire && !o.reconnue && !o.vue) O.push({o, L: D.transactions});
     });
     const C = O.filter((x) => {
         const v = -b.n(x.o.montant),
@@ -819,7 +819,7 @@
       );
       vraie.vers = o.categorie = A[Math.floor(Math.random() * A.length)];
     }
-    const M2 = b.rejouer(D),
+    const M2 = b.rejouer(D, 1), // tel quel : la page ne doit pas réparer elle-même ce que je viens d'abîmer
       T2 = window.TEMPS.construire(M2),
       J2 = G().comparer(M2, T2, NEO.indexer(M2), S.juste.livre),
       P2 = G().enqueter(J2);

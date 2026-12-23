@@ -58,9 +58,10 @@
       n = x && document.createTreeWalker(x, 4).nextNode();
     return n ? NEO.texte(net(n.data)) : '';
   };
+  const tu = (M) => !M.jourVu && !M.stat[M.cur].ops.length; // ta banque n'a encore rien montré de ce mois : zéro serait faux
   const CLE = {
     // Aujourd'hui en détail
-    fdm: (M) => (M.fdm.reste >= 0 ? P(M.fdm.parJour) + ' par jour' : 'manque ' + P(-M.fdm.reste, {rond: 1})),
+    fdm: (M) => (M.aveugle ? '?' : M.fdm.reste >= 0 ? P(M.fdm.parJour) + ' par jour' : 'manque ' + P(-M.fdm.reste, {rond: 1})),
     'p-mc': (M, c) => lu(c, /entre (.{2,12}?€) et (.{2,12}?€)/, (m) => 'de ' + m[1].replace(' €', '') + ' à ' + m[2]),
     oblig: (M) => P(M.fdm.tot),
     'p-plaf': () => (reg('plafonds') ? B().plural(reg('plafonds'), 'fixé') : 'aucun fixé'),
@@ -76,12 +77,12 @@
     actnote: (M, c) => combien(dans(c, 'input[type=checkbox]:not(:checked)'), 'à faire', 'à faire'),
     'p-res': (M, c) => combien(dans(c, '.row'), 'somme'),
     // Mon mois
-    'p-cal': (M) => P(B().sorti(M, M.cur).tot, {rond: 1}) + ' sortis',
+    'p-cal': (M) => (tu(M) ? '?' : P(B().sorti(M, M.cur).tot, {rond: 1}) + ' sortis'),
     flownote: (M) => 'solde ' + P(M.solde),
     fixes: (M, c) => combien(dans(c, '.row'), 'prélèvement'),
     'p-an': (M) => {
       const y = +M.cur.slice(0, 4) - 1 + M.cur.slice(4);
-      return M.stat[y] ? P(M.stat[M.cur].dep, {rond: 1}) + ' contre ' + P(M.stat[y].dep, {rond: 1}) : '';
+      return M.stat[y] && !tu(M) ? P(M.stat[M.cur].dep, {rond: 1}) + ' contre ' + P(M.stat[y].dep, {rond: 1}) : '';
     },
     env: (M, c) => combien(dans(c, 'details'), 'enveloppe'),
     donut: (M) => {
@@ -105,7 +106,7 @@
     'p-risk': (M, c) => lu(c, /tu dépenses (\d+ %) de plus/, (m) => '+' + m[1] + ' après la paye'),
     'p4-abos': (M, c) => cle1(c) + ' par mois',
     // Bilans
-    live: (M) => P(M.stat[M.cur].dep, {rond: 1}) + ' dépensés',
+    live: (M) => (tu(M) ? '?' : P(M.stat[M.cur].dep, {rond: 1}) + ' dépensés'),
     'p4-annee': (M, c) => lu(c, /Dépensé ([\d ]+€)/, (m) => m[1] + ' dépensés'),
     'p4-pdf': () => 'à fabriquer',
     bilanslist: (M, c) => combien(dans(c, 'details'), 'bilan'),

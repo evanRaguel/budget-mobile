@@ -248,7 +248,7 @@
       (M) => {
         const h = B().horsEnveloppe(M, M.cur);
         return h.tot
-          ? 'Ce mois-ci : <b>' + P(h.tot) + '</b>, surtout en ' + e(h.L[0].c).toLowerCase() + '.'
+          ? 'Ce mois-ci : <b>' + P(h.tot) + '</b>, surtout en ' + e(B().min1(h.L[0].c)) + '.'
           : 'Ce mois-ci : rien, tout avait une enveloppe.';
       },
       ['Voir mes enveloppes', 'mois', 'env'],
@@ -533,7 +533,7 @@
       "Une ligne du contrat qui interdit d'avoir un autre travail payé à côté.",
       (M) => {
         const t = contrat(M).exclusivite;
-        return t ? 'Le tien : ' + e(String(t).charAt(0).toLowerCase() + String(t).slice(1)).replace(/\bcerfa\b/i, 'contrat') + '.' : '';
+        return t ? 'Le tien : ' + e(B().min1(t)).replace(/\bcerfa\b/i, 'contrat') + '.' : '';
       },
       null,
       ['loyaute', 'cerfa'],
@@ -1147,7 +1147,7 @@
       return {
         gros: null,
         court: maj(x.mot),
-        phrase: '<b>' + maj(e(x.mot)) + '</b> : ' + NEO.texte(x.def.charAt(0).toLowerCase() + x.def.slice(1)),
+        phrase: '<b>' + maj(e(x.mot)) + '</b> : ' + NEO.texte(B().min1(x.def)),
         notes: t ? ['Chez toi : ' + t] : [],
         act: x.va
           ? [x.va[0], 'dossier', ' data-v="' + x.va[1] + '" data-ancre="' + x.va[2] + '"']

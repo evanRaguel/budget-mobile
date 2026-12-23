@@ -451,6 +451,11 @@
         if (!x.auto) fini = false;
       }
       x.limite = jourDe(s.avant) || (s.sous && (s.apres || av) ? b.addDays(base, b.n(s.sous)) : null);
+      if (x.limite && x.limite < M.today && !x.fait) {
+        // la date est passée sans que ce soit fait : elle ne presse plus, elle se dit
+        x.tard = x.limite;
+        x.limite = null;
+      }
       dates[s.id] = x.prevu;
       if (s.mise) plein = x.prevu;
       av = s.rythme === 'mois' && !ok ? b.addDays(x.prevu, 30 * (fois - n - 1)) : x.prevu;

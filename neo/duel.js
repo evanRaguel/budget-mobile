@@ -20,7 +20,7 @@
   const jours = (p) =>
     (p.seg || [p]).reduce((n, s) => {
       const a = s.a < debut() ? debut() : s.a,
-        z = s.b > NEO.M.today ? NEO.M.today : s.b;
+        z = s.b > NEO.M.connuLe ? NEO.M.connuLe : s.b;
       return n + Math.max(0, num(z) - num(a) + 1);
     }, 0);
   const debut = () => NEO.M.months[0] + '-01';
@@ -31,35 +31,47 @@
     if (!x.mois || p.a.slice(8) !== '01') return d >= p.a && d <= p.b;
     const ma = p.a.slice(0, 7),
       mb = p.b.slice(0, 7),
-      entier = p.b >= NEO.M.today || +p.b.slice(8) === B().dim(mb);
+      entier = p.b >= NEO.M.connuLe || +p.b.slice(8) === B().dim(mb);
     return x.mois >= ma && (x.mois < mb || (x.mois === mb && (entier || d <= p.b)));
   };
   const nom = (p) => (p.court || p.nom).replace(/^(en|sur les|sur|le) /, '');
   function modeles() {
-    // les duels tout prêts, construits avec tes dates à toi
+    // les duels tout prêts, construits avec tes dates à toi ; ils s'arrêtent au dernier jour que ta banque a montré
     const M = NEO.M,
       b = B(),
-      t = M.today,
+      t = M.connuLe,
+      cur = M.vuMois,
       j = t.slice(8),
       an = +t.slice(0, 4),
-      pm = b.prevM(M.cur),
+      pm = b.prevM(cur),
       L = [],
       fin = (m) => m + '-' + String(b.dim(m)).padStart(2, '0');
     const jour = (m) => m + '-' + String(Math.min(+j, b.dim(m))).padStart(2, '0'),
-      md = +j + ' ' + b.MOISL[+M.cur.slice(5) - 1];
+      md = +j + ' ' + b.MOISL[+cur.slice(5) - 1];
     if (M.months.length > 1 && +j > 4)
       L.push({
         cle: 'mois',
-        nom: 'Ce mois-ci et le dernier',
+        nom:
+          cur === M.cur
+            ? 'Ce mois-ci et le dernier'
+            : b.MOISL[+cur.slice(5) - 1].replace(/^./, (x) => x.toUpperCase()) + ' et ' + b.MOISL[+pm.slice(5) - 1],
         A: {a: pm + '-01', b: jour(pm), nom: b.MOISL[+pm.slice(5) - 1] + ", jusqu'au " + +jour(pm).slice(8)},
-        B: {a: M.cur + '-01', b: t, nom: b.MOISL[+M.cur.slice(5) - 1] + ", jusqu'au " + +j}
+        B: {a: cur + '-01', b: t, nom: b.MOISL[+cur.slice(5) - 1] + ", jusqu'au " + +j}
       });
-    if (an - 1 + '-01' >= M.months[0])
+    // deux ou trois jours de janvier ne disent rien d'une année : jusqu'au 15, ce sont les deux dernières années entières
+    const jeune = cur.slice(5) === '01' && +j < 15,
+      ax = jeune ? an - 1 : an;
+    if (ax - 1 + '-01' >= M.months[0])
       L.push({
         cle: 'an',
-        nom: an + ' et ' + (an - 1),
-        A: {a: an - 1 + '-01-01', b: jour(an - 1 + M.cur.slice(4)), nom: an - 1 + ", jusqu'au " + md},
-        B: {a: an + '-01-01', b: t, nom: an + ", jusqu'au " + md}
+        nom: ax + ' et ' + (ax - 1),
+        A: {
+          a: ax - 1 + '-01-01',
+          b: jeune ? ax - 1 + '-12-31' : jour(an - 1 + cur.slice(4)),
+          nom: ax - 1 + (jeune ? '' : ", jusqu'au " + md)
+        },
+        B: {a: ax + '-01-01', b: jeune ? ax + '-12-31' : t, nom: ax + (jeune ? '' : ", jusqu'au " + md)},
+        entier: jeune
       });
     const X = NEO.base(M),
       P0 = X.L.filter((x) => x.k === 'revenu' && /^(Revenus|Salaire)$/.test(x.cat)),
@@ -83,7 +95,7 @@
         L.push({cle: 'lieux', nom: p.court + ' et ' + q.court, A: z(ici ? p : q), B: z(ici ? q : p)});
       }
     }
-    const e0 = +M.cur.slice(5) > 8 ? an : an - 1;
+    const e0 = +cur.slice(5) > 8 ? an : an - 1;
     if (e0 - 1 + '-06' >= M.months[0])
       L.push({
         cle: 'ete',
@@ -477,7 +489,7 @@
       const a = Math.min(m0, i),
         b = Math.max(m0, i),
         L = M(),
-        fin = L[b] === NEO.M.cur ? NEO.M.today : L[b] + '-' + String(B().dim(L[b])).padStart(2, '0');
+        fin = L[b] === NEO.M.vuMois ? NEO.M.connuLe : L[b] + '-' + String(B().dim(L[b])).padStart(2, '0');
       poser(S.main, F.periode(L[a] + '-01', fin));
     };
     z.addEventListener('pointerdown', (ev) => {
@@ -631,7 +643,10 @@
         const m = modeles().find((x) => x.cle === 'an'),
           R = m && analyser(m.A, m.B, {});
         return R && R.a > 0
-          ? [(R.d < 0 ? '−' : '+') + Math.round((Math.abs(R.d) / R.a) * 100) + ' %', "de dépenses face à l'an dernier"]
+          ? [
+              (R.d < 0 ? '−' : '+') + Math.round((Math.abs(R.d) / R.a) * 100) + ' %',
+              m.entier ? 'de dépenses en ' + m.B.nom + ' face à ' + m.A.nom : "de dépenses face à l'an dernier"
+            ]
           : null;
       }
     }

@@ -17,7 +17,7 @@
       String(s || '')
         .replace(/\s*\([^)]*\)/g, '')
         .trim(),
-    min1 = (s) => s.charAt(0).toLowerCase() + s.slice(1),
+    min1 = (s) => B().min1(s),
     maj1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const fois = (n, t) => n + ' fois sur ' + t,
     jr = (n) => B().plural(n, 'jour');
@@ -61,9 +61,9 @@
       O,
       R,
       env,
-      nj: b.dim(M.cur) - M.day,
+      nj: b.dim(M.cur) - M.day + 1, // les jours du mois qui restent, aujourd'hui compris, comme partout dans la page
       j: (d) => num(String(d).slice(0, 10)) - num(M.today),
-      pay: b.fj(M.payDate),
+      pay: b.fj(M.payTient),
       moisD: (n) => {
         const L = [];
         let m = M.cur;
@@ -77,6 +77,12 @@
     };
   }
 
+  // comparer un mois à d'autres n'a de sens qu'avec quelques jours vus par ta banque
+  const tropTot = (M) => (M.vieux ? 'Je ne compare rien : ' + M.muet + '.' : "Trop tôt dans le mois pour juger : j'attends le 6.");
+  // ta banque se tait et une paye a pu arriver depuis : prévoir à partir de ton vieux solde, ce serait inventer
+  const sansVue = (M) => 'Je ne peux pas le prévoir : ' + M.aveugleDit + '.';
+  // ce que tu as dépensé depuis son silence, je ne le vois pas
+  const pasVu = (M) => "Je n'en sais rien : " + M.muet + '.';
   // la veille de la paye qui suit un jour donné : c'est là que le compte est au plus bas
   // les pistes d'argent : la même lecture que la carte au trésor et le plan d'attaque
   const limiteP = (p) =>
@@ -104,9 +110,11 @@
     'Arriver à sec avant la paye',
     "Chaque jour, je rejoue les moments de ton passé qui ressemblent à aujourd'hui, et je compte ceux qui finissent sous zéro avant la paye.",
     (c) => {
+      if (c.M.aveugle) return {calme: sansVue(c.M)};
       const F = c.F,
         S = F.scen,
         neg = S.filter((s) => s.soldePaye < 0).sort((x, y) => x.soldePaye - y.soldePaye);
+      if (F.reste < 0 && (c.M.payJour || c.M.vieux)) return {calme: c.b.manque(c.M).dire(P(-F.reste))}; // le veilleur « Ta paye » le dit
       if (F.reste < 0)
         return {
           niveau: 'urgent',
@@ -131,7 +139,7 @@
           m = Z.bande(Z.J - 1);
         if (r <= c.b.SUR)
           return {
-            calme: 'À ta façon habituelle, ' + c.b.sousZero(r) + ' avant le ' + c.pay + '. Tu y arriverais avec ' + P(hab.soldePaye) + '.'
+            calme: 'À ta façon habituelle, ' + c.b.risqueDit(c.M, r) + '. Tu y arriverais avec ' + P(hab.soldePaye) + '.'
           };
         return {
           niveau: r > 0.6 ? 'urgent' : 'attention',
@@ -206,6 +214,7 @@
     'Passer sous zéro dans les 60 jours',
     'Ton compte jour par jour, avec tes enveloppes et à ton rythme actuel.',
     (c) => {
+      if (c.M.aveugle) return {calme: sansVue(c.M)};
       const T = c.T,
         z = veillePaye(T, T.auj + 60);
       let neg = null,
@@ -257,31 +266,40 @@
   veille(
     'gros',
     'Un gros paiement qui approche',
-    "Tout paiement d'au moins 80 € dans les 10 jours, et si ton compte peut le payer.",
+    "Tout paiement d'au moins 80 € dans les 10 jours, et si ton compte peut le payer. Un remboursement a son propre veilleur.",
     (c) => {
       const T = c.T,
         L = [];
       for (let i = T.auj; i <= Math.min(T.N - 1, T.auj + 10); i++)
         (T.obl[i] || []).forEach((o) => {
-          if (o.type !== 'paye' && o.montant >= 80) L.push({o, i});
+          // une date déjà passée et un remboursement ont leur propre veilleur
+          if (o.type !== 'paye' && o.type !== 'dette' && o.montant >= 80 && !o.retard) L.push({o, i});
         });
       if (!L.length) {
         let n = null;
         for (let i = T.auj + 11; i < T.auj + 60 && !n; i++)
           (T.obl[i] || []).forEach((o) => {
-            if (!n && o.type !== 'paye' && o.montant >= 80) n = {o, i};
+            if (!n && o.type !== 'paye' && o.type !== 'dette' && o.montant >= 80) n = {o, i};
           });
+        // ta banque se tait : ce qui était prévu depuis est peut-être déjà parti
+        const S = c.M.vieux
+          ? NEO.aVerifier(c.M).filter((o) => o.type !== 'dette' && o.montant >= 80 && o.prevu > c.M.vuLe && o.prevu <= c.M.today)
+          : [];
         return {
-          calme: n
-            ? "Rien d'ici 10 jours. Le suivant : " + e(net(n.o.label)) + ', ' + P(n.o.montant) + ' le ' + c.b.fj(T.date(n.i)) + '.'
-            : "Rien d'ici 60 jours."
+          calme: S.length
+            ? 'Peut-être déjà partis : ' +
+              c.b.etListe(S.map((o) => e(net(o.label)) + ' (' + P(o.montant) + ', le ' + c.b.fj(o.prevu) + ')')) +
+              '.'
+            : n
+              ? "Rien d'ici 10 jours. Le suivant : " + e(net(n.o.label)) + ', ' + P(n.o.montant) + ' le ' + c.b.fj(T.date(n.i)) + '.'
+              : "Rien d'ici 60 jours."
         };
       }
       L.sort((x, y) => y.o.montant - x.o.montant);
       const x = L[0],
         a = Math.min(T.A[x.i], T.Bas[x.i]),
         z = Math.max(T.A[x.i], T.Bas[x.i]),
-        ok = a >= 0;
+        ok = a >= 0 || c.M.aveugle;
       return {
         niveau: ok ? 'attention' : 'urgent',
         titre: P(x.o.montant) + ' sortent ' + NEO.dansJ(x.i - T.auj),
@@ -290,18 +308,22 @@
           ', ' +
           c.b.fjj(T.date(x.i)) +
           '. ' +
-          (ok
-            ? 'Ton compte peut payer : il resterait entre ' + P0(a) + ' et ' + P0(z) + ' ce soir-là.'
-            : 'À ton rythme actuel, il te manquerait ' + P(-a) + ' ce jour-là.'),
+          (c.M.aveugle
+            ? 'Je ne sais pas si ton compte peut payer : ' + c.M.muet + '.'
+            : ok
+              ? 'Ton compte peut payer : il resterait ' + (P0(a) === P0(z) ? P0(a) : 'entre ' + P0(a) + ' et ' + P0(z)) + ' ce soir-là.'
+              : 'À ton rythme actuel, il te manquerait ' + P(-a) + ' ce jour-là.'),
         eur: ok ? x.o.montant * 0.15 : -a,
         j: x.i - T.auj,
         sur: 1,
         cle: (x.o.e && x.o.e.id) || x.o.label,
-        ligne: [T.auj, Math.min(T.N - 1, x.i + 20), x.i],
-        cles: [
-          ["Aujourd'hui sur ton compte", P(c.M.solde)],
-          ['Le soir du paiement', P0(a) + ' à ' + P0(z), 'selon ton rythme', ok ? '' : 'n-alerte']
-        ],
+        ligne: c.M.aveugle ? null : [T.auj, Math.min(T.N - 1, x.i + 20), x.i],
+        cles: c.M.aveugle
+          ? []
+          : [
+              ["Aujourd'hui sur ton compte", P(c.M.solde)],
+              ['Le soir du paiement', P0(a) === P0(z) ? P0(a) : P0(a) + ' à ' + P0(z), 'selon ton rythme', ok ? '' : 'n-alerte']
+            ],
         due: L.map((y) => y),
         actions: [['Voir ce jour sur la mer', 'jour', 'j', T.date(x.i)]]
       };
@@ -311,22 +333,31 @@
   veille(
     'rythme',
     'Ta vitesse de dépense',
-    'Tes 7 derniers jours de vie courante, face à ce que tu peux dépenser par jour.',
+    'Tes 7 derniers jours hors charges fixes et achats rares, face à ce que tu peux dépenser par jour.',
     (c) => {
+      if (c.M.vieux) return {calme: 'Je ne mesure rien : ' + c.M.muet + '.'};
       const d0 = c.b.addDays(c.M.today, -7),
-        L = c.M.ops.filter((o) => quot(o) && o.date > d0),
-        v = c.b.r2(-c.b.sum(L, (o) => o.montant) / 7),
-        lim = c.F.parJour;
+        rare = rares(c, c.b.addDays(d0, 1), c.M.today).map((y) => y.x),
+        L = c.X.L.filter((x) => x.date > d0 && NEO.duQuotidien(x.o) && !rare.includes(x)),
+        v = c.b.r2(-c.b.sum(L, (x) => x.v) / 7),
+        lim = c.F.parJour,
+        sans = rare.length
+          ? ' Sans compter ' +
+            (rare.length > 1 ? rare.length + ' achats rares' : e(rare[0].nom)) +
+            ', ' +
+            P(-c.b.sum(rare, (x) => x.v)) +
+            '.'
+          : '';
       if (!(lim > 0) || v <= lim * 1.05)
-        return {calme: 'Ces 7 derniers jours : ' + P(Math.max(0, v)) + ' par jour, pour ' + P(Math.max(0, lim)) + ' possibles.'};
+        return {calme: 'Ces 7 derniers jours : ' + P(Math.max(0, v)) + ' par jour, pour ' + P(Math.max(0, lim)) + ' possibles.' + sans};
       return {
         niveau: 'attention',
         titre: P(v) + ' par jour en ce moment, pour ' + P(lim) + ' possibles',
-        phrase: "À garder cette vitesse jusqu'au " + c.pay + ', il te manquerait ' + P((v - lim) * c.F.jours) + '.',
+        phrase: "À garder cette vitesse jusqu'au " + c.pay + ', il te manquerait ' + P((v - lim) * c.F.jours) + '.' + sans,
         eur: (v - lim) * c.F.jours,
         j: 1,
         sur: 0.7,
-        ops: c.X.L.filter((x) => quot(x.o) && x.date > d0 && x.v < 0).sort((x, y) => x.v - y.v),
+        ops: L.filter((x) => x.v < 0).sort((x, y) => x.v - y.v),
         cles: [
           ['Ces 7 jours', P(v), 'par jour'],
           ['Ta limite', P(lim), "par jour, jusqu'au " + c.pay]
@@ -376,6 +407,32 @@
     );
 
   /* ---------- les enveloppes ---------- */
+  /* Tes enveloppes, rejouées sur les mois finis depuis qu'elles existent */
+  const ENVELOPPES_DEPUIS = '2026-12';
+  const moisEnveloppes = (c) =>
+    c.M.months
+      .filter((m) => m >= ENVELOPPES_DEPUIS && m < c.M.cur && c.M.stat[m])
+      .map((m) => ({
+        m,
+        trop: (c.M.D.enveloppes || [])
+          .filter((x) => x.type === 'variable' && (c.M.stat[m].cat[x.categorie] || 0) > c.b.n(x.budget) + 0.5)
+          .map((x) => ({cat: x.categorie, v: c.b.r2(c.M.stat[m].cat[x.categorie] - c.b.n(x.budget))}))
+      }));
+  const rejouerEnveloppes = (c) => {
+    const L = moisEnveloppes(c);
+    if (!L.length) return 'Tes enveloppes datent de ' + c.b.fml(ENVELOPPES_DEPUIS) + ' : pas encore de mois fini à rejouer.';
+    const d = L[L.length - 1],
+      n = L.filter((x) => x.trop.length).length;
+    return (
+      (L.length > 1
+        ? 'Sur ' + L.length + ' mois finis, ' + (n ? n + ' avec au moins une enveloppe dépassée' : 'aucune enveloppe dépassée') + '. '
+        : '') +
+      maj1(c.b.fml(d.m)) +
+      ' : ' +
+      (d.trop.length ? d.trop.map((x) => e(x.cat) + ' +' + P0(x.v)).join(', ') : 'aucune dépassée') +
+      '.'
+    );
+  };
   veille(
     'depasse',
     'Enveloppe dépassée',
@@ -385,7 +442,9 @@
         av = c.env.filter((x) => x.r > 0),
         t = c.b.r2(-c.b.sum(L, (x) => x.r)),
         reste = c.b.r2(c.b.sum(av, (x) => x.r));
-      if (!L.length) return {calme: 'Aucune dépassée. Il reste ' + P0(reste) + ' dedans pour ' + (c.nj ? jr(c.nj) : "aujourd'hui") + '.'};
+      if (!L.length && c.M.vieux) return {calme: c.M.jourVu ? 'Aucune dépassée.' : pasVu(c.M)};
+      if (!L.length)
+        return {calme: 'Aucune dépassée. Il reste ' + P0(reste) + ' dedans pour ' + (c.nj > 1 ? jr(c.nj) : "aujourd'hui") + '.'};
       return {
         niveau: 'attention',
         titre: c.b.plural(L.length, 'enveloppe dépassée', 'enveloppes dépassées') + ', ' + P(t) + ' de trop',
@@ -419,7 +478,7 @@
         actions: [['Toutes mes enveloppes', 'demander', 'q', 'mes enveloppes']]
       };
     },
-    () => 'Tes enveloppes datent de décembre 2026 : pas encore de mois passé à rejouer.'
+    rejouerEnveloppes
   );
   veille(
     'tendance',
@@ -429,21 +488,19 @@
       const M = c.M,
         nm = c.b.dim(M.cur),
         L = c.env
-          .filter((x) => QUOT().indexOf(x.cat) >= 0 && x.r >= -0.5 && x.d >= 10 && M.day >= 6)
-          .map((x) => Object.assign({p: (x.d / M.day) * nm}, x))
+          .filter((x) => QUOT().indexOf(x.cat) >= 0 && x.r >= -0.5 && x.d >= 10 && M.jourVu >= 6)
+          .map((x) => Object.assign({p: (x.d / M.jourVu) * nm}, x))
           .filter((x) => x.p > x.bu * 1.1)
           .sort((x, y) => y.p - y.bu - (x.p - x.bu));
       if (!L.length)
         return {
-          calme:
-            M.day < 6
-              ? "Trop tôt dans le mois pour juger : j'attends le 6."
-              : "Les enveloppes encore ouvertes tiennent jusqu'au " + nm + '.'
+          calme: M.jourVu < 6 ? tropTot(M) : "Les enveloppes encore ouvertes tiennent jusqu'au " + nm + '.'
         };
       return L.map((x) => ({
         niveau: 'info',
         titre: e(x.cat) + ' : ' + P0(x.p) + ' en fin de mois à cette vitesse',
-        phrase: 'Tu en es à ' + P(x.d) + ' sur ' + P(x.bu) + '. Il reste ' + P(x.r) + ' pour ' + jr(c.nj) + '.',
+        phrase:
+          'Tu en es à ' + P(x.d) + ' sur ' + P(x.bu) + '. Il reste ' + P(x.r) + ' pour ' + (c.nj > 1 ? jr(c.nj) : "aujourd'hui") + '.',
         eur: x.p - x.bu,
         j: 4,
         sur: 0.6,
@@ -495,8 +552,8 @@
     'Enveloppe presque vide',
     'Moins de 10 % dedans et plus de 5 jours à tenir.',
     (c) => {
-      const L = c.env.filter((x) => x.r >= -0.5 && x.r <= x.bu * 0.1 && c.nj > 5);
-      if (!L.length) return {calme: 'Aucune enveloppe au bord.'};
+      const L = c.env.filter((x) => x.r >= -0.5 && x.r <= x.bu * 0.1 && c.nj > 6);
+      if (!L.length) return {calme: c.M.vieux && !c.M.jourVu ? pasVu(c.M) : 'Aucune enveloppe au bord.'};
       return {
         niveau: 'info',
         titre:
@@ -511,7 +568,7 @@
         actions: [['Voir ce poste', 'poste', 'c', L[0].cat]]
       };
     },
-    () => 'Tes enveloppes datent de décembre 2026 : pas encore de mois passé à rejouer.'
+    rejouerEnveloppes
   );
 
   /* ---------- abonnements et contrats ---------- */
@@ -602,6 +659,7 @@
     'Chaque prélèvement mensuel, 5 jours après sa date habituelle.',
     (c) => {
       const L = c.M.rec.filter((r) => r.statut === 'pas vu' && r.expected && c.j(r.expected) <= -5);
+      if (c.M.vieux) return {calme: pasVu(c.M)};
       if (!L.length) return {calme: 'Tous ceux de ' + c.b.MOISL[+c.M.cur.slice(5) - 1] + ' sont passés ou pas encore dus.'};
       return L.map((r) => ({
         niveau: 'info',
@@ -754,7 +812,8 @@
       const L = c.S.actifs.filter(
         (x) => x.fois >= 2 && c.M.rec.filter((r) => r.cat === x.cat && Math.abs(r.montant - x.montant) < 0.3 && r.paid).length >= 2
       );
-      if (!L.length) return {calme: 'Aucun doublon parmi tes ' + c.b.plural(c.S.actifs.length, 'abonnement') + '.'};
+      const n = c.S.actifs.length;
+      if (!L.length) return {calme: n > 1 ? 'Aucun doublon parmi tes ' + n + ' abonnements.' : 'Aucun abonnement en double.'};
       return L.map((x) => ({
         niveau: 'info',
         titre: 'Deux fois ' + P(x.montant) + ' par mois chez ' + e(x.nom),
@@ -776,7 +835,11 @@
     (c) => {
       const L = c.F4.evit,
         d = L[L.length - 1],
-        n = d ? -c.j(d.date) : null;
+        n = d ? c.b.diffDays(d.date, c.M.connuLe) : null;
+      if (c.M.vieux && (!d || n > 35))
+        return {
+          calme: d ? 'Aucun depuis ' + jr(n) + '. Les derniers : ' + P(d.montant) + ' le ' + c.b.fj(d.date) + '.' : 'Aucun en un an.'
+        };
       if (!d)
         return {
           niveau: 'bien',
@@ -873,8 +936,10 @@
       if (c.M.solde < 0)
         return {
           niveau: 'urgent',
-          titre: 'Ton compte est à ' + P(c.M.solde),
-          phrase: "Chaque paiement peut coûter 8 € de frais. Rien d'autre ne doit sortir avant la paye.",
+          titre: c.M.vieux ? 'Le ' + c.b.fj(c.M.vuLe) + ', ton compte était à ' + P(c.M.solde) : 'Ton compte est à ' + P(c.M.solde),
+          phrase:
+            'Chaque paiement peut coûter 8 € de frais. ' +
+            (c.M.aveugle ? 'Donne-moi ton solde : je saurai si ta paye a tout effacé.' : "Rien d'autre ne doit sortir avant la paye."),
           eur: 60 - c.M.solde,
           j: 0,
           sur: 1,
@@ -882,7 +947,7 @@
         };
       let n = 0,
         d = null;
-      for (let i = Math.max(0, T.auj - 365); i <= T.auj; i++)
+      for (let i = Math.max(0, T.vu - 365); i <= T.vu; i++)
         if (T.A[i] < -0.005) {
           n++;
           d = i;
@@ -903,17 +968,21 @@
       const A = c.M.audit,
         d = c.M.soldes.length ? String(c.M.soldes[c.M.soldes.length - 1].date).slice(0, 10) : null,
         n = d ? -c.j(d) : 99;
-      if (n <= 3)
+      if (!c.M.vieux)
         return {calme: 'Le dernier date ' + (n <= 0 ? "d'aujourd'hui" : 'du ' + c.b.fj(d)) + (A ? ' : ' + P(A.banque) : '') + '.'};
       return {
-        niveau: 'attention',
-        titre: "Ta banque n'a rien envoyé depuis " + jr(n),
-        phrase: 'Tes chiffres du jour reposent sur les paiements que je vois passer. Donne-moi ton solde et je recale tout.',
-        eur: 15 + n * 3,
+        tete: 1, // tant que je ne vois plus ton compte, aucune autre alerte n'est sûre
+        niveau: 'urgent',
+        titre: "Ta banque n'a rien envoyé depuis " + jr(c.M.sansNouvelles),
+        phrase:
+          'Tous mes chiffres datent du ' +
+          c.b.fj(c.M.vuLe) +
+          ' : ce que tu as dépensé depuis me manque. Ouvre ta banque, donne-moi ton solde, et je recale tout.',
+        eur: 15 + c.M.sansNouvelles * 3,
         j: 0,
-        sur: 0.7,
-        cle: String(d),
-        actions: [['Saisir mon solde', 'dossier', 'v', 'accueil']]
+        sur: 1,
+        cle: c.M.vuLe,
+        actions: [['Donner mon solde', 'ph-ouvrir', 't', 'solde ']]
       };
     },
     () => "Rien à rejouer : c'est une date."
@@ -925,8 +994,18 @@
     (c) => {
       const A = c.M.audit;
       if (!A) return {calme: "J'attends un solde de ta banque."};
-      if (A.explique)
-        return {calme: 'Juste au centime : ' + c.b.plural(A.nb, 'opération') + ' recalculées depuis ' + c.b.fml(A.baseMois) + '.'};
+      if (A.explique) {
+        const n = c.M.lues.reste.length + c.M.lues.reconnues.length;
+        return {
+          calme:
+            'Juste au centime : ' +
+            c.b.plural(A.nb, 'opération') +
+            ' recalculées depuis ' +
+            c.b.fml(A.baseMois) +
+            (n ? ', dont ' + c.b.plural(n, 'somme lue', 'sommes lues') + ' dans ton solde en attendant le détail' : '') +
+            '.'
+        };
+      }
       return {
         niveau: 'urgent',
         titre: P(Math.abs(A.ecart)) + " d'écart avec ta banque",
@@ -947,6 +1026,35 @@
           T + ' fins de mois rejouées : ' + (c.T.ecart < 0.005 ? 'toutes justes au centime.' : 'écart le plus grand ' + P(c.T.ecart) + '.')
       };
     }
+  );
+  veille(
+    'sansdetail',
+    'Argent parti sans détail',
+    'Ta banque donne ton solde avant de dire ce qui est parti.',
+    (c) => {
+      const S = c.M.lues,
+        L = S.reste.filter((o) => o.montant < 0);
+      if (!L.length)
+        return {
+          calme: S.reconnues.length
+            ? "Tout ce qui a quitté ton compte a un nom, même quand ta banque ne l'a pas encore dit."
+            : 'Tout ce qui a quitté ton compte a un nom.'
+        };
+      return {
+        niveau: S.sans >= 30 ? 'attention' : 'info',
+        titre: P(S.sans) + ' partis sans détail',
+        phrase:
+          (L.length > 1 ? 'En ' + L.length + ' fois depuis le ' + c.b.fj(L[0].entre) : c.b.quandParti(L[0]).replace(/^e/, 'E')) +
+          ". Ta banque n'a pas encore dit pourquoi. Si tu sais, dis-le : le mois sera juste tout de suite.",
+        eur: 10 + S.sans,
+        j: 1,
+        sur: 0.8,
+        cle: L.map((o) => o.id + o.montant).join(),
+        actions: [["Dire ce que c'était", 'lue-ouvrir', 'x', '']],
+        ops: c.X.L.filter((x) => L.includes(x.o)).reverse()
+      };
+    },
+    () => 'Rien à rejouer.'
   );
   veille(
     'direct',
@@ -995,7 +1103,8 @@
         const L = x.cle ? c.X.marchands[x.cle].L.filter((y) => y.v < 0 && y !== x && y.date <= x.date) : [],
           med = L.length >= 3 ? c.b.median(L.map((y) => -y.v)) : 0;
         if (med && -x.v > med * 3) return {x, dit: 'contre ' + P(med) + " d'habitude"};
-        if (!med && -x.v >= p95) return {x, dit: "plus que 95 % de tes achats de l'année"};
+        // un loyer ou une assurance qui commence n'a rien d'une dépense rare : c'était prévu
+        if (!med && -x.v >= p95 && c.b.groupOf(x.cat).nom !== 'Charges fixes') return {x, dit: "plus que 95 % de tes achats de l'année"};
         return null;
       })
       .filter(Boolean)
@@ -1006,7 +1115,7 @@
     'Opération à identifier',
     "Les paiements dont je ne sais pas encore ce que c'est.",
     (c) => {
-      const L = c.X.L.filter((x) => x.cat === 'À identifier' && c.j(x.date) >= -60);
+      const L = c.X.L.filter((x) => x.cat === 'À identifier' && !x.o.reconnue && c.j(x.date) >= -60);
       if (!L.length) return {calme: 'Toutes tes opérations des 60 derniers jours sont rangées.'};
       const t = c.b.sum(L, (x) => Math.abs(x.v));
       return {
@@ -1039,6 +1148,7 @@
           ),
         v = f(c.M.cur),
         u = NEO.habituel(c.M, c.M.cur, f) || 0;
+      if (c.M.vieux && !c.M.jourVu) return {calme: pasVu(c.M)};
       if (v < 40 || v < u * 1.5)
         return {calme: (v ? P0(v) + ' retirés' : 'Aucun retrait') + ' ce mois-ci' + (u ? ', pour ' + P0(u) + " d'habitude" : '') + '.'};
       return {
@@ -1063,11 +1173,10 @@
     "Si ton compte tient après l'avoir payé, jusqu'à la paye suivante.",
     (c) => {
       const T = c.T,
-        x = (c.M.D.echeances || [])
-          .filter((y) => y.type === 'dette' && y.statut !== 'payé' && c.j(y.date) >= 0)
-          .sort((p, q) => (p.date < q.date ? -1 : 1))[0];
-      if (!x) return {calme: 'Tu ne dois plus rien à personne.'};
-      const d = String(x.date).slice(0, 10),
+        u = c.b.dues(c.M, 'dette').find((y) => !y.retard), // celle qui a passé sa date a son propre veilleur
+        x = u && u.e;
+      if (!x) return {calme: c.M.dettes.reste > 0 ? 'Aucune autre date à venir.' : 'Tu ne dois plus rien à personne.'};
+      const d = u.d,
         i = T.idx(d),
         m = c.b.n(x.montant),
         qui = e(x.beneficiaire || 'À rendre');
@@ -1077,10 +1186,41 @@
         kb = plusBas(T.Bas, i, z),
         a = T.A[ka],
         q = T.Bas[kb],
-        ok = Math.min(a, q) >= 0;
+        ok = Math.min(a, q) >= 0,
+        titre = P(m) + ' à rendre à ' + qui + ' ' + NEO.dansJ(c.j(d)),
+        jour = [['Voir ce jour sur la mer', 'jour', 'j', d]],
+        soir = Math.min(T.A[i], T.Bas[i]);
+      if (c.M.aveugle)
+        return {
+          niveau: c.j(d) <= 10 ? 'attention' : 'info',
+          titre,
+          phrase: 'Je ne sais pas si ton compte peut payer : ' + c.M.muet + '.',
+          eur: m * 0.15,
+          j: c.j(d) - 14,
+          sur: 0.7,
+          cle: x.id || d,
+          actions: jour
+        };
+      // dans les dix jours, et le compte ne peut pas payer ce soir-là
+      if (c.j(d) <= 10 && soir < 0)
+        return {
+          niveau: 'urgent',
+          titre,
+          phrase: 'À ton rythme actuel, il te manquerait ' + P(-soir) + ' ce jour-là.',
+          eur: -soir,
+          j: c.j(d),
+          sur: 1,
+          cle: x.id || d,
+          ligne: [T.auj, z, i],
+          cles: [
+            ["Aujourd'hui sur ton compte", P(c.M.solde)],
+            ['Le soir du paiement', P0(soir), 'selon ton rythme', 'n-alerte']
+          ],
+          actions: jour
+        };
       return {
         niveau: a >= 0 ? 'info' : 'attention',
-        titre: P(m) + ' à rendre à ' + qui + ' ' + NEO.dansJ(c.j(d)),
+        titre,
         phrase: ok
           ? "Ton compte tient ensuite jusqu'à la paye suivante : " + P0(Math.min(a, q)) + ' au plus bas.'
           : a >= 0
@@ -1099,10 +1239,43 @@
           ['Enveloppes tenues', P0(a), 'au plus bas, le ' + c.b.fj(T.date(ka)), a < 0 ? 'n-alerte' : ''],
           ['À ton rythme actuel', P0(q), 'au plus bas, le ' + c.b.fj(T.date(kb)), q < 0 ? 'n-alerte' : '']
         ],
-        actions: [['Voir ce jour sur la mer', 'jour', 'j', d]]
+        actions: jour
       };
     },
     () => PASSE
+  );
+  veille(
+    'retard',
+    'Somme qui a passé sa date',
+    "Ce que tu devais payer et que ta banque n'a pas encore montré.",
+    (c) => {
+      // ce qui est tombé pendant que ta banque se taisait, je ne peux pas le savoir
+      const L = c.b
+        .dues(c.M)
+        .filter((x) => x.retard && x.prevu < c.M.today && x.prevu <= c.M.vuLe)
+        .sort((p, q) => q.v - p.v);
+      if (!L.length) return {calme: 'Aucune : tout ce qui était prévu est passé, ou viendra à sa date.'};
+      return L.map((x) => {
+        const n = -c.j(x.prevu);
+        return {
+          niveau: n > 4 && !c.M.vieux ? 'attention' : 'info',
+          titre: P(x.v) + ' prévus le ' + c.b.fj(x.prevu) + ', pas encore ' + (c.M.vieux ? 'vus' : 'passés'),
+          phrase:
+            (c.M.vieux
+              ? 'Pas encore partis le ' + c.b.fj(c.M.vuLe) + ', dernier jour que ta banque a montré. '
+              : n > 4
+                ? "C'est plus long qu'un paiement normal. "
+                : 'Un paiement met souvent un à trois jours à apparaître. ') +
+            "Je garde cet argent de côté dans ton budget. S'il est déjà réglé, dis-le-moi.",
+          eur: x.v * (n > 4 ? 0.4 : 0.12),
+          j: 0,
+          sur: 0.8,
+          cle: (x.e.id || x.e.objet) + '|' + x.prevu,
+          actions: [["C'est réglé ?", 'due-ouvrir', 'id', x.e.id || '']]
+        };
+      });
+    },
+    () => "Rien à rejouer : c'est une liste."
   );
   veille(
     'paye',
@@ -1110,19 +1283,60 @@
     'Sa date, puis son montant face à ton contrat.',
     (c) => {
       const M = c.M,
-        j = M.joursAvantPaye,
-        m = M.salaireMois(M.payDate.slice(0, 7)),
+        j = c.j(M.payDate),
+        m = M.salaireMois(M.payMois),
         L = payes(c),
-        d = L[L.length - 1];
-      if (!M.salaireRecuCeMois && M.day > M.payMax + 2)
+        d = L[L.length - 1],
+        retard = M.payPerdue ? c.b.diffDays(M.payeLe(M.payPerdue), M.today) : M.payAttendue ? M.payRetard : -1;
+      if (M.aveugle)
         return {
-          niveau: 'urgent',
-          titre: "Ta paye n'est pas arrivée",
-          phrase: "Elle tombe d'habitude entre le " + M.payMin + ' et le ' + M.payMax + '. ' + P(m) + ' attendus.',
+          niveau: 'attention',
+          titre: 'Ta paye est peut-être arrivée',
+          phrase:
+            P(M.salaireMois(M.payDoute)) +
+            ' attendus le ' +
+            c.b.fjj(M.payDouteLe) +
+            ', et ' +
+            M.muet.replace(/, il y a .*/, '') +
+            '. Donne-moi ton solde : je verrai si elle est là.',
+          eur: M.salaireMois(M.payDoute),
+          j: 0,
+          sur: 0.9,
+          cle: 'muet|' + M.payDoute,
+          actions: [['Donner mon solde', 'ph-ouvrir', 't', 'solde ']]
+        };
+      if (retard >= 0)
+        return {
+          niveau: retard > 1 ? 'urgent' : 'attention',
+          titre: retard ? "Ta paye n'est pas arrivée" : 'Ta paye ' + M.payDit,
+          phrase:
+            (retard
+              ? 'Elle devait être là au plus tard le ' + c.b.fjj(M.payPerdue ? M.payeLe(M.payPerdue) : M.payPrevue) + ' : '
+              : M.today === M.payPrevue
+                ? "C'est le dernier jour habituel : "
+                : "Ta banque n'a rien montré depuis : ") +
+            P(M.payPerdue ? M.salaireMois(M.payPerdue) : m) +
+            ' attendus.' +
+            (M.payJour && c.F.reste < 0
+              ? ' ' +
+                P(c.F.tot) +
+                ' doivent partir, pour ' +
+                P(M.solde) +
+                ' sur ton compte : sans elle, il manquerait ' +
+                P(-c.F.reste) +
+                '. Ne dépense rien avant de la voir.'
+              : '') +
+            (M.payPerdue
+              ? ' Demande à ton employeur.'
+              : retard
+                ? ' En attendant, ton argent doit tenir trois jours de plus : je les ai comptés.'
+                : '') +
+            ' Si elle est sur ton compte, donne-moi ton solde.',
           eur: m,
           j: 0,
           sur: 0.9,
-          cle: M.cur
+          cle: M.payPerdue || M.payMois,
+          actions: [['Donner mon solde', 'ph-ouvrir', 't', 'solde ']]
         };
       if (d && c.j(d.date) >= -7 && Math.abs(-d.v + M.salaireMois(d.mois)) > M.salaireMois(d.mois) * 0.012)
         return {
@@ -1157,7 +1371,10 @@
   );
   const payes = (c) => {
     const r = (c.M.profil.contrat || {}).debut || '';
-    return c.X.L.filter((x) => (x.cat === 'Revenus' || x.cat === 'Salaire') && x.v > 500 && x.date > r);
+    // une paye versée fin décembre est celle de janvier : on la compare au montant de janvier
+    return c.X.L.filter((x) => (x.cat === 'Revenus' || x.cat === 'Salaire') && x.v > 500 && x.date > r).map((x) =>
+      Object.assign({}, x, {mois: c.b.moisPaye(x.date)})
+    );
   };
   // une chose à faire en deux morceaux : l'essentiel, puis le détail
   const couper = (NEO.choseCourte = (t) => {
@@ -1187,7 +1404,10 @@
       p.forEach((x) =>
         R.push({
           niveau: 'info',
-          titre: maj1(NEO.dansJ(x.j)) + ' : ' + e(min1(couper(x.a.texte)[0])),
+          // une démarche trop longue pour un titre se lit entière dessous, une seule fois
+          titre: /…$/.test(couper(x.a.texte)[0])
+            ? 'À faire ' + NEO.dansJ(x.j)
+            : maj1(NEO.dansJ(x.j)) + ' : ' + e(min1(couper(x.a.texte)[0])),
           phrase: e(point(couper(x.a.texte)[1])) || "C'est dans ta liste de choses à faire.",
           eur: 25,
           j: x.j,
@@ -1367,9 +1587,8 @@
     'Notes de ton agent',
     "Ce que ton agent a écrit et qu'aucun veilleur ne couvre.",
     (c) => {
-      const L = (c.M.D.alertes || []).filter(
+      const L = c.M.alertes.filter(
         (x) =>
-          !x.lu &&
           c.j(x.date) >= -10 &&
           !dejaVu(c, x.id) &&
           !c.env.some((y) =>
@@ -1645,6 +1864,7 @@
     'Un poste qui baisse',
     'Chaque poste au même jour du mois, face à tes 6 derniers mois.',
     (c) => {
+      if (c.M.jourVu < 6) return {calme: tropTot(c.M)};
       const L = aujour(c)
         .filter((x) => x.u >= 25 && x.v <= x.u * 0.6)
         .sort((x, y) => y.u - y.v - (x.u - x.v));
@@ -1656,7 +1876,7 @@
         phrase:
           P0(x.v) +
           ' au ' +
-          c.M.day +
+          c.M.jourVu +
           ' du mois, contre ' +
           P0(x.u) +
           " d'habitude à la même date." +
@@ -1680,7 +1900,7 @@
     const f = (m, cat) =>
       -c.b.sum(
         (c.X.mois[m] || []).filter(
-          (x) => x.cat === cat && (x.k === 'depense' || x.k === 'rembachat') && (x.date.slice(0, 7) < m || +x.date.slice(8) <= c.M.day)
+          (x) => x.cat === cat && (x.k === 'depense' || x.k === 'rembachat') && (x.date.slice(0, 7) < m || +x.date.slice(8) <= c.M.jourVu)
         ),
         (x) => x.v
       );
@@ -1693,14 +1913,15 @@
     'La place de ce mois',
     'Ce que tu as dépensé au même jour, face à tes 12 derniers mois.',
     (c) => {
-      const f = (m) => NEO.bilan((c.X.mois[m] || []).filter((x) => x.date.slice(0, 7) < m || +x.date.slice(8) <= c.M.day)).dep,
+      if (c.M.jourVu < 6) return {calme: tropTot(c.M)};
+      const f = (m) => NEO.bilan((c.X.mois[m] || []).filter((x) => x.date.slice(0, 7) < m || +x.date.slice(8) <= c.M.jourVu)).dep,
         L = c.moisD(12).map(f);
       if (L.length < 6) return {calme: "J'attends 6 mois d'historique."};
       const v = f(c.M.cur),
         r = L.filter((x) => x < v).length + 1,
         t = L.length + 1,
         med = c.b.median(L),
-        dit = P0(v) + ' au ' + c.M.day + ', contre ' + P0(med) + " d'habitude à la même date.";
+        dit = P0(v) + ' au ' + c.M.jourVu + ', contre ' + P0(med) + " d'habitude à la même date.";
       if (r <= 3)
         return {
           niveau: 'bien',
@@ -1744,6 +1965,9 @@
   const masques = () => NEO.ls('neo-masque') || {};
   let W = null; // la ronde en cours
   const partir = (M) => ({M, c: contexte(M), i: 0, tous: [], L: []});
+  // ceux qui lisent tes opérations : quand ta banque se tait, « aucun » veut seulement dire « aucun jusque-là »
+  const DE_LA_BANQUE =
+    /^(depasse|bord|hausse|double|nouveau|annuel|chevauche|frais|rejet|decouvert|ecart|sansdetail|inhabituel|identifier|especes)$/;
   function relever(w) {
     const v = V[w.i++];
     let r;
@@ -1754,7 +1978,13 @@
       r = {calme: "Ce veilleur n'a pas pu travailler aujourd'hui.", panne: true};
     }
     const A = Array.isArray(r) ? r : [r];
-    const t = {v, calme: A[0].calme || '', panne: A[0].panne, alertes: []};
+    const vu = w.M.vieux && !A[0].panne && DE_LA_BANQUE.test(v.id) && !/ta banque n'a rien envoyé/.test(A[0].calme || '');
+    const t = {
+      v,
+      calme: (A[0].calme || '') + (vu && A[0].calme ? " Vu jusqu'au " + B().fj(w.M.vuLe) + '.' : ''),
+      panne: A[0].panne,
+      alertes: []
+    };
     w.tous.push(t);
     A.filter((x) => x.titre).forEach((x) => {
       x.v = v;
@@ -1917,11 +2147,11 @@
   });
   // tous les veilleurs tiennent en neuf lignes : un point par veilleur, la ligne s'ouvre
   const GROUPES = [
-    ["Jusqu'à la paye", 'manque creux gros rythme'],
+    ["Jusqu'à la paye", 'manque creux gros retard rythme'],
     ['Tes enveloppes', 'depasse tendance bord'],
     ['Tes abonnements', 'hausse double absent nouveau annuel engagement chevauche'],
     ['La justesse de mes chiffres', 'calculs moteurs'],
-    ['Ta banque', 'frais rejet decouvert ancien ecart direct'],
+    ['Ta banque', 'frais rejet decouvert ancien ecart sansdetail direct'],
     ['Tes opérations', 'inhabituel identifier especes'],
     ['Tes dettes et ta paye', 'dette paye'],
     ["Ce qu'il y a à faire", 'faire offre etape arrivee levier notes'],

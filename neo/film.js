@@ -83,7 +83,7 @@
         tour.jour,
         10,
         'Ta plus haute tour : ' + P(-tour.x.v),
-        nb(tour.h / C.ETAGE) + ' étages, ' + qui(tour) + ' (' + b.esc(tour.x.cat.toLowerCase()) + ')',
+        nb(tour.h / C.ETAGE) + ' étages, ' + qui(tour) + ' (' + b.esc(b.min1(tour.x.cat)) + ')',
         tour
       );
     const seconde = cher(

@@ -13,7 +13,8 @@
       d0 = num(m0 + '-01'),
       fin = num('2034-12-31'),
       N = fin - d0 + 1,
-      auj = num(M.today) - d0;
+      auj = num(M.today) - d0,
+      vu = Math.max(0, num(M.connuLe || M.today) - d0); // le dernier jour dont les comptes sont complets : au-delà, « rien » veut dire « rien vu »
     const A = new Float64Array(N),
       Bas = new Float64Array(N),
       ops = new Array(N),
@@ -57,8 +58,10 @@
       paye = idx(M.payDate),
       r0 = F.scen[0].parJour,
       r1 = F.scen[1].parJour;
-    let a = M.solde,
-      c = M.solde;
+    // une paye que le silence de ta banque me cache est comptée dès demain
+    const depart = b.r2(M.solde + M.proj.cachees);
+    let a = depart,
+      c = depart;
     const poser = (i, o) => {
       (obl[i] = obl[i] || []).push(o);
     };
@@ -75,12 +78,13 @@
       connu += out;
       a -= out + r0 * k;
       A[i] = b.r2(a);
-      c = M.solde - connu - vie(i);
+      c = depart - connu - vie(i);
       Bas[i] = b.r2(c);
     }
     if (paye - 1 <= auj) {
-      a = F.scen[0].soldePaye;
-      c = F.scen[1].soldePaye;
+      // la paye est pour demain : ce qui doit encore passer est posé le même jour qu'elle, et sera retiré ce jour-là
+      a = F.scen[0].soldePaye + F.tot + M.proj.cachees;
+      c = F.scen[1].soldePaye + F.tot + M.proj.cachees;
     }
     // ---- futur : mois par mois, mêmes totaux que la trajectoire
     // le jour de la paye, tant qu'elle n'est pas là, ton solde d'aujourd'hui reste le vrai : je l'attends au plus tôt demain
@@ -89,7 +93,7 @@
     TR.months.forEach((m, k) => {
       const i0 = k ? idx(m + '-01') : arrive,
         i1 = idx(m + '-01') + b.dim(m) - 1,
-        jp = k ? Math.min(i1, i0 + Math.max(1, M.payMax) - 1) : arrive;
+        jp = k ? Math.max(i0, Math.min(i1, idx(M.payeLe(m)))) : arrive;
       const L = k < M.proj.rows.length ? M.proj.rows[k].obl : b.obligations(M, b.addDays(m + '-01', -1), b.mdate(m, b.dim(m)));
       const cher = m >= TR.hireM ? 1 + TR.infl : 1,
         vA = M.proj.budVar * cher,
@@ -127,7 +131,7 @@
         ville[i] = i - dj <= 21 ? v : null;
       }
     }
-    const T = {M, d0, N, auj, paye, A, Bas, ops, obl, ville, dep, idx, date, ecart, fin: N - 1};
+    const T = {M, d0, N, auj, vu, paye, A, Bas, ops, obl, ville, dep, idx, date, ecart, fin: N - 1};
     T.solde = (x) => {
       const i = Math.max(0, Math.min(N - 1, Math.floor(x))),
         j = Math.min(N - 1, i + 1),
@@ -153,6 +157,7 @@
         haut: Math.max(T.A[i], T.Bas[i]),
         futur: i > T.auj,
         aujourdhui: i === T.auj,
+        muet: i > T.vu && i <= T.auj, // ta banque n'a rien montré de ce jour-là
         ville: T.ville[i] || null,
         age: b.ageAt(M, m),
         ops: T.ops[i] || [],
@@ -214,8 +219,8 @@
       E.salaire = M.salaireMois(m);
       E.dettes = b.r2(
         b.sum(
-          (M.D.echeances || []).filter((e) => e.type === 'dette' && e.statut !== 'payé' && String(e.date).slice(0, 10) > d),
-          (e) => b.n(e.montant)
+          b.dues(M, 'dette').filter((x) => x.d > d),
+          (x) => x.v
         )
       );
       let j = i;

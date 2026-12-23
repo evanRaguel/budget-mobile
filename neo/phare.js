@@ -154,9 +154,12 @@
     });
     const S = M.stat[M.cur],
       H = NEO.habituel ? NEO.habituel(M, M.cur, (m) => M.stat[m].dep) : null;
-    if (S && H)
-      dire('mois', 'Ce mois-ci', b.eur0(S.dep) + ' dépensés au ' + b.fj(M.today) + ". Un mois entier d'habitude : " + b.eur0(H) + '.', () =>
-        NEO.demander("combien j'ai dépensé ce mois-ci")
+    if (S && H && M.jourVu)
+      dire(
+        'mois',
+        'Ce mois-ci',
+        b.eur0(S.dep) + ' dépensés au ' + b.fj(M.connuLe) + ". Un mois entier d'habitude : " + b.eur0(H) + '.',
+        () => NEO.demander("combien j'ai dépensé ce mois-ci")
       );
     const an = T.idx(b.addDays(M.today, -365));
     if (an > 0) {
@@ -170,7 +173,8 @@
           E.date.slice(0, 4) +
           ', tu avais ' +
           b.eur(E.solde) +
-          ' sur ton compte. Ce soir, ' +
+          ' sur ton compte. ' +
+          (M.vieux ? 'Le ' + b.fj(M.vuLe) + ', ' : 'Ce soir, ') +
           b.eur(M.solde) +
           '.',
         () => NEO.demander("combien j'avais le " + b.fj(E.date) + ' ' + E.date.slice(0, 4))

@@ -870,7 +870,7 @@
         ? ''
         : NEO.svg('<path d="M12 4l9 16H3zM12 10v4M12 17v.1"/>', 20) +
           '<span>' +
-          (S < 0 ? P0(r.C.plus) + " de plus par mois l'éviteraient" : r.t) +
+          (S < 0 && !r.muet ? P0(r.C.plus) + " de plus par mois l'éviteraient" : r.t) +
           '</span>' +
           NEO.svg('<path d="M9 6l6 6-6 6"/>', 18);
     if (z._h === h) return;

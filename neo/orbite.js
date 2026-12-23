@@ -168,6 +168,7 @@
     if (memo.has(M)) return memo.get(M);
     const b = B(),
       auj = num(M.today),
+      vu = num(M.connuLe), // un prélèvement que je ne peux pas voir n'est pas un abonnement arrêté
       A4 = window.BUDGET_PLUS4_API,
       X = NEO.base(M),
       C = chaines(M),
@@ -178,8 +179,10 @@
         (c) =>
           !c.pris &&
           c.L[c.L.length - 1].cat === r.cat &&
-          auj - c.L[c.L.length - 1].j <= 75 &&
-          Math.abs(c.L[c.L.length - 1].v + r.montant) <= Math.max(0.05, r.montant * 0.02)
+          vu - c.L[c.L.length - 1].j <= 75 &&
+          Math.abs(c.L[c.L.length - 1].v + r.montant) <= Math.max(0.05, r.montant * 0.02) &&
+          // deux prélèvements au même prix : chacun garde les siens, reconnus à leur jour
+          (!r.jumeau || Math.abs(+c.L[c.L.length - 1].date.slice(8) - r.jour) <= 8)
       );
       const c = L.sort(
         (p, q) => Math.abs(+p.L[p.L.length - 1].date.slice(8) - r.jour) - Math.abs(+q.L[q.L.length - 1].date.slice(8) - r.jour)
@@ -215,8 +218,18 @@
     // ceux qui arrivent : une charge fixe avec une date de début et un jour de prélèvement
     (M.D.enveloppes || []).forEach((v) => {
       if (v.type !== 'fixe' || !v.debut || !v.jour || v.debut <= M.cur) return;
-      const d = v.debut + '-' + String(v.jour).padStart(2, '0');
-      R.push({nom: v.categorie, cat: v.categorie, L: [], rec: -1, jour: v.jour, vit: true, an: false, futur: num(d), prixF: b.n(v.budget)});
+      R.push({
+        nom: v.categorie,
+        cat: v.categorie,
+        L: [],
+        rec: -1,
+        jour: v.jour,
+        env: v,
+        vit: true,
+        an: false,
+        futur: num(b.dateEnv(v, v.debut)),
+        prixF: b.n(v.budget)
+      });
     });
     R.forEach((s) => {
       s.ja = s.futur || s.L[0].j;
@@ -245,6 +258,11 @@
           s.double = L.length;
         });
     });
+    // deux prélèvements au même prix chez la même enseigne : à regarder ensemble
+    R.forEach((s) => {
+      const r = s.vit && s.rec >= 0 && M.rec[s.rec].jumeau;
+      if (r && R.some((z) => z.vit && z.rec >= 0 && M.rec[z.rec] === r)) s.double = 2;
+    });
     memo.set(M, R);
     return R;
   }
@@ -253,10 +271,19 @@
       .replace(/^Apple.*iCloud.*(2,99|celui du).*$/, 'iCloud')
       .replace(/ \(fibre\)$/, ' fibre')
       .replace(/\s*\([^)]*\)\s*$/, '')
+      .replace(/, celui du (\d+)$/, ' (le $1)')
       .replace(/^Cotisation .*/i, 'Cotisation du compte')
       .replace(/^Assurance auto$/, 'Assurance auto');
+  // son jour dans le mois m : sa vraie règle (« le 5, ou le jour ouvré suivant ») dès que je la connais
+  const dansMois = (s, m) => {
+    const b = B();
+    if (s.rec >= 0) return num(b.datePrevue(NEO.M.rec[s.rec], m));
+    if (s.env) return num(b.dateEnv(s.env, m));
+    return num(m + '-' + String(Math.min(s.jour, b.dim(m))).padStart(2, '0'));
+  };
+  const leJourDe = (s) => (s.rec >= 0 ? B().quandRec(NEO.M.rec[s.rec], 1) : 'le ' + (s.jour === 1 ? '1er' : s.jour) + ' du mois');
   const prochain = (s, j) => {
-    if (s.futur && j < s.futur) return s.futur; // le premier prélèvement après le jour j : celui de ta banque s'il est connu, sinon le même jour du mois suivant
+    if (s.futur && j < s.futur) return s.futur; // le premier prélèvement après le jour j : celui de ta banque s'il est connu, sinon sa date prévue du mois suivant
     for (const x of s.L) if (x.j > j) return x.j;
     if (!s.vit) return null;
     if (s.an) {
@@ -267,7 +294,7 @@
     const b = B();
     let m = iso(Math.max(j, s.jb)).slice(0, 7);
     for (let i = 0; i < 4; i++, m = b.nextM(m)) {
-      const d = num(m + '-' + String(Math.min(s.jour, b.dim(m))).padStart(2, '0'));
+      const d = dansMois(s, m);
       if (d > j && d > s.jb + 14) return d;
     }
     return null;
@@ -285,7 +312,7 @@
     const b = B();
     let m = iso(j).slice(0, 7);
     for (let i = 0; i < 3; i++, m = b.prevM(m)) {
-      const d = num(m + '-' + String(Math.min(s.jour, b.dim(m))).padStart(2, '0'));
+      const d = dansMois(s, m);
       if (d <= j) return Math.max(d, s.jb);
     }
     return s.jb;
@@ -674,6 +701,12 @@
       t = b.sum(D.R, (s) => s.total),
       mo = NEO.M.months.length;
     const quandP = (s) => {
+      // attendu ce mois-ci et pas encore vu : je le dis, au lieu de sauter au mois suivant
+      const r = s.rec >= 0 && NEO.M.rec[s.rec];
+      if (r && !r.paid && r.expected <= NEO.M.today)
+        return r.expected === NEO.M.today
+          ? "attendu aujourd'hui"
+          : 'prévu le ' + b.fj(r.expected) + (NEO.M.vieux ? ', à vérifier' : ', pas encore vu');
       const n = prochain(s, D.auj);
       return n == null ? '' : n - D.auj === 1 ? 'demain' : 'dans ' + b.plural(n - D.auj, 'jour');
     };
@@ -696,9 +729,9 @@
     if (J.length > 1 && J.every((s) => Math.abs(prix(s, D.auj) - prix(J[0], D.auj)) < 0.01))
       avis.push(
         '<b>' +
-          b.plural(J.length, 'abonnement') +
-          ' ' +
-          e(court(J[0].nom)) +
+          (J.length === 2 ? 'Deux' : J.length) +
+          ' prélèvements ' +
+          e(court(J[0].nom.replace(/,? celui du \d+$/, ''))) +
           '</b> au même prix tournent en même temps (le ' +
           J.map((s) => s.jour).join(' et le ') +
           "). S'il y en a un de trop, c'est " +
@@ -714,7 +747,7 @@
           act: 'o-fiche',
           data: ' data-k="' + s.k + '"',
           sous:
-            (s.an ? 'Une fois par an, ' : 'Le ' + (s.jour === 1 ? '1er' : s.jour) + ', ') +
+            (s.an ? 'Une fois par an, ' : maj(leJourDe(s)) + ', ') +
             e(quandP(s)) +
             (s.paliers.length > 1 ? '. Avant : ' + P(s.paliers[s.paliers.length - 2].v) : ''),
           dsous: s.an ? 'par an' : 'par mois'
@@ -726,7 +759,7 @@
             .map((s) =>
               NEO.ligne(NEO.texte(s.nom), P(s.prixF), {
                 puce: s.coul,
-                sous: 'À partir du ' + b.fj(iso(s.futur)) + ' ' + iso(s.futur).slice(0, 4) + ', le ' + s.jour + ' de chaque mois',
+                sous: 'À partir du ' + b.fj(iso(s.futur)) + ' ' + iso(s.futur).slice(0, 4) + ', puis chaque mois',
                 dsous: 'par mois'
               })
             )

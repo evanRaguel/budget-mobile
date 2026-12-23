@@ -164,7 +164,7 @@
       noms = R0.zones || {};
     const sej = SJ.map((s, k) => {
       const n = SJ[k + 1],
-        fin = n ? n.ja - 1 : num(NEO.M.today),
+        fin = n ? n.ja - 1 : num(NEO.M.connuLe),
         c = {};
       s.L.forEach((x) => {
         if (V[x.ville]) c[x.ville] = (c[x.ville] || 0) + 1;
@@ -175,7 +175,7 @@
         zone: s.zone,
         nom: s.nom,
         a: s.a,
-        z: n ? b.addDays(n.a, -1) : NEO.M.today,
+        z: n ? b.addDays(n.a, -1) : NEO.M.connuLe,
         ja: s.ja,
         jz: fin,
         jours: fin - s.ja + 1,
@@ -241,7 +241,7 @@
       arcs: Object.values(par),
       km: vols.reduce((s, v) => s + v.w * RT, 0),
       j0: sej.length ? sej[0].ja : 0,
-      j1: num(NEO.M.today),
+      j1: num(NEO.M.connuLe),
       mx: Math.max(...villes.map((v) => v.v), 1),
       globe: {
         lat: bor((Math.min(...la) + Math.max(...la)) / 2 - 1, -30, 40),
@@ -422,6 +422,20 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     const s = window.ASTRES.sousSoleil(Date.now());
     return vec(s.lat, s.lon);
   };
+  // ce que chaque ville a reçu à l'instant montré : jusqu'à ce jour-là, et selon le filtre
+  function compterVilles() {
+    const jour = S.j == null ? 1e9 : S.j;
+    D.villes.forEach((v) => {
+      v.vis = 0;
+      v.nv = 0;
+      v.L.forEach((x) => {
+        if (x.j <= jour && (!allumees || allumees.has(x.i))) {
+          v.vis += Math.abs(x.v);
+          v.nv++;
+        }
+      });
+    });
+  }
   function lumieres() {
     // place chaque lumière à l'écran ; de loin, une ville entière n'est qu'une lueur
     const n = D.villes.length + D.L.length;
@@ -437,18 +451,10 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
         tampon.set([s[0], s[1], r, a, c[0], c[1], c[2], 1], k++ * 8);
         return s;
       };
+    compterVilles();
     D.villes.forEach((v) => {
-      let m = 0,
-        t = 0;
-      v.L.forEach((x) => {
-        if (x.j <= jour && (!allumees || allumees.has(x.i))) {
-          m += Math.abs(x.v);
-          t++;
-        }
-      });
-      v.vis = m;
-      v.nv = t;
-      const act = !allumees || t;
+      const m = v.vis,
+        act = !allumees || v.nv;
       v.s = projeter(v.q);
       if (m || !act) met(v.q, 2.2 + 5.2 * Math.pow((m || 40) / D.mx, 0.32), [1, 0.86, 0.62], (act ? 0.95 : 0.12) * (1 - pr * 0.8) * S.al);
     });
@@ -741,14 +747,15 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     // de loin les régions, de près les villes ; chaque nom se touche
     if (!D) return;
     const loin = S.cam.d > 0.9,
-      L = loin
-        ? D.zones
-            .filter((z) => z.villes.length)
-            .map((z) => ({nom: z.court, v: z.villes.reduce((s, v) => s + (v.vis || 0), 0), q: z.q, dim: z.cle, coul: z.coul, p: z.v}))
-        : D.villes.map((v) => ({nom: v.nom, v: v.vis || 0, q: v.q, dim: v.nom, coul: D.Z[v.zone].coul, p: v.v, ville: v}));
-    const cle = loin + '|' + (S.j == null ? '' : Math.floor(S.j / 6)) + '|' + (allumees ? allumees.size : '');
+      cle = loin + '|' + (S.j == null ? '' : Math.floor(S.j / 6)) + '|' + (allumees ? allumees.size : '');
     if (cle === S.cleN) return;
     S.cleN = cle;
+    compterVilles(); // la carte peut écrire ses noms avant sa première image, pendant que tu descends vers elle
+    const L = loin
+      ? D.zones
+          .filter((z) => z.villes.length)
+          .map((z) => ({nom: z.court, v: z.villes.reduce((s, v) => s + (v.vis || 0), 0), q: z.q, dim: z.cle, coul: z.coul, p: z.v}))
+      : D.villes.map((v) => ({nom: v.nom, v: v.vis || 0, q: v.q, dim: v.nom, coul: D.Z[v.zone].coul, p: v.v, ville: v}));
     etiq = L;
     noms.innerHTML = L.map(
       (n, k) =>
@@ -1383,7 +1390,7 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
   function frise() {
     const n = D.j1 - D.j0 + 1,
       an = [];
-    for (let y = +D.sej[0].a.slice(0, 4) + 1; y <= +NEO.M.today.slice(0, 4); y++) an.push(y);
+    for (let y = +D.sej[0].a.slice(0, 4) + 1; y <= +NEO.M.connuLe.slice(0, 4); y++) an.push(y);
     const f = (j) => (((j - D.j0) / n) * 100).toFixed(3) + '%';
     $('t-bande').innerHTML =
       '<span class="t-segs">' +

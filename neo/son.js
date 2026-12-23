@@ -81,7 +81,7 @@
     if (toutDe === NEO.M) return ACC;
     toutDe = NEO.M;
     const T = NEO.T,
-      R = N().partition(jours(debut(), T.auj), {pas: 1});
+      R = N().partition(jours(debut(), T.vu), {pas: 1});
     ACC = {};
     R.E.forEach((x) => {
       if (x.q === 'accord') ACC[T.date(debut() + x.k).slice(0, 7)] = x;
@@ -91,7 +91,7 @@
   const debut = () => {
     const T = NEO.T;
     let i = 0;
-    while (i < T.auj && !(T.ops[i] || []).length) i++;
+    while (i < T.vu && !(T.ops[i] || []).length) i++;
     return i;
   };
 
@@ -392,14 +392,23 @@
     const T = NEO.T,
       M = NEO.M,
       d0 = debut(),
-      y1 = +M.today.slice(0, 4),
-      L = [{id: 'mois', nom: 'Ce mois-ci', titre: B().fml(M.cur), de: T.idx(M.cur + '-01'), a: T.auj, pas: 0.55}];
+      y1 = +M.connuLe.slice(0, 4), // la musique s'arrête au dernier jour que ta banque a montré
+      L = [
+        {
+          id: 'mois',
+          nom: M.vuMois === M.cur ? 'Ce mois-ci' : maj(B().fml(M.vuMois)),
+          titre: B().fml(M.vuMois),
+          de: T.idx(M.vuMois + '-01'),
+          a: T.vu,
+          pas: 0.55
+        }
+      ];
     for (let y = y1; y >= +T.date(d0).slice(0, 4); y--) {
       const de = Math.max(d0, T.idx(y + '-01-01')),
-        a = Math.min(T.auj, T.idx(y + '-12-31'));
+        a = Math.min(T.vu, T.idx(y + '-12-31'));
       if (a - de > 40) L.push({id: String(y), nom: String(y), titre: String(y), de, a, pas: 0.2});
     }
-    L.push({id: 'tout', nom: 'Tes 3 ans', titre: 'tes ' + Math.round((T.auj - d0) / 365.25) + ' ans', de: d0, a: T.auj, pas: 0.12});
+    L.push({id: 'tout', nom: 'Tes 3 ans', titre: 'tes ' + Math.round((T.vu - d0) / 365.25) + ' ans', de: d0, a: T.vu, pas: 0.12});
     L[L.length - 1].nom = maj(L[L.length - 1].titre);
     return L;
   }
@@ -408,12 +417,17 @@
     if (!/^\d{4}-\d\d$/.test(id || '')) return null;
     const T = NEO.T,
       de = Math.max(debut(), T.idx(id + '-01')),
-      a = Math.min(T.auj, T.idx(id + '-01') + B().dim(id) - 1);
+      a = Math.min(T.vu, T.idx(id + '-01') + B().dim(id) - 1);
     return a >= de ? {id, nom: maj(B().fml(id)), titre: B().fml(id), de, a, pas: 0.55} : null;
   }
+  // ton année ; tant qu'elle n'a pas quarante jours, la précédente
+  const parDefaut = (L) => {
+    const y = +NEO.M.connuLe.slice(0, 4);
+    return L.find((x) => x.id === String(y)) || L.find((x) => x.id === String(y - 1)) || L[0];
+  };
   function preparer(id) {
     const L = periodes(),
-      p = L.find((x) => x.id === id) || mois1(id) || L.find((x) => x.id === NEO.M.today.slice(0, 4)) || L[0];
+      p = L.find((x) => x.id === id) || mois1(id) || parDefaut(L);
     S.per = p;
     S.J = jours(p.de, p.a);
     S.X = S.J.map((j) => force(j.i));
@@ -1383,9 +1397,11 @@
       nom: 'Ton argent en musique',
       signe: DESSIN.notes,
       lire: (M) => {
-        const y = M.today.slice(0, 4),
+        // seuls les mois finis ont leur dernier mot ; en janvier, c'est encore l'an dernier
+        const fini = M.vuJour >= B().dim(M.vuMois) ? M.vuMois : B().prevM(M.vuMois),
+          y = fini.slice(0, 4),
           A = accords(),
-          L = Object.keys(A).filter((m) => m.slice(0, 4) === y);
+          L = Object.keys(A).filter((m) => m.slice(0, 4) === y && m <= fini);
         return L.length
           ? [L.filter((m) => A[m].mieux).length + ' sur ' + L.length, 'mois joyeux en ' + y + ' : ton compte y a monté']
           : null;
@@ -1393,7 +1409,7 @@
     },
     rendre: () => {
       const L = periodes(),
-        p = L.find((x) => x.id === NEO.M.today.slice(0, 4)) || L[0];
+        p = parDefaut(L);
       return NEO.bloc(
         'Ton argent en musique',
         'Chaque paiement est une goutte, chaque paye une harpe. Touche pour écouter.',
@@ -1418,7 +1434,7 @@
       if (!c || !c.clientWidth) return;
       const g = {per: S.per, R: S.R, J: S.J, X: S.X};
       if (S.cv) return;
-      preparer(NEO.M.today.slice(0, 4));
+      preparer(parDefaut(periodes()).id);
       const d = Math.min(2, window.devicePixelRatio || 1);
       c.width = c.clientWidth * d;
       c.height = c.clientHeight * d;

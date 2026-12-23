@@ -1,6 +1,7 @@
 'use strict';
 /* Lot 5 de ta page budget : ton iPhone (widget d'écran d'accueil et d'écran verrouillé, Siri, notifications, briefing de 7 h).
-   Le widget est un script Scriptable (widget/budget-widget.js) qui lit resume.json dans ton dépôt privé : les chiffres de
+   Le widget est un script Scriptable (widget/budget-widget.js) qui lit resume.json (écrit par ton agent) et widget.json (déposé par cette
+   page dès que tu changes quelque chose, moteur/resume.js) dans ton dépôt privé : les chiffres de
    l'onglet Aujourd'hui calculés par app.js au moment où ton agent publie. Cette carte explique l'installation et vérifie
    que le widget et cette page affichent les mêmes chiffres. */
 (() => {
@@ -9,6 +10,7 @@
     A = null,
     CODE = '',
     RES = null,
+    RES_PAGE = null,
     RES_AT = 0,
     RES_ERR = '';
   const $ = (id) => document.getElementById(id);
@@ -57,6 +59,8 @@
         return null;
       }
       RES = JSON.parse(await r.text());
+      const p = await B.gh('/contents/widget.json?ref=' + B.DEPOT.branch, null, null, true);
+      RES_PAGE = p.ok ? JSON.parse(await p.text()) : null;
       RES_AT = Date.now();
       RES_ERR = '';
       return RES;
@@ -70,8 +74,17 @@
     return isNaN(d) ? '?' : d.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit', timeZone: B.TZ}).replace(':', ' h ');
   };
 
+  // le même choix que le widget : les chiffres déposés par cette page tant qu'ils s'appuient sur la dernière publication de ton agent,
+  // les siens sinon
+  function montre(M, R, W) {
+    const jour = (x) => ((x && x.jours) || []).find((j) => j.date === M.today),
+      p = W && String(W.base) >= String(R.genere) && jour(W);
+    if (p) return {J: p, le: W.le};
+    return jour(R) ? {J: jour(R), le: R.genere, agent: true} : null;
+  }
   // le widget et la page : mêmes chiffres ?
-  function coherence(M, R) {
+  function coherence(M, R, W) {
+    W = W || (window.RESUME && window.RESUME.ecrit) || RES_PAGE;
     if (!R)
       return (
         '<p class="note">Résumé du widget : ' +
@@ -79,14 +92,14 @@
         (RES_ERR === 'pas encore publié' ? ' : il arrive au prochain passage de ton agent (à h 27).' : '.') +
         '</p>'
       );
-    const J = (R.jours || []).find((j) => j.date === M.today);
-    if (!J)
+    const V = montre(M, R, W);
+    if (!V)
       return (
         '<p class="note ko5">Le résumé du widget date du ' +
-        B.esc(String(R.genere).slice(0, 10)) +
+        B.esc(B.fj(String(R.genere).slice(0, 10))) +
         " : ton agent ne l'a pas refait depuis. Le widget l'affiche avec un ⚠︎.</p>"
       );
-    if (R.genere !== M.D.generated_at)
+    if (V.agent && R.genere !== M.D.generated_at)
       return (
         '<p class="note">Le résumé du widget (' +
         hm(R.genere) +
@@ -94,41 +107,50 @@
         hm(M.D.generated_at) +
         ') ne viennent pas de la même mise à jour : recharge la page pour comparer.</p>'
       );
-    const F = M.fdm,
-      ev = (M.D.events || []).filter((e) => e.type === 'depense' || e.type === 'annule' || e.type === 'solde' || e.type === 'categorie');
-    if (ev.length)
+    const J = V.J,
+      F = M.fdm,
+      s0 = (J.rythme && F.scen.find((s) => s.id === J.rythme.id)) || null,
+      ok = J.reste === F.reste && J.par_jour === F.parJour && (!s0 || !J.rythme || J.rythme.a_la_paye === s0.soldePaye);
+    if (ok)
       return (
-        '<p class="note">Résumé du widget publié à ' +
-        hm(R.genere) +
-        ' : ' +
+        '<p class="ok5"><b>✓ Widget et page : mêmes chiffres au centime</b> (' +
         B.eur(J.reste) +
-        ' avant ' +
-        B.plural(ev.length, 'envoi') +
-        ' en attente de ton agent. Le widget les ajoute comme cette page (' +
+        ', ' +
+        B.eur(J.par_jour) +
+        ' par jour, ' +
+        (V.agent ? 'publiés par ton agent à ' : 'déposés par ta page à ') +
+        hm(V.le) +
+        ').</p>'
+      );
+    // tu viens de changer quelque chose : la page le dépose pour le widget dans les secondes qui suivent
+    if ((M.D.events || []).length)
+      return (
+        '<p class="note">Le widget montre encore ' +
+        B.eur(J.reste) +
+        ' (' +
+        hm(V.le) +
+        '). Cette page lui dépose tes derniers changements : ' +
         B.eur(F.reste) +
         ', ' +
         B.eur(F.parJour) +
-        ' par jour).</p>'
+        ' par jour.</p>'
       );
-    const s0 = (J.rythme && F.scen.find((s) => s.id === J.rythme.id)) || null,
-      ok = J.reste === F.reste && J.par_jour === F.parJour && (!s0 || !J.rythme || J.rythme.a_la_paye === s0.soldePaye);
-    return ok
-      ? '<p class="ok5"><b>✓ Widget et page : mêmes chiffres au centime</b> (' +
-          B.eur(J.reste) +
-          ', ' +
-          B.eur(J.par_jour) +
-          ' par jour, mis à jour à ' +
-          hm(R.genere) +
-          ').</p>'
-      : '<p class="ko5"><b>Écart entre le widget et la page</b> : widget ' +
-          B.eur(J.reste) +
-          ' (' +
-          B.eur(J.par_jour) +
-          '/jour), page ' +
-          B.eur(F.reste) +
-          ' (' +
-          B.eur(F.parJour) +
-          '/jour). Ton agent le corrige au prochain passage.</p>';
+    return (
+      '<p class="ko5"><b>Écart entre le widget et la page</b> : widget ' +
+      B.eur(J.reste) +
+      ' (' +
+      B.eur(J.par_jour) +
+      '/jour), page ' +
+      B.eur(F.reste) +
+      ' (' +
+      B.eur(F.parJour) +
+      '/jour). Ton agent le corrige au prochain passage.</p>'
+    );
+  }
+  // la page vient de déposer ses chiffres : la carte le dit tout de suite
+  function revoir() {
+    const c = $('p5-coh');
+    if (c && RES && window.__M) c.innerHTML = coherence(window.__M, RES);
   }
 
   function render5(M) {
@@ -166,6 +188,8 @@
     s3 +=
       "<li><b>« J'ai dépensé… »</b> : nouveau raccourci → action <b>Dicter le texte</b> (langue : français) → action Scriptable <b>Run Script</b>, Script : <b>Budget</b>, Parameter : touche le champ et choisis la variable <b>Texte dicté</b> → <b>Afficher le résultat</b>. Nomme-le <b>J'ai dépensé</b>. Puis : « Dis Siri, j'ai dépensé », et quand il écoute : « 12 euros de tabac », « 8 euros 50 de pain hier », « 30 euros d'essence ». Siri te répète le montant, la catégorie et ton nouveau reste. Erreur de dictée : « Dis Siri, j'ai dépensé », puis « annule ».</li>";
     s3 +=
+      "<li><b>Donner ton solde</b> : le même raccourci, et tu dis « mon solde est de 950 euros ». Utile les jours où ta banque n'envoie rien : tes chiffres repartent de là.</li>";
+    s3 +=
       '<li>Les dépenses dictées arrivent dans ton dépôt comme celles de cette page : comptées tout de suite (widget et page), intégrées par ton agent au passage suivant, puis rapprochées de ta banque.</li>';
     s3 += '</ol>';
     let s4 = '<ol class="st5">';
@@ -174,7 +198,7 @@
       '<li>Lu à voix haute : Raccourcis → <b>Automatisation</b> → <b>+</b> → <b>Heure de la journée</b>, 7:00, Quotidien, <b>Exécuter immédiatement</b> → nouveau raccourci → <b>Run Script</b> (Script : Budget, Parameter : <span class="kw5">briefing</span>) → action <b>Énoncer le texte</b> avec le résultat. La notification de 7 h s\'arrête alors toute seule (pas de doublon).</li>';
     s4 += '</ol>';
     const s5 =
-      "<p class=\"note\">« Paye arrivée », « Solde sous 100 € », « Tu ne tiens pas jusqu'à la paye », chaque prélèvement de plus de 20 € la veille, les alertes urgentes de ton agent, et « chiffres pas remis à jour » si une mise à jour prévue n'a rien publié. Chacune n'arrive qu'une fois. iOS rafraîchit le widget quand il veut (souvent toutes les 15 à 30 minutes) : une notification arrive au rafraîchissement qui suit la mise à jour de ton agent, pas à la seconde.</p>" +
+      "<p class=\"note\">« Paye arrivée », « Ta paye n'est pas arrivée », « Solde sous 100 € », « Tu ne tiens pas jusqu'à la paye », chaque prélèvement de plus de 20 € la veille, une somme prévue qui n'est pas passée, « Ta banque ne dit plus rien » après trois jours de silence, les alertes urgentes de ton agent, et « chiffres pas remis à jour » si une mise à jour prévue n'a rien publié. Chacune n'arrive qu'une fois. iOS rafraîchit le widget quand il veut (souvent toutes les 15 à 30 minutes) : une notification arrive au rafraîchissement qui suit la mise à jour de ton agent, pas à la seconde.</p>" +
       '<p class="note">Mise à jour du script : une notification te prévient ; ensuite Scriptable → Budget → « Mettre à jour le script ». Dans Scriptable, le menu du script permet aussi de voir chaque widget, d\'ajouter une dépense, d\'annuler la dernière et de couper la notification de 7 h.</p>';
     h +=
       B.det('<b>1. Installer le script</b>', '5 min, une fois', s1, true) +
@@ -236,6 +260,6 @@
     if (c) c.innerHTML = coherence(M, RES);
   }
   PLUS.push(run5);
-  window.BUDGET_PLUS5_API = {coherence, lireResume};
+  window.BUDGET_PLUS5_API = {coherence, lireResume, revoir};
   if (window.__M && window.BUDGET_PLUS_API) run5(window.__M);
 })();

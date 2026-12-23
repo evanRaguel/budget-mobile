@@ -54,6 +54,43 @@
     return C;
   }
 
+  /* ---------- 1 bis. les jours où une banque travaille ----------
+     Repère : le 1er janvier 2024 était un lundi. Pâques vient de la règle de Gauss (valable de 1900 à 2099), pas de la méthode de la page. */
+  function banquier(C) {
+    const lundi = C.page.get('2024-01-01'),
+      F = (C.ferme = new Uint8Array(C.jours.length));
+    C.jours.forEach((x, i) => {
+      if ((((i - lundi) % 7) + 7) % 7 > 4) F[i] = 1;
+      if (['01-01', '05-01', '12-25', '12-26'].includes(x.date.slice(5))) F[i] = 1;
+    });
+    C.mois.forEach((M) => {
+      if (!M.nom.endsWith('-03')) return;
+      const a = +M.nom.slice(0, 4),
+        d = (19 * (a % 19) + 24) % 30,
+        e = (2 * (a % 4) + 4 * (a % 7) + 6 * d + 5) % 7,
+        tard = e === 6 && (d === 29 || (d === 28 && a % 19 > 10)) ? 7 : 0,
+        dimanche = M.premier + 21 + d + e - tard; // le 22 mars au plus tôt
+      F[dimanche - 2] = F[dimanche + 1] = 1;
+    });
+    C.suivant = (i) => {
+      while (F[i]) i++;
+      return i;
+    };
+    // le rang d'un jour : je compte un à un les jours travaillés, depuis le début du mois, ou jusqu'à sa fin si la paye est venue en avance
+    C.rangDe = (i) => {
+      const {j, m} = C.jours[i],
+        avance = j >= 25;
+      let k = 0;
+      for (let x = avance ? i : C.mois[m].premier; x <= (avance ? C.mois[m].dernier : i); x++) k += 1 - F[x];
+      return avance ? -Math.max(1, k) : Math.max(1, k);
+    };
+    C.auRang = (m, r) => {
+      let x = C.mois[m].premier + (r > 0 ? -1 : 0);
+      for (let k = Math.abs(r); k > 0; k -= 1 - F[x]) x += r > 0 ? 1 : -1;
+      return x;
+    };
+  }
+
   /* ---------- 2. l'argent, en centimes entiers ---------- */
   function centimes(v) {
     if (typeof v === 'number') return Math.round(v * 100);
@@ -90,10 +127,13 @@
       cat: t.categorie || SANS_NOM,
       page: t.source === 'page',
       robot: t.source === 'banque',
+      dit: t.precision_evan || '',
       prov: !!t.provisoire,
       sauf: t.sauf || [],
       evan: t.modifie_par === 'Evan',
-      clos: false
+      clos: false,
+      lue: t.reconnue || '', // une ligne que la page a lue dans ton solde, faute de détail
+      vue: t.vuLe || ''
     };
   }
   function lire(E, clos, C) {
@@ -208,7 +248,17 @@
       if (dites[a].cat !== SANS_NOM && !vues[b].evan) vues[b].cat = dites[a].cat;
     });
     const parties = new Set(Array.from(finies, (a) => dites[a]));
-    return {vieux, recentes: T.filter((t) => !parties.has(t) && !clos.has(t.mois)), soldes: S};
+    T = T.filter((t) => !parties.has(t) && !clos.has(t.mois));
+    // les lignes que l'autre moteur a lues dans ton solde : je les prends comme il les donne, et je les vérifie une à une plus loin
+    const lues = E.lues || {};
+    (lues.vues || []).forEach((v) => {
+      const t = T.find((x) => x.id === v.id);
+      if (t) {
+        t.page = t.prov = false;
+        t.vue = v.le;
+      }
+    });
+    return {vieux, recentes: T.concat((lues.lignes || []).map(ligneDe)), soldes: S};
   }
 
   /* ---------- 4. dans quel compte va l'argent ----------
@@ -261,12 +311,14 @@
         )
         .filter((m) => /^\d{4}-\d{2}$/.test(m))
         .sort()[0];
-    const C = calendrier(reculer(mois0, 3), FIN),
-      plan = planComptable(R, B.enveloppes || []);
+    const C = calendrier(reculer(mois0, 3), FIN);
+    banquier(C);
+    const plan = planComptable(R, B.enveloppes || []);
     const L = {
       C,
       plan,
       jour: E.jour,
+      lues: E.lues && E.lues.lignes ? E.lues : null,
       cur,
       auj: C.page.get(E.jour),
       zero: C.mois[C.rang.get(mois0)].premier,
@@ -376,18 +428,93 @@
       return T;
     };
 
+    L.lue = recentes
+      .filter((t) => !t.page && !t.prov)
+      .map((t) => t.banque)
+      .concat(soldes.map((s) => jour10(s.date)))
+      .filter((d) => C.page.has(d) && C.page.get(d) <= L.auj)
+      .reduce((a, d) => Math.max(a, C.page.get(d)), -1);
+    if (L.lue < 0) L.lue = L.auj;
     soldeDuJour(L, soldes, recentes);
     photographies(L);
     remonter(L);
     paye(L, B);
-    L.abos = abonnements(L, L.lignes, L.moisCur, L.auj);
+    L.abos = abonnements(L, L.lignes, L.moisCur, L.auj, L.lue);
     L.habitude = habitude(L);
     L.brut = B;
+    L.envois = E.envois;
     calendrierDesPaiements(L, B);
     finDeMois(L, E.temoin);
     avenir(L, B, E.temoin);
     dettes(L, B);
+    matins(L, soldes);
     return L;
+  }
+
+  /* ---------- 5 bis. les soldes du matin ----------
+   Quand ta banque ne donne que ton solde, l'autre moteur lit dedans ce qui est parti. Je ne refais pas son raisonnement : je contrôle ses lignes.
+   Chaque matin, ton livre doit retomber sur le solde de ta banque, à des paiements par carte de moins de six jours près ;
+   et chaque ligne reconnue doit ressembler à ce que tu devais vraiment payer, ou à ta paye. */
+  function matins(L, soldes) {
+    L.matins = [];
+    L.preuves = [];
+    if (!L.lues || !L.lues.depuis) return;
+    const C = L.C,
+      page = (d) => (C.page.has(d) ? C.page.get(d) : -1),
+      depart = L.comptes.get('O').k,
+      vraies = L.lignes.filter((x) => !x.dite);
+    const vuLe = (x) => page(x.o.lue || x.o.vue ? x.o.vue : x.o.banque),
+      jours = new Map();
+    soldes.forEach((s) => jours.set(jour10(s.date), s));
+    jours.forEach((s, d) => {
+      const i = page(d);
+      if (d <= L.lues.depuis || i > L.auj || i < 0) return;
+      const dit = s.banque != null ? s.banque : s.c,
+        livre = vraies.reduce((t, x) => (vuLe(x) <= i ? t + x.c : t), depart),
+        proches = vraies
+          .filter((x) => !x.o.lue && !x.o.vue && (x.c < 0 ? vuLe(x) <= i && vuLe(x) >= i - 5 : vuLe(x) === i))
+          .sort((a, b) => vuLe(b) - vuLe(a))
+          .slice(0, 12);
+      // toutes les sommes de paiements encore en route ; je garde celle qui tombe le plus près
+      let S = [0];
+      proches.forEach((x) => {
+        S = Array.from(new Set(S.concat(S.map((v) => v + x.c))));
+      });
+      const route = S.reduce((a, v) => (Math.abs(livre - v - dit) < Math.abs(livre - a - dit) ? v : a), 0);
+      L.matins.push({i, dit, livre: livre - route});
+    });
+    L.lues.lignes.forEach((o, k) => {
+      const c = Math.abs(centimes(o.montant)),
+        le = page(jour10(o.vuLe)),
+        [genre, qui, prix] = String(o.reconnue).split(':');
+      let bon = true;
+      if (genre === 'due') {
+        const e = L.sommes.find((x) => String(x.id || x.nom) === String(o.reconnue).slice(4));
+        bon = !!e && Math.abs(e.c - c) * 100 <= 7 * e.c && e.i <= le + 4 && (e.dette || e.i >= le - 45);
+      } else if (genre === 'fixe') {
+        // ce que ce poste prélevait dans les cinq mois d'avant le dernier jour où la banque a tout dit
+        const sur = Math.min(le, page(L.lues.depuis)),
+          avant = L.lignes.filter((x) => !x.o.lue && x.cat === qui && x.c < 0 && x.vrai < le && x.vrai > sur - 160),
+          semblables = avant.filter((x) => Math.abs(-x.c - prix) * 100 <= 13 * prix),
+          // un prix qui bouge s'éloigne un peu plus chaque mois : je le compare aussi à la facture d'avant
+          pareille = L.preuves
+            .filter((p) => p.bon && String(p.o.reconnue).startsWith(genre + ':' + qui + ':' + prix + ':') && p.o.vuLe < o.vuLe)
+            .pop(),
+          repere = pareille ? Math.abs(centimes(pareille.o.montant)) : +prix;
+        bon = prix
+          ? new Set(semblables.map((x) => x.m)).size >= 2 && Math.abs(c - repere) * 100 <= 17 * repere
+          : (L.brut.enveloppes || []).some(
+              (e) => e.type === 'fixe' && e.categorie === qui && Math.abs(centimes(e.budget) - c) * 100 <= 7 * centimes(e.budget)
+            );
+      } else if (genre === 'paye') {
+        const m = C.rang.get(qui),
+          avant = L.lignes.filter((x) => x.compte === 'GRevenus' && !x.o.lue && x.c > 30000 && x.vrai < le).pop(),
+          modeles = [L.payeDe[m]].concat(avant ? avant.c : []),
+          i = page(jour10(o.date));
+        bon = modeles.some((v) => Math.abs(v - c) * 100 <= 9 * v) && !C.ferme[i] && i >= C.mois[m].premier - 8 && i <= C.mois[m].dernier;
+      }
+      L.preuves.push({k, bon, o});
+    });
   }
 
   /* ---------- 6. ton solde d'aujourd'hui ----------
@@ -427,6 +554,11 @@
         sommes = plus;
       });
       L.explique = sommes.has(manque - somme(apres));
+      // un paiement par carte peut traîner cinq jours : l'autre moteur dit lesquels, je refais l'addition
+      if (!L.explique && L.lues) {
+        const X = vraies.filter((t) => L.lues.attente.includes(t.id) && t.banque <= jour && jb(t) >= sd - 5);
+        L.explique = X.length > 0 && somme(X) === manque - somme(apres);
+      }
     }
     if (L.explique) {
       L.solde = L.calcule - L.attendu;
@@ -519,19 +651,35 @@
       .filter((x) => (x.compte === 'GRevenus' || x.compte === 'GSalaire') && x.c > 30000 && x.vrai >= il)
       .sort((x, y) => x.vrai - y.vrai);
     L.salaire = P.length ? P[P.length - 1].c : centimes(B.salaire);
-    // le jour de paye, compté autour du 1er : −2 = l'avant-dernier jour du mois d'avant
-    const jours = P.slice(-4).map((x) => {
-      const d = C.jours[x.vrai];
-      return d.j >= 25 ? d.j - C.mois[d.m].nb : d.j;
-    });
-    L.payeTot = jours.length ? jours.reduce((a, b) => (b < a ? b : a)) : 0;
-    L.payeTard = jours.length ? jours.reduce((a, b) => (b > a ? b : a)) : 3;
-    const recue = P.some((x) => x.m === cur || C.jours[x.vrai].m === cur),
-      m = recue || C.jours[L.auj].j > L.payeTard ? cur + 1 : cur;
+    // ses rangs parmi les jours travaillés ; une paye versée à partir du 25 est celle du mois d'après
+    const rangs = P.slice(-4)
+      .map((x) => C.rangDe(x.vrai))
+      .sort((a, b) => a - b);
+    L.payeTot = rangs.length ? rangs[0] : 1;
+    L.payeTard = rangs.length ? Math.max(1, rangs[rangs.length - 1]) : 3;
+    const servi = new Set(P.map((x) => C.jours[x.vrai].m + (C.jours[x.vrai].j >= 25 ? 1 : 0)));
+    let m = cur;
+    while (servi.has(m)) m++;
+    // le dernier jour où la banque a parlé ; trois jours de silence, et je compte depuis ce jour-là
+    L.muette = L.auj - L.lue >= 3;
+    // en retard seulement si la banque a parlé après son jour sans la montrer ; sinon elle peut être là demain
+    const espoir = (k, i) => {
+      const p = C.auRang(k, L.payeTard);
+      return p > i ? p : C.suivant(i + (L.lue > p ? 3 : 1));
+    };
+    const due = m;
+    if ((L.muette ? L.lue : L.auj) - C.auRang(m, L.payeTard) > 12) m++; // perdue de vue : je ne compte plus que sur la suivante
+    while (espoir(m, L.auj) > C.mois[m].dernier) m++; // la banque se tait depuis si longtemps que ce mois-là est fini
     L.moisPaye = m;
-    L.paye = C.mois[m].premier + Math.min(Math.max(L.payeTard, 1), C.mois[m].nb) - 1;
-    L.payeMin = L.payeTot <= 0 ? C.mois[m].premier + L.payeTot - 1 : C.mois[m].premier + Math.min(L.payeTot, C.mois[m].nb) - 1;
-    L.jours = Math.max(1, L.paye - L.auj);
+    const prevue = C.auRang(m, L.payeTard),
+      tot = C.auRang(m, L.payeTot);
+    L.paye = espoir(m, L.auj);
+    // je compte depuis aujourd'hui, ou depuis le dernier jour sûr quand une paye a pu passer sans que je la voie
+    const su = L.muette ? L.lue : L.lue <= prevue ? Math.min(L.auj, prevue) : L.auj;
+    L.passe = su !== L.auj;
+    L.tient = espoir(m, su); // l'argent compté doit tenir jusque-là
+    L.payeMin = tot > L.auj ? tot : prevue > L.auj ? prevue : C.suivant(L.auj + 1);
+    L.jours = Math.max(1, L.tient - su);
     // ta fiche dit ce que tu toucheras : je peins chaque mois du calendrier, le premier contrat de la liste gagne
     let pf = (B.profil || []).find((x) => x.id === 'evan') || (B.profil || [])[0] || {};
     L.fiche = pf;
@@ -544,13 +692,16 @@
           if (x.nom >= String(r.du) && x.nom <= String(r.au || '9999-12')) L.payeDe[k] = centimes(r.net);
         })
       );
+    // les payes attendues après le dernier mot de la banque, et dont le mois est passé : prévues, donc comptées dans le futur
+    L.cachees = 0;
+    if (L.muette) for (let k = due; k < L.moisPaye; k++) if (C.auRang(k, L.payeTard) > L.lue) L.cachees += L.payeDe[k];
     const e = R.find((r) => centimes(r.net) >= 150000);
     L.embauche = e ? String(e.du) : '2029-10';
   }
 
   /* ---------- 10. les prélèvements qui reviennent ----------
    Un groupe = même poste, montants à moins de 12 % de leur moyenne, jours du mois qui se suivent à moins de 6 jours. */
-  function abonnements(L, lignes, cur, auj) {
+  function abonnements(L, lignes, cur, auj, lue) {
     const C = L.C,
       libre = new Set(L.plan.projets),
       tour = [cur - 4, cur - 3, cur - 2, cur - 1];
@@ -603,18 +754,58 @@
             milieu = k % 2 ? J[(k - 1) / 2] : (J[k / 2 - 1] + J[k / 2]) / 2,
             jour = Math.floor(milieu + 0.5);
           const der = s.reduce((a, x) => (x.vrai >= a.vrai ? x : a), s[0]),
-            prevu = C.mois[cur].premier + Math.min(Math.max(jour, 1), C.mois[cur].nb) - 1;
-          sortie.push({
-            cat,
-            c: -der.c,
-            jour,
-            statut: ici.length ? 'payé' : auj - prevu > 7 ? 'pas vu' : prevu <= auj ? 'imminent' : 'attendu',
-            fois: s.length
-          });
+            r = {cat, c: -der.c, jour, fois: s.length};
+          if (lue != null) {
+            if ((auj - lue >= 3 ? lue : auj) - der.vrai > 75) return; // plus rien depuis deux mois et demi : arrêté
+            r.tombe = habitudeDeDate(L, r);
+            const prevu = r.tombe(cur);
+            r.statut = ici.length ? 'payé' : lue - prevu > 7 ? 'pas vu' : prevu <= auj ? 'imminent' : 'attendu';
+          }
+          sortie.push(r);
         });
       });
     });
     return sortie.sort((a, b) => a.jour - b.jour);
+  }
+
+  /* La date où il tombe : je pose ses cinq dernières dates (une par mois, sur six mois) sur le calendrier et je regarde de combien de jours chaque règle se trompe.
+     Une règle rend la page du calendrier où il tombe pour un mois donné. */
+  function habitudeDeDate(L, r) {
+    const C = L.C,
+      prix = (x) => Math.abs(-x.c - r.c),
+      loin = (x) => Math.abs(C.jours[x.vrai].j - r.jour),
+      U = L.lignes
+        .filter((x) => x.c < 0 && x.cat === r.cat && !x.o.lue && !x.dite && prix(x) * 100 <= 12 * r.c && loin(x) <= 6)
+        // un seul par mois, le plus ressemblant : je les range par mois, puis par ressemblance, et je garde la tête
+        .sort((a, b) => C.jours[a.vrai].m - C.jours[b.vrai].m || prix(a) - prix(b) || loin(a) - loin(b) || a.vrai - b.vrai)
+        .map((x) => x.vrai)
+        .filter((i, k, T) => !k || C.jours[T[k - 1]].m !== C.jours[i].m),
+      V = U.filter((i) => U[U.length - 1] - i <= 190).slice(-5),
+      fixe = (k) => (m) => C.mois[m].premier + Math.min(k, C.mois[m].nb) - 1,
+      apres = (k) => (m) => {
+        let i = C.suivant(fixe(k)(m));
+        while (i > C.mois[m].dernier || C.ferme[i]) i--;
+        return i;
+      },
+      rang = (k) => (m) => C.auRang(m, k);
+    if (!V.length) return apres(r.jour);
+    const J = V.map((i) => C.jours[i].j),
+      K = V.map((i) => {
+        let k = 0;
+        for (let x = C.mois[C.jours[i].m].premier; x <= i; x++) k += 1 - C.ferme[x];
+        return k || 1;
+      }),
+      T = J.slice().sort((a, b) => a - b),
+      h = T.length,
+      milieu = Math.floor((h % 2 ? T[(h - 1) / 2] : (T[h / 2 - 1] + T[h / 2]) / 2) + 0.5),
+      A = [fixe(milieu)],
+      R = [],
+      Q = [];
+    for (let k = T[h - 1]; k >= 1 && k >= T[0] - 4; k--) R.push(apres(k));
+    for (let k = Math.min(...K); k <= Math.max(...K); k++) Q.push(rang(k));
+    const essais = V.some((i) => C.ferme[i]) ? A.concat(R, Q) : R.concat(Q, A),
+      faute = (f) => V.reduce((s, i) => s + Math.abs(f(C.jours[i].m) - i), 0);
+    return essais.map((f) => [faute(f), f]).reduce((a, b) => (b[0] < a[0] ? b : a))[1];
   }
 
   /* ---------- 11. ce que tu dépenses d'habitude ----------
@@ -623,7 +814,7 @@
   function habitude(L) {
     const C = L.C,
       z = L.zero,
-      N = L.auj - z + 1,
+      N = (L.auj - L.lue >= 3 ? L.lue : L.auj) - z + 1, // la banque muette : je pars du dernier jour qu'elle a montré
       H = 45,
       X = L.lignes.filter((x) => !x.dite);
     if (N < 200) return null;
@@ -642,7 +833,7 @@
     const connus = [];
     for (let m = L.mois0; m <= L.moisCur; m++) {
       const i0 = C.mois[m].premier - z;
-      if (i0 < 90 || !L.mois[m]) continue;
+      if (i0 < 90 || i0 >= N || !L.mois[m]) continue;
       const su = abonnements(
           L,
           X.filter((x) => x.m < m || (x.m === m && x.vrai <= C.mois[m].premier)),
@@ -650,7 +841,7 @@
           C.mois[m].premier
         ),
         c = new Map();
-      for (let k = m, dec = 0; dec < H + 33; dec += C.mois[k].nb, k++)
+      for (let k = m, dec = 0; dec < H + 33 && C.mois[k]; dec += C.mois[k].nb, k++)
         su.forEach((r) => {
           const j = dec + Math.min(r.jour, C.mois[k].nb) - 1;
           c.set(j, (c.get(j) || 0) + r.c);
@@ -716,36 +907,101 @@
       if (!tombe.has(i)) tombe.set(i, []);
       tombe.get(i).push(x);
     };
-    const E = (B.echeances || [])
-      .filter((e) => e.statut !== 'payé')
-      .map((e) => ({
-        date: jour10(e.date),
-        c: centimes(e.montant),
-        dette: e.type === 'dette',
-        nom: String(e.objet || ''),
-        qui: e.beneficiaire || ''
-      }));
+    const toutes = (B.echeances || []).map((e) => ({
+      date: jour10(e.date),
+      i: C.page.get(jour10(e.date)),
+      c: centimes(e.montant),
+      dette: e.type === 'dette',
+      nom: String(e.objet || ''),
+      qui: e.beneficiaire || '',
+      id: e.id,
+      solde: e.statut === 'payé',
+      sans: e.statut === 'annulé', // plus due, et jamais payée
+      par: e.par || ''
+    }));
+    // ce que tu as dit sur la page : payée autrement, déjà passée, annulée, reportée, ou de nouveau à payer
+    (L.envois || []).forEach((v) => {
+      const d = v.data || {},
+        e = v.type === 'echeance' && toutes.find((x) => x.id === d.id);
+      if (!e) return;
+      if (d.statut) {
+        e.solde = d.statut === 'payé';
+        e.sans = d.statut === 'annulé';
+        e.par = e.solde ? d.par || 'autre' : '';
+      }
+      if (C.page.has(d.date)) {
+        e.date = d.date;
+        e.i = C.page.get(d.date);
+      }
+    });
+    L.sommes = toutes;
+    // chaque somme due cherche son paiement dans le grand livre, la plus ancienne d'abord ; un paiement ne sert qu'une fois
+    const sansAccent = (t) =>
+        String(t)
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[^a-z0-9 ]/g, (x) => (/[\u0300-\u036f]/.test(x) ? '' : ' ')),
+      sorties = L.lignes.filter((x) => x.c < 0 && 'DJP'.includes(x.compte[0])).sort((a, b) => a.vrai - b.vrai),
+      servies = new Set();
+    toutes
+      .filter((e) => !e.sans && !e.par && e.i - L.auj <= 20)
+      .sort((a, b) => a.i - b.i)
+      .forEach((e) => {
+        const noms = sansAccent(e.qui)
+          .split(' ')
+          .filter((t) => t.length > 3);
+        const lue = sorties.find((x) => x.o.lue === 'due:' + (e.id || e.nom));
+        const p =
+          lue ||
+          sorties.find((x) => {
+            if (servies.has(x) || x.o.lue || x.vrai < e.i - 20) return false;
+            const v = -x.c,
+              texte = sansAccent(x.o.lib + ' ' + (x.o.dit || '')).split(' '),
+              connu = (e.dette && x.compte[0] === 'P') || noms.some((t) => texte.includes(t));
+            return connu ? Math.abs(v - e.c) * 100 <= 3 * e.c : v === e.c && (e.c >= 10000 || e.c % 100 !== 0);
+          });
+        if (p) {
+          servies.add(p);
+          e.solde = e.vue = true;
+        }
+      });
+    const E = toutes.filter((e) => !e.solde && !e.sans);
+    // une date passée n'efface rien : une dette reste due, une charge attend 30 jours que la banque la montre
+    E.filter((e) => e.i <= L.auj && (e.dette || L.lue - e.i <= 30)).forEach((e) =>
+      poser(L.auj + 1, {genre: e.dette ? 'dette' : 'echeance', nom: e.nom, qui: e.qui, c: e.c, m: cur, retard: true, le: e.i})
+    );
     const fixes = (B.enveloppes || [])
       .filter((e) => e.type === 'fixe' && e.debut && !dejaCat.has(e.categorie))
       .map((e) => ({cat: e.categorie, c: centimes(e.budget), des: String(e.debut).slice(0, 7), jour: Math.round(+e.jour) || 5}));
+    // une enveloppe neuve se paie un jour où les banques travaillent
+    const auTravail = (m, jour) => {
+      let k = C.suivant(C.mois[m].premier + Math.min(Math.max(jour, 1), C.mois[m].nb) - 1);
+      while (k > C.mois[m].dernier || C.ferme[k]) k--;
+      return k;
+    };
     for (let i = C.mois[cur].premier; i < C.jours.length; i++) {
-      const {m, j, date} = C.jours[i],
-        M = C.mois[m],
-        est = (jour) => j === Math.min(Math.max(jour, 1), M.nb);
+      const {m} = C.jours[i],
+        M = C.mois[m];
       L.abos.forEach((r) => {
         if (m === cur && (r.statut === 'payé' || r.statut === 'pas vu')) return;
         if (m === cur && r.statut === 'imminent') {
-          if (i === L.auj) poser(i + 1, {genre: 'fixe', nom: r.cat, c: r.c, m: cur});
+          if (i === L.auj) poser(i + 1, {genre: 'fixe', nom: r.cat, c: r.c, m: cur, retard: true, le: r.tombe(m)});
           return;
         } // il est en retard : je l'attends demain
-        if (est(r.jour)) poser(i, {genre: 'fixe', nom: r.cat, c: r.c, m});
+        if (r.tombe(m) === i) poser(i, {genre: 'fixe', nom: r.cat, c: r.c, m});
       });
       fixes.forEach((f) => {
-        if (f.des <= M.nom && est(f.jour) && !E.some((e) => !e.dette && e.date.slice(0, 7) === M.nom && Math.abs(e.c - f.c) < 100))
-          poser(i, {genre: 'prevu', nom: f.cat, c: f.c, m});
+        if (
+          !(f.des <= M.nom && auTravail(m, f.jour) === i) ||
+          toutes.some((e) => !e.sans && !e.dette && e.date.slice(0, 7) === M.nom && Math.abs(e.c - f.c) < 100)
+        )
+          return;
+        if (i > L.auj) poser(i, {genre: 'prevu', nom: f.cat, c: f.c, m});
+        else if (L.lue - i <= 7 && !L.lignes.some((x) => x.cat === f.cat && x.c < 0 && -2 * x.c >= f.c && C.jours[x.vrai].m === cur))
+          poser(L.auj + 1, {genre: 'prevu', nom: f.cat, c: f.c, m, retard: true, le: i});
       });
       E.forEach((e) => {
-        if (e.date === date) poser(i, {genre: e.dette ? 'dette' : 'echeance', nom: e.nom, qui: e.qui, c: e.c, m});
+        if (i > L.auj && e.i === i) poser(i, {genre: e.dette ? 'dette' : 'echeance', nom: e.nom, qui: e.qui, c: e.c, m});
       });
     }
     L.duJour = (i) => (tombe.get(i) || []).reduce((s, x) => s + x.c, 0);
@@ -758,18 +1014,35 @@
       t = temoin || {},
       scen = t.scen || [],
       Q = L.regles.quotidien;
-    for (let i = L.auj + 1; i < L.paye; i++)
+    // je compte depuis un jour passé : ce qui est dû depuis le jour de paye se paie avec elle, pas avant
+    if (L.passe)
+      for (let i = L.auj + 1; i <= Math.max(L.auj + 1, L.paye - 1); i++) {
+        const J = L.tombe.get(i) || [],
+          tard = J.filter((x) => (x.le == null ? i : x.le) >= L.tient);
+        if (!tard.length) continue;
+        L.tombe.set(
+          i,
+          J.filter((x) => !tard.includes(x))
+        );
+        tard.forEach((x) => (x.retard = false));
+        L.tombe.set(L.paye, tard.concat(L.tombe.get(L.paye) || []));
+      }
+    for (let i = L.auj + 1; i <= Math.max(L.auj + 1, L.paye - 1); i++)
       (L.tombe.get(i) || []).forEach((x) => {
+        if (i >= L.paye && !x.retard) return; // la paye est pour demain : seul ce qui est en retard compte encore avant elle
         F.c += x.c;
         F.n++;
       });
     F.reste = L.solde - F.c;
     F.parJour = arrondi(F.reste, L.jours, t.parJour);
+    // le rythme d'un mois : un compteur lu à son début et au dernier jour connu ; avant le 5, le mois d'avant et celui d'encore avant
     const quot = (m) => Q.reduce((s, cat) => s + L.debit('D' + cat, m), 0),
-      av = L.moisCur - 1;
-    F.base = [quot(L.moisCur), L.habitude ? L.habitude(L.jours) : null, quot(av)];
+      vu = C.jours[L.muette ? L.lue : L.auj],
+      r1 = vu.j < 5 ? vu.m - 1 : vu.m,
+      av = r1 - 1;
+    F.base = [quot(r1), L.habitude ? L.habitude(L.jours) : null, quot(av)];
     F.rythme = [
-      arrondi(F.base[0], C.jours[L.auj].j, (scen[0] || {}).parJour),
+      arrondi(F.base[0], r1 === vu.m ? vu.j : C.mois[r1].nb, (scen[0] || {}).parJour),
       F.base[1] == null ? null : arrondi(F.base[1], L.jours, (scen[1] || {}).parJour),
       arrondi(F.base[2], C.mois[av].nb, (scen[2] || {}).parJour)
     ];
@@ -780,11 +1053,16 @@
   function avenir(L, B, temoin) {
     const C = L.C,
       t = temoin || {},
-      vie = (X) => (X ? X.dep - (X.groupes[L.plan.fixes] || 0) : 0),
-      c = L.moisCur;
+      su = L.muette ? L.lue : L.auj;
     L.vie = (B.enveloppes || []).filter((e) => e.type === 'variable').reduce((s, e) => s + centimes(e.budget), 0);
-    const jour = C.jours[L.auj].j;
-    L.vraie = arrondi((vie(L.mois[c - 1]) + vie(L.mois[c - 2])) * jour + vie(L.mois[c]) * C.mois[c].nb, 3 * jour, t.reel);
+    // ta vie courante, en vrai : chaque ligne du livre des 90 derniers jours connus, ramenée à un mois de 365,25 ÷ 12 jours
+    // (au vrai jour de chaque achat, pas au jour où la banque l'a rangé)
+    let v90 = 0;
+    const n90 = Math.min(90, su - Math.max(0, L.zero) + 1);
+    L.lignes.forEach((x) => {
+      if (x.vrai > su - n90 && x.vrai <= su && x.compte[0] === 'D' && L.plan.groupe(x.compte.slice(1)) !== L.plan.fixes) v90 -= x.c;
+    });
+    L.vraie = arrondi((v90 * 487) / 16, n90, t.reel);
     const f = L.fiche.hausse_train_de_vie_embauche,
       plus = f == null ? 30 : Math.round(+f * 100); // en centièmes
     const F = L.fin,
@@ -795,38 +1073,34 @@
     // jusqu'à la veille de la paye : ce qui tombe, et ton rythme réparti sur les jours qui restent
     const veille = L.paye - 1,
       pas = L.jours / Math.max(1, veille - L.auj),
-      total = L.habitude ? L.habitude(L.jours) : 0;
+      total = L.habitude ? L.habitude(L.jours) : 0,
+      depart = L.solde + L.cachees; // les payes que la banque muette me cache étaient prévues : je les compte dès demain
     let du = 0;
     for (let i = L.auj + 1; i <= veille; i++) {
       const k = i - L.auj;
       du += L.duJour(i);
-      A[i] = L.solde - du - F.rythme[0] * pas * k;
+      A[i] = depart - du - F.rythme[0] * pas * k;
       const conso = F.rythme[1] == null ? null : F.rythme[1] * L.jours;
-      D[i] = L.solde - du - (conso == null ? 0 : total > 0 ? (conso * L.habitude(k * pas)) / total : F.rythme[1] * pas * k);
+      D[i] = depart - du - (conso == null ? 0 : total > 0 ? (conso * L.habitude(k * pas)) / total : F.rythme[1] * pas * k);
     }
-    let a = F.arrivee[0],
-      b = F.arrivee[1] == null ? F.arrivee[0] : F.arrivee[1];
+    let a = F.arrivee[0] + L.cachees,
+      b = (F.arrivee[1] == null ? F.arrivee[0] : F.arrivee[1]) + L.cachees;
     // puis mois après mois : la paye arrive, les paiements tombent, la vie courante s'écoule ; on ferme au centime
     L.regle = []; // ce qui tombe dans chaque mois, par genre
     const arrive = Math.max(L.paye, L.auj + 1); // une paye attendue aujourd'hui et pas encore là : au plus tôt demain
     for (let m = L.moisPaye; m < C.mois.length; m++) {
       const M = C.mois[m],
         de = m === L.moisPaye ? arrive : M.premier,
-        jp = m === L.moisPaye ? arrive : Math.min(M.dernier, M.premier + Math.max(1, L.payeTard) - 1),
+        jp = m === L.moisPaye ? arrive : C.auRang(m, L.payeTard),
         nj = M.dernier - de + 1;
-      const g = {fixe: 0, prevu: 0, echeance: 0, dette: 0},
-        retard = [];
-      for (let i = M.premier; i < de; i++) if (i <= L.auj) (L.tombe.get(i) || []).forEach((x) => retard.push(x));
+      const g = {fixe: 0, prevu: 0, echeance: 0, dette: 0};
       const cher = M.nom >= L.embauche ? 100 + plus : 100,
         vA = L.vie * cher,
         vB = L.vraie * cher;
       let sorti = 0;
-      retard.forEach((x) => {
-        sorti += x.c;
-        g[x.genre] += x.c;
-      });
       for (let i = de; i <= M.dernier; i++) {
         (L.tombe.get(i) || []).forEach((x) => {
+          if (x.retard) return; // déjà retiré de ce qu'il te reste avant la paye
           sorti += x.c;
           g[x.genre] += x.c;
         });
@@ -849,10 +1123,11 @@
       L.regle[m] = g;
     }
     // combien tu peux dépenser par mois sans jamais passer sous 20 €, sur les 5 premiers mois : la plus petite des moyennes
-    let cumul = F.arrivee[0] - 2000,
+    let cumul = F.arrivee[0] + L.cachees - 2000,
       mieux = null;
     for (let k = 0; k < 5; k++) {
       const g = L.regle[L.moisPaye + k];
+      if (!g) break; // le calendrier s'arrête fin 2034
       cumul += g.paye - g.sorti;
       if (!mieux || cumul * mieux.n < mieux.v * (k + 1)) mieux = {v: cumul, n: k + 1, m: L.moisPaye + k};
     }
@@ -862,7 +1137,6 @@
   /* ---------- 15. ce que tu dois ---------- */
   function dettes(L, B) {
     const D = (L.dettes = new Map()),
-      E = (B.echeances || []).filter((e) => e.type === 'dette'),
       qui = (n) => {
         if (!D.has(n)) D.set(n, {reste: 0, rendu: 0});
         return D.get(n);
@@ -877,10 +1151,11 @@
         .trim();
       return n.charAt(0).toUpperCase() + n.slice(1);
     };
-    E.forEach((e) => {
-      const x = qui(e.beneficiaire || 'Autre');
-      if (e.statut === 'payé') x.rendu += centimes(e.montant);
-      else x.reste += centimes(e.montant);
+    L.sommes.forEach((e) => {
+      if (!e.dette || e.sans) return;
+      const x = qui(e.qui || 'Autre');
+      if (!e.solde) x.reste += e.c;
+      else if (!e.vue && e.par !== 'compte') x.rendu += e.c; // rendu sans passer par ton compte : aucune ligne ne le dira
     });
     L.comptes.forEach((y) => {
       if (y.genre === 'P')
@@ -986,6 +1261,12 @@
         mettre(f, a.grp[g] || 0, b.groupes[g] || 0, [m, 'groupe', g])
       );
     });
+    if (L.matins.length) {
+      f = famille('matins', 'Les soldes du matin', "ce que ta banque a dit chaque jour, et chaque ligne que j'y ai lue", 'or');
+      f.vide = false;
+      L.matins.forEach((x) => mettre(f, x.dit / 100, x.livre, ['solde', x.i]));
+      L.preuves.forEach((x) => mettre(f, true, x.bon, ['ligne', x.k], 't'));
+    }
     f = famille('clotures', 'Les fins de mois de ta banque', 'le livre tenu depuis le premier jour, contre ta banque', 'ciel');
     f.vide = false;
     L.clotures.forEach((x) => mettre(f, M.finMois[x.nom], x.livre, [x.m]));
@@ -1103,13 +1384,13 @@
     salaire: ['Ta dernière paye', 'La dernière paye reçue.', 'La dernière ligne du compte « Revenus » au-dessus de 300 €.'],
     paye: [
       'Ta prochaine paye',
-      'La date la plus tardive de tes 4 dernières payes.',
-      'Le jour compté autour du 1er du mois, sur un calendrier refait à la main.'
+      'Le rang le plus tardif de tes dernières payes, en jours ouvrés de ta banque.',
+      'Les jours ouvrés comptés un à un, sur un calendrier refait à la main avec ses jours fériés.'
     ],
     payeMin: [
       'Ta paye, au plus tôt',
-      'La date la plus précoce de tes 4 dernières payes.',
-      'Le jour compté autour du 1er du mois, sur un calendrier refait à la main.'
+      'Le rang le plus précoce de tes dernières payes, en jours ouvrés de ta banque.',
+      'Les jours ouvrés comptés un à un, sur un calendrier refait à la main avec ses jours fériés.'
     ],
     jours: ['Jours avant la paye', 'La différence entre deux dates.', 'Les pages du calendrier, comptées une à une.'],
     apayer: [
@@ -1123,8 +1404,8 @@
     vie: ['Tes enveloppes de vie courante', 'La somme de tes enveloppes.', 'La somme de tes enveloppes, en centimes.'],
     vraie: [
       'Ta vie courante, en vrai',
-      'La moyenne de tes deux derniers mois et du mois en cours.',
-      'Les mêmes trois mois, lus dans le grand livre.'
+      'Tes 90 derniers jours, ramenés à un mois.',
+      'Les mêmes 90 jours, relus ligne par ligne dans le grand livre.'
     ],
     tenable: [
       'Ce que tu peux dépenser par mois',
@@ -1133,7 +1414,7 @@
     ],
     serre: ['Le mois le plus serré', 'Celui qui décide de la limite.', 'Celui qui décide de la limite.']
   };
-  const RYTHME = ['au rythme de ce mois-ci', "comme d'habitude", 'au rythme du mois dernier'];
+  const RYTHME = ['au rythme de ton dernier mois', "comme d'habitude", "au rythme du mois d'avant"];
   function dire(J, f, k, d) {
     const L = J.livre,
       C = L.C,
@@ -1222,6 +1503,26 @@
           c[1] === 'nb'
             ? "Le nombre d'écritures dans les comptes de dépense."
             : 'Tous les compteurs de ce genre, lus en début et en fin de mois.'
+      };
+    }
+    if (f.id === 'matins') {
+      if (c[0] === 'solde')
+        return {
+          nom: 'Ton solde du matin, ' + jour(c[1]),
+          jour: C.jours[c[1]].date,
+          un: 'Le chiffre que ta banque a envoyé ce jour-là.',
+          deux: "Ton livre ce matin-là, moins les paiements par carte qu'elle n'avait pas encore passés."
+        };
+      const o = L.lues.lignes[c[1]];
+      return {
+        nom: o.libelle + ', ' + d.eur(o.montant) + ', ' + d.date(jour10(o.date)),
+        jour: jour10(o.date),
+        un: 'Lue dans ton solde du ' + d.date(jour10(o.vuLe)) + '.',
+        deux: String(o.reconnue).startsWith('reste')
+          ? 'La différence est la même, matin par matin.'
+          : String(o.reconnue).startsWith('paye')
+            ? 'Le montant et la date vont avec ta fiche de paye et le calendrier des banques.'
+            : 'Le montant et la date vont avec ce que tu devais payer.'
       };
     }
     if (f.id === 'clotures')
@@ -1408,6 +1709,7 @@
     const E = (L.enseignes = new Map());
     if (lireLibelle)
       L.lignes.forEach((x) => {
+        if (x.o.lue === 'reste') return; // parti sans détail : aucune enseigne
         const l = lireLibelle(x.o.lib) || {};
         if (!l.cle) return;
         x.cle = l.cle;
@@ -1436,7 +1738,8 @@
       reel: M.proj.reel,
       cloture: (m) => (rang.has(m) ? [M.traj.A[rang.get(m)], M.traj.B[rang.get(m)]] : null)
     };
-    const L = livre({brut: O.brut, envois: O.envois, banque: O.banque, jour: O.jour, regles: O.regles, dateDe: O.dateDe, temoin});
+    const lues = O.lues || (M.D && M.D.lues) || null,
+      L = livre({brut: O.brut, envois: O.envois, banque: O.banque, jour: O.jour, regles: O.regles, dateDe: O.dateDe, temoin, lues});
     enseignes(L, O.lireLibelle);
     const J = comparer(M, O.T, O.X, L);
     J.ms = Date.now() - t0;

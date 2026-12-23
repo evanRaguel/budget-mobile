@@ -17,10 +17,11 @@
    --envois <dossier> : compte aussi les envois pas encore intégrés (fichiers envois/*.json du dépôt privé), exactement comme la page
               (dépenses en attente, annulations, catégories, soldes saisis…). Sert à la réponse rapide. Jamais avec --resume : le widget
               rejoue lui-même ces envois.
-   --resume : SEULEMENT le résumé lu par le widget iPhone (resume.json du dépôt privé) : les chiffres d'« Aujourd'hui » pour aujourd'hui et pour
-              demain (la page rouverte avec today_override = demain), les alertes non lues et les notifications à envoyer, plus (v 2) de quoi
-              refaire au centime ce que fait la page avec les envois pas encore intégrés : traites, quotidien, mois_clos, prov, banque_recente,
-              provisoires, et pour chaque jour jour + rythme.base (widget/budget-widget.js, fonction ajuste).
+   --resume : SEULEMENT le résumé lu par le widget iPhone (resume.json du dépôt privé), fabriqué par moteur/resume.js : les chiffres et les
+              notifications d'aujourd'hui et des sept jours suivants, les alertes non lues, et de quoi refaire au centime ce que fait la page
+              avec une dépense pas encore intégrée : traites, quotidien, mois_clos, prov, banque_recente, provisoires, lues
+              (widget/budget-widget.js, fonction ajuste). La page pose à côté son propre résumé (widget.json) dès qu'Evan y change quelque
+              chose : ne pas y toucher, le widget l'ignore dès que data.json est refait.
    À côté de data.json (dépôt privé), capteurs/ (ce que le robot du matin a lu) et reglages.json (ce qu'Evan a coché ou écarté) sont pris
    en compte tout seuls, comme sur la page. --capteurs <dossier> : les prendre ailleurs.
    Le dossier du site contient index.html et app.js ; data.json est écrit par tools/build.py … - - <email> --plain data.json
@@ -55,8 +56,8 @@ const html = fs.readFileSync(path.join(site, 'index.html'), 'utf8').replace(/<sc
 const donnees = fs.readFileSync(plainf, 'utf8');
 JSON.parse(donnees); // data.json illisible → arrêt tout de suite
 let app = fs.readFileSync(path.join(site, 'app.js'), 'utf8');
-// la prévision des dépenses (chargée avant app.js, comme dans la page)
-const previsionF = path.join(site, 'moteur', 'prevoir.js'), previsionC = fs.existsSync(previsionF) ? fs.readFileSync(previsionF, 'utf8') : '';
+// les noms de commerçants et la prévision des dépenses (chargés avant app.js, comme dans la page)
+const avant = ['marchands.js', 'prevoir.js'].map((f) => path.join(site, 'moteur', f)).filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, 'utf8'));
 const erreurs = [];
 // envois pas encore intégrés : mis dans la mémoire de la page comme s'ils venaient de partir de cet appareil (la page les applique au premier rendu)
 const envoisLus = !envoisDir ? [] : fs.readdirSync(envoisDir).filter((f) => /\.json$/.test(f) && !/^ping-/.test(f)).sort().map((f) => {
@@ -76,13 +77,13 @@ function ouvrir(texte) {
   w.NEO = {capteur};
   if (reglages) w.localStorage.setItem('budget-reg', JSON.stringify(reglages));
   if (envoisLus.length) w.localStorage.setItem('budget-ev', JSON.stringify(envoisLus.map((e) => Object.assign({}, e, {sent: true}))));
-  if (previsionC) w.eval(previsionC);
+  avant.forEach((c) => w.eval(c));
   w.eval(app);
   return w;
 }
 const w = ouvrir(donnees);
 // moteur/*.js, plus.js et plus4.js : les mêmes analyses que la page (chiffres du dehors, nouvelles, pistes d'argent, abonnements, frais, dates, relevé)
-[path.join('moteur', 'pistes.js'), path.join('moteur', 'appels.js'), path.join('moteur', 'mesures.js'), path.join('moteur', 'fil.js'), path.join('moteur', 'matin.js'), 'plus.js', 'plus4.js'].forEach((f) => { const p = path.join(site, f); if (fs.existsSync(p)) { try { w.eval(fs.readFileSync(p, 'utf8')); } catch (e) { erreurs.push(f + ' : ' + e.message); } } });
+[path.join('moteur', 'pistes.js'), path.join('moteur', 'appels.js'), path.join('moteur', 'mesures.js'), path.join('moteur', 'fil.js'), path.join('moteur', 'matin.js'), path.join('moteur', 'resume.js'), 'plus.js', 'plus4.js'].forEach((f) => { const p = path.join(site, f); if (fs.existsSync(p)) { try { w.eval(fs.readFileSync(p, 'utf8')); } catch (e) { erreurs.push(f + ' : ' + e.message); } } });
 
 /* ---------- deux moteurs, un verdict ----------
    Le deuxième moteur de la page (moteur/juge.js) refait les chiffres du premier d'une autre façon : comptabilité en partie double, en centimes,
@@ -104,6 +105,19 @@ function deuxMoteurs(M) {
     if (J.ko) w.JUGE.enqueter(J).slice(0, 3).forEach((p) => suspects.push({genre: p.genre, montant: p.c / 100, operation: p.ligne ? {date: p.ligne.o.date, libelle: p.ligne.o.lib, categorie: p.ligne.cat} : null}));
     return {compares: J.n, desaccords: J.ko, exemples, suspects: J.ko ? suspects : undefined};
   } catch (e) { return {erreur: 'le deuxième moteur est tombé en panne : ' + e.message}; }
+}
+
+/* ---------- ce que la page a compris sans que la banque le détaille ----------
+   Quand la banque n'envoie que son solde, la page reconnaît chaque matin ce qui est parti (prélèvement habituel, somme à payer, paye).
+   Ces lignes se refont à chaque calcul : l'agent les lit pour répondre et pour ne pas crier à l'écart, il ne les écrit jamais dans la base. */
+function luDansLeSolde(M) {
+  const L = M.lues || {}, lignes = ((M.D.lues || {}).lignes || []).map((x) => ({date: x.date, vu_le: x.vuLe, quoi: x.libelle, montant: x.montant, categorie: x.categorie, reconnue: x.reconnue === 'reste' ? null : x.reconnue}));
+  return lignes.length ? {depuis: L.depuis, jusqu_au: L.au, lignes, depense_sans_detail: L.sans, recu_sans_detail: L.recu} : undefined;
+}
+// les sommes à payer que la page a barrées seule. operation : celle de la base, à noter sur l'échéance ; null : lue dans le solde, rien à écrire
+function echeancesVues(M) {
+  const L = Array.from(M._reglees || []).filter(([e]) => e.vueParMoi).map(([e, o]) => ({id: e.id, quoi: w.BUDGET.nomDu(e), montant: e.montant, payee_le: o.date, operation: o.reconnue ? null : o.id}));
+  return L.length ? L : undefined;
 }
 
 /* ---------- le tri que l'agent peut faire seul ----------
@@ -157,64 +171,22 @@ function presse(M) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ---------- résumé pour le widget iPhone (resume.json) ----------
-   Les chiffres sont ceux de la carte « Ta fin de mois, en vrai » de l'onglet Aujourd'hui, calculés par app.js :
-   aujourd'hui, et demain (la page rouverte avec today_override = demain, comme si Evan l'ouvrait demain avec les mêmes données),
-   pour que le widget et le briefing de 7 h montrent le bon jour même avant la mise à jour de 8 h 27. */
-function jourResume(M) {
-  const F = M.fdm, B = w.BUDGET, S = B.suites ? B.suites(M) : null, s0 = (S && (F.scen || []).find((s) => s.id === 'hab')) || (F.scen || [])[0] || null;
-  // le point le plus bas de chaque suite possible d'ici la paye, en centimes : le widget recompte les chances après une dépense dictée
-  const marges = S ? S.vie.map((l) => { let m = Infinity; for (let t = 0; t <= S.fin(0); t++) m = Math.min(m, S.connu[t] - l[t]); return Math.floor(m * 100 + 1e-6); }).sort((a, b) => a - b) : null;
-  const part = marges ? marges.filter((x) => x < 0).length / marges.length : null;
-  const etat = F.reste < 0 ? 'rouge' : part != null ? (part <= B.SUR ? 'vert' : part <= 0.35 ? 'orange' : 'rouge') : s0 && s0.soldePaye < 0 ? 'rouge' : s0 && s0.soldePaye < 30 ? 'orange' : 'vert';
-  const r0 = (M.rythme || []).find((r) => s0 && r.id === s0.id) || null;
-  return {date: M.today, jour: M.day, solde: M.solde, solde_banque: M.soldeBanque, solde_date: M.soldeDate,
-    a_payer: F.tot, reste: F.reste, jours: F.jours, par_jour: F.parJour, paye: M.payDate, paye_au_plus_tot: M.payDateMin,
-    // base = dépenses du quotidien du mois (la page en tire le rythme) : le widget y ajoute les dépenses dictées pas encore intégrées
-    rythme: s0 ? {id: s0.id, nom: s0.nom, par_jour: s0.parJour, a_la_paye: s0.soldePaye, base: r0 && s0.id !== 'hab' ? r0.base : null} : null, etat,
-    risque: marges ? {part, marges} : null,
-    prochains: (F.list || []).slice(0, 6).map((o) => ({date: o.date, quoi: o.label, montant: o.montant}))};
-}
-async function modeleDu(jour) {
-  const D2 = JSON.parse(donnees); D2.today_override = jour;
-  const w2 = ouvrir(JSON.stringify(D2));
-  for (let i = 0; i < 100 && !w2.__M; i++) await sleep(100);
-  const M2 = w2.__M; w2.close();
-  return M2;
-}
+   La fabrique est celle de la page (moteur/resume.js) : les chiffres de « Maintenant » calculés par app.js, aujourd'hui et chacun des
+   sept jours suivants (comme si Evan ouvrait la page ces jours-là avec les mêmes données). Le widget et le briefing de 7 h montrent donc
+   le bon jour avant la mise à jour de 8 h 27, et même si cet agent ne passe plus pendant une semaine. */
+const JOURS_D_AVANCE = 7;
 async function resume(M) {
-  const B = w.BUDGET, eur = B.eur, fj = B.fj, F = M.fdm;
-  const demain = B.addDays(M.today, 1);
-  const jours = [jourResume(M)];
-  const M2 = await modeleDu(demain);
-  if (M2 && M2.today === demain) jours.push(jourResume(M2));
-  const rang = {urgent: 0, attention: 1, info: 2};
-  const alertes = (M.D.alertes || []).filter((a) => a && !a.lu && a.message)
-    .sort((a, b) => (rang[a.niveau] ?? 3) - (rang[b.niveau] ?? 3) || String(b.date || '').localeCompare(String(a.date || '')))
-    .slice(0, 3).map((a) => ({id: a.id || '', niveau: a.niveau || 'info', date: a.date || '', message: String(a.message)}));
-  // notifications : chaque id n'est envoyé qu'une fois par le widget
-  const slug = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
-  const notifs = [];
-  const sal = M.ops.filter((o) => o.k === 'revenu' && (o.cat === 'Revenus' || o.cat === 'Salaire') && o.montant > 300);
-  const ds = sal.length ? sal[sal.length - 1] : null;
-  if (ds && ds.date >= B.addDays(M.today, -2) && ds.date <= M.today) notifs.push({id: 'paye-' + ds.date, titre: 'Paye arrivée : ' + eur(ds.montant), texte: 'Reçue le ' + fj(ds.date) + '. Ton plan de la paye est dans ta page.'});
-  if (M.solde < 100) notifs.push({id: 'solde-bas-' + (M.soldeDate || M.today), titre: 'Solde sous 100 € : ' + eur(M.solde), texte: 'Sur ton compte le ' + fj(M.soldeDate || M.today) + '. Pour vivre jusqu’à la paye : ' + eur(F.reste) + '.'});
-  if (F.reste < 0) notifs.push({id: 'reste-negatif-' + M.today, titre: 'Tu ne tiens pas jusqu’à la paye', texte: 'Une fois payé ce qui doit tomber, il manque ' + eur(-F.reste) + ' d’ici le ' + fj(M.payDate) + '.'});
-  (F.list || []).filter((o) => o.date === demain && (o.montant >= 20 || o.type === 'dette' || o.type === 'echeance'))
-    .forEach((o) => notifs.push({id: 'demain-' + o.date + '-' + slug(o.label), titre: 'Demain : ' + o.label, texte: eur(o.montant) + ' doivent passer demain. C’est déjà compté dans ton reste (' + eur(F.reste) + ').'}));
-  alertes.filter((a) => a.niveau === 'urgent').forEach((a) => notifs.push({id: 'alerte-' + (a.id || slug(a.message)), titre: 'Alerte de ton agent', texte: a.message.length > 220 ? a.message.slice(0, 219) + '…' : a.message}));
-  // de quoi refaire au centime ce que fait la page avec les envois pas encore intégrés (appliquer + dedupProvisoires + rythmes)
-  const T = M.D.transactions || [], n = B.n;
-  const estProv = (t) => t.source === 'page' || t.provisoire;
-  const banque_recente = T.filter((t) => !estProv(t) && String(t.date || '') >= B.addDays(M.today, -45))
-    .map((t) => ({date: String(t.date).slice(0, 10), montant: n(t.montant)}));
-  const provisoires = T.filter(estProv).map((t) => ({id: t.id || '', date: String(t.date || '').slice(0, 10), montant: n(t.montant), categorie: t.categorie || 'À identifier'}));
-  const prov = M.audit && M.audit.explique ? {mode: 'audit'} : {mode: 'solde', depuis: String(M.soldeDate || '').slice(0, 10)};
+  const B = w.BUDGET, R = w.RESUME;
+  const jours = [R.jour(M)];
+  for (let k = 1; k <= JOURS_D_AVANCE; k++) jours.push(R.jour(B.modeleLe(B.addDays(M.today, k))));
+  // celles qui servent encore : ni lues, ni dépassées, ni réglées (app.js, alertesUtiles)
+  const alertes = M.alertes.slice(0, 3).map((a) => ({id: a.id || '', niveau: a.niveau || 'info', date: a.date || '', message: String(a.message)}));
+  // ce qui doit sonner aujourd'hui, une seule fois chaque (la version 2 du widget lit celles-ci, la version 3 celles de jours[].notifs)
+  const notifs = jours[0].notifs;
   // ce que je prévois aujourd'hui, écrit avant de connaître la suite : le robot du matin le range dans capteurs/previsions.json
   const prevision = M.prev ? {date: M.today, h: [7, 14, 30].map((h) => { const b = M.prev.bande(h); return {h, lo: r2(b.lo), me: r2(b.me), hi: r2(b.hi)}; })} : null;
-  return {v: 2, genere: M.D.generated_at || '', calcule: new Date().toISOString(), page: 'https://evanraguel.github.io/budget-mobile/',
-    prevision, jours, alertes, notifs, categories: B.categories(M.D).filter((c) => (B.PROJETS || []).indexOf(c) < 0),
-    quotidien: B.QUOTIDIEN.slice(), traites: (M.D.inbox_traites || []).slice(-300), mois_clos: (M.D.historique || []).map((h) => String(h.mois)),
-    prov, banque_recente, provisoires};
+  return Object.assign({v: 3, genere: M.D.generated_at || '', calcule: new Date().toISOString(), page: 'https://evanraguel.github.io/budget-mobile/',
+    prevision, jours, alertes, notifs, categories: B.categories(M.D).filter((c) => (B.PROJETS || []).indexOf(c) < 0)}, R.rejeu(M));
 }
 const txt = (id) => { const el = w.document.getElementById(id); return el ? el.textContent.replace(/\s+/g, ' ').trim() : ''; };
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -238,11 +210,14 @@ const r2 = (x) => Math.round(x * 100) / 100;
     envois_comptes: envoisDir ? (M.D.events || []).map((e) => ({id: e.id, type: e.type, at: e.at, data: e.data, appareil: e.appareil || ''})) : undefined,
     solde: M.solde, solde_date: M.soldeDate, solde_banque: M.soldeBanque, saisi_sur_la_page_pas_encore_a_la_banque: M.provisoire,
     audit_au_centime: M.audit ? {base: M.audit.baseMois + ' : ' + M.audit.base, operations_depuis: M.audit.nb, solde_calcule: M.audit.calcule, solde_banque: M.audit.banque, date_banque: M.audit.date, ecart: M.audit.ecart, explique: M.audit.explique, pas_encore_debitees: (M.audit.attente || []).map((t) => ({date: t.date, libelle: t.libelle, montant: t.montant}))} : null,
-    paye: {date: M.payDate, au_plus_tot: M.payDateMin, jours: M.joursAvantPaye, salaire_prevu: M.salaire},
-    a_payer_avant_la_paye: (M.fdm.list || []).map((o) => ({date: o.date, quoi: o.label, montant: o.montant, sur: !!o.sure})),
+    paye: {date: M.payDate, au_plus_tot: M.payDateMin, jours: M.joursAvantPaye, salaire_prevu: M.salaireMois(M.payMois), attendue_depuis_le: M.payAttendue ? M.payPrevue : undefined},
+    banque_muette: M.vieux ? {dernier_jour_montre: M.vuLe, jours: M.sansNouvelles, une_paye_a_pu_arriver: !!M.aveugle} : undefined,
+    a_payer_avant_la_paye: (M.fdm.list || []).map((o) => ({date: o.retard ? o.prevu : o.date, quoi: o.label, montant: o.montant, sur: !!o.sure, pas_encore_passe: o.retard || undefined})),
     total_a_payer_avant_la_paye: M.fdm.tot,
     reste_pour_vivre_jusqu_a_la_paye: M.fdm.reste,
     par_jour_jusqu_a_la_paye: M.fdm.parJour,
+    lu_dans_le_solde: luDansLeSolde(M),
+    echeances_vues_payees: echeancesVues(M),
     arrivee_a_la_paye_selon_rythme: (M.fdm.scen || []).map((s) => ({rythme: s.nom, par_jour: s.parJour, solde_le_jour_de_la_paye: s.soldePaye})),
     plan_5_mois: {
       vie_courante_tenable_par_mois: M.plan.base.v, mois_qui_decide: M.plan.base.worst,

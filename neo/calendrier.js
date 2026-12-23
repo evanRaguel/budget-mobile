@@ -66,7 +66,7 @@
     X.L.forEach((x) => {
       if (x.j < j0) j0 = x.j;
     });
-    const j1 = H.num(M.today);
+    const j1 = H.num(M.connuLe); // au-delà, un carreau vide voudrait dire « rien vu », pas « rien dépensé »
     for (let j = j0; j <= j1; j++) J.push({j, L: null, v: 0, n: 0, solde: NEO.T.A[j - NEO.T.d0]});
     F.liste('per').forEach((x) => {
       const d = J[x.j - j0];

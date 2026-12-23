@@ -50,6 +50,7 @@
       jours: F.jours,
       parJour: F.parJour,
       paye: M.payDate,
+      mois: M.payMois, // de quel mois est la paye attendue : sa date, elle, bouge tant qu'elle tarde
       banque: M.audit ? M.audit.banque : null,
       ops: avecCles(M.ops.filter((o) => o.date >= d0)).map(([k, o]) => [k, o.date, o.montant]),
       al: W.actifs.filter((x) => x.niveau !== 'bien').map((x) => [x.id, sansBalise(x.titre)]),
@@ -120,7 +121,7 @@
       dS: b.r2(M.solde - R.solde),
       dT: b.r2(F.tot - R.tot),
       jours: num(M.today) - num(R.jour),
-      meme: M.payDate === R.paye
+      meme: R.mois ? M.payMois === R.mois : M.payDate === R.paye
     };
     X.autres = b.r2(X.dS - S(neuves));
     X.pris = b.r2(R.reste - F.reste);
@@ -176,7 +177,12 @@
           : 'Ta limite ' + (F.parJour > R.parJour ? 'monte' : 'descend') + ' de ' + P(R.parJour) + ' à ' + P(F.parJour) + ' par jour.';
     if (!X.meme) return ['Nouvelle paye, nouveau départ : ' + P(F.reste) + " jusqu'au " + b.fj(M.payDate) + '.', 'bien'];
     if (F.reste < 0)
-      return ['Il te manque maintenant ' + P(-F.reste) + ' pour arriver à la paye. À ta dernière visite : ' + P(R.reste) + '.', 'mal'];
+      return [
+        (M.payJour ? b.manque(M).dire(P(-F.reste)) : 'Il te manque maintenant ' + P(-F.reste) + ' pour arriver à la paye.') +
+          (R.reste < 0 ? ' À ta dernière visite, il manquait ' + P(-R.reste) : ' À ta dernière visite, il te restait ' + P(R.reste)) +
+          '.',
+        'mal'
+      ];
     if (j < 1)
       return X.pris > 0.004
         ? [

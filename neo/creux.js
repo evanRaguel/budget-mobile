@@ -146,6 +146,11 @@
   NEO.creux = {
     lire,
     ouvrir: (id) => {
+      if (NEO.M.aveugle) {
+        // tant que je ne vois pas ton compte, ce creux serait inventé : la seule chose utile est ton solde
+        NEO.phrase.ouvrir('solde ');
+        return true;
+      }
       const f = NEO.futurs.liste().find((x) => x.id === id) || defaut(),
         C = lire(f);
       if (!C) {
@@ -159,6 +164,7 @@
     },
     // la phrase courte, pour les écrans qui affichent le grand chiffre de 2034
     phrase: (f, jusque) => {
+      if (NEO.M.aveugle) return {C: null, muet: true, t: 'Calculé depuis ton solde du ' + B().fj(NEO.M.vuLe) + ' : donne-moi le nouveau'};
       const C = lire(f || defaut(), jusque);
       return C
         ? {

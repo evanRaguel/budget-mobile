@@ -468,19 +468,18 @@
             {m: 'chapitre epoque', v: () => P0(x.dep), w: 4}
           )
         );
-    (M.D.echeances || []).forEach((x) => {
-      const d = String(x.date).slice(0, 10),
-        i = T.idx(d);
-      if (d >= M.today && x.statut !== 'payé' && i != null) {
-        const o = (T.obl[i] || []).find((y) => Math.abs(y.montant - b.n(x.montant)) < 0.005);
-        plus(
-          'due',
-          x.objet || x.beneficiaire,
-          'Le ' + b.fj(d) + ', ' + dansJours(d),
-          o ? () => NEO.ficheEcheance(o, i) : () => NEO.ACTES.jour({dataset: {j: d}}),
-          {m: 'echeance ' + (x.beneficiaire || ''), v: () => P(b.n(x.montant)), w: 5}
-        );
-      }
+    b.dues(M).forEach((u) => {
+      const x = u.e,
+        i = T.idx(u.d);
+      if (i == null) return;
+      const o = (T.obl[i] || []).find((y) => y.e === x) || (T.obl[i] || []).find((y) => Math.abs(y.montant - u.v) < 0.005);
+      plus(
+        'due',
+        x.objet || x.beneficiaire,
+        u.retard ? b.quandDu(M, x).replace(/^./, (c) => c.toUpperCase()) : 'Le ' + b.fj(u.d) + ', ' + dansJours(u.d),
+        o ? () => NEO.ficheEcheance(o, i) : () => NEO.ACTES.jour({dataset: {j: u.d}}),
+        {m: 'echeance ' + (x.beneficiaire || ''), v: () => P(u.v), w: 5}
+      );
     });
     M.dettes.list.forEach((x, k) =>
       plus('dette', x.nom, x.reste > 0 ? 'À rendre' : 'Dette soldée', () => NEO.ficheDette(k), {
@@ -490,7 +489,7 @@
       })
     );
     M.rec.forEach((r) =>
-      plus('abo', r.libelle, 'Abonnement, vers le ' + r.jour, () => NEO.ficheAbonnement(r), {
+      plus('abo', r.libelle, 'Abonnement, ' + b.quandRec(r, 1), () => NEO.ficheAbonnement(r), {
         m: 'abonnement ' + r.cat,
         v: () => P(r.montant),
         w: 5

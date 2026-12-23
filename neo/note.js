@@ -319,12 +319,16 @@
       b0 = M.prev.bande(14),
       su = M.prev.prevus(M.prev.auj, 14),
       b = {lo: b0.lo + su, me: b0.me + su, hi: b0.hi + su},
-      fin = B().addDays(M.today, 14);
+      fin = B().addDays(M.connuLe, 14);
     let h = '<h3>Celles que tu pourras vérifier</h3>';
     h +=
-      '<p class="n-note">Aujourd\'hui, je dis : d\'ici le ' +
+      '<p class="n-note">' +
+      (M.vieux ? 'Le ' + B().fj(M.vuLe) + ', je disais : ' : "Aujourd'hui, je dis : ") +
+      "d'ici le " +
       B().fj(fin) +
-      ', tu dépenseras entre ' +
+      ', tu dépense' +
+      (M.vieux ? 'rais' : 'ras') +
+      ' entre ' +
       P0(Math.max(0, b.lo)) +
       ' et ' +
       P0(b.hi) +

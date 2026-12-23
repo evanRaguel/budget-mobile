@@ -25,7 +25,11 @@
     const M = NEO.M;
     if (TM === M && T0) return T0;
     window.TRIEUR.brancher(window.MARCHANDS);
-    T0 = window.TRIEUR.modele(M.ops, M.D.connaissances);
+    // les lignes lues dans ton solde n'ont pas les mots de ta banque : il n'y a rien à y apprendre
+    T0 = window.TRIEUR.modele(
+      M.ops.filter((o) => !o.reconnue),
+      M.D.connaissances
+    );
     TM = M;
     return T0;
   };
@@ -69,17 +73,18 @@
   };
 
   /* ---------- lire la phrase ---------- */
-  // la règle est celle du moteur : même montant, de la veille à quatre jours après
+  // la règle est celle du moteur : même montant, de la veille à quatre jours après.
+  // Une ligne lue dans ton solde ne compte pas : ce que tu dis prend justement sa place.
   function dejaVu(z, pris) {
     const M = NEO.M,
       b = B(),
       a = b.addDays(z.date, -1),
       f = b.addDays(z.date, 4);
-    const L = M.ops.filter((o) => o.montant < 0 && Math.abs(o.montant + z.montant) < 0.005 && !pris.has(o));
-    const banque = L.filter((o) => !o.dictee && o.date >= a && o.date <= f).sort(
+    const L = M.ops.filter((o) => !o.reconnue && o.montant < 0 && Math.abs(o.montant + z.montant) < 0.005 && !pris.has(o));
+    const banque = L.filter((o) => !o.dictee && !o.vue && o.date >= a && o.date <= f).sort(
       (x, y) => Math.abs(b.diffDays(x.date, z.date)) - Math.abs(b.diffDays(y.date, z.date))
     )[0];
-    const note = L.find((o) => o.dictee && o.date === z.date && (z.cat === IN || o.cat === z.cat)),
+    const note = L.find((o) => (o.dictee || o.vue) && o.date === z.date && (z.cat === IN || o.cat === z.cat)),
       o = banque || note;
     if (!o) return null;
     pris.add(o);
@@ -241,10 +246,11 @@
     if (R.genre === 'solde') {
       const v = R.achats[0].montant,
         A = window.BUDGET_PLUS4_API,
-        r = A.comparerSolde(NEO.M, v);
+        // relire tes comptes demande un instant : j'attends que tes doigts s'arrêtent
+        r = I.vif ? null : A.comparerSolde(NEO.M, v);
       return (
         '<div class="ph-dit"><p>' +
-        A.phraseComparaison(r, v) +
+        (I.vif ? 'Je compare avec tes comptes…' : A.phraseComparaison(r, v)) +
         '</p><div class="d-boutons"><button type="button" class="d-bt fort" data-act="ph-solde">Enregistrer ce solde</button></div></div>'
       );
     }
@@ -323,12 +329,15 @@
     let h = '';
     if (I.s.fait && Date.now() - I.s.fait.at < 60000)
       h +=
-        '<div class="ph-fait" role="status">' +
+        '<div class="ph-fait' +
+        (I.s.fait.lues ? ' ph-long' : '') +
+        '" role="status">' +
         NEO.svg(NEO.IC.ok, 20) +
         '<span>' +
         I.s.fait.t +
         '</span>' +
         (I.s.fait.ids.length ? '<button type="button" data-act="ph-defaire">Annuler</button>' : '') +
+        (I.s.fait.lues ? '<button type="button" data-act="lue-ouvrir">Dire ce que c\'était</button>' : '') +
         '</div>';
     if (I.o.court) return h;
     if (!I.s.texte.trim()) {
@@ -393,6 +402,7 @@
     }
     if (!vif) I.s.effet = R && R.bons.length ? apres(R) : null;
     else if (!R || !R.bons.length) I.s.effet = null;
+    I.vif = !!vif;
     I.t.innerHTML = ticket(I);
     if (R) R.achats.forEach((z) => I.s.vues.add(z.cle));
     else I.s.vues.clear();
@@ -417,7 +427,7 @@
       x.addEventListener('change', () => prix(I, x));
     });
     clearTimeout(I.h);
-    if (vif && R && R.bons.length)
+    if (vif && R && (R.bons.length || R.genre === 'solde'))
       I.h = setTimeout(() => {
         if (vivants.has(I) && I.el.isConnected && !(I.el.querySelector('.ph-man input') === document.activeElement)) maj(I);
       }, 260); // l'effet se recalcule quand tes doigts s'arrêtent
@@ -604,6 +614,12 @@
   let choisir = null;
   NEO.choisirPoste = (o, f) => {
     choisir = f;
+    // dans une fiche déjà ouverte, le choix se déplie sur place
+    if (o.dans) {
+      o.dans.innerHTML = NEO.postes(o.liste, o.actuel);
+      o.dans.scrollIntoView({block: 'nearest'});
+      return;
+    }
     NEO.feuille({
       titre: o.titre || 'Quel poste ?',
       id: 'postes',
@@ -805,7 +821,16 @@
         I.q.value = '';
         grandir(I);
       }
-      I.s.fait = {at: Date.now(), t: 'Solde enregistré : ' + P(v) + '. Ta page repart de ce chiffre.', ids: []};
+      I.s.fait = {
+        at: Date.now(),
+        t:
+          'Solde enregistré : ' +
+          P(v) +
+          '. ' +
+          (r && r.neuves && r.neuves.length ? window.BUDGET_PLUS4_API.phraseComparaison(r, v) : 'Ta page repart de ce chiffre.'),
+        ids: [],
+        lues: r && (r.neuves || []).some((o) => o.reconnue === 'reste' && o.montant < 0)
+      };
       tous();
       await p;
     }
@@ -916,12 +941,12 @@
         R.achats.every((z) => z.montant > 0 && z.mots.length > 0 && z.mots.length <= 5 && !z.futur)
       );
     },
-    ouvrir: (t) => {
+    ouvrir: (t, o) => {
       NEO.feuille({
-        titre: 'Noter une dépense',
+        titre: (o && o.titre) || (/^\s*solde\b/i.test(t || '') ? 'Donner mon solde' : 'Noter une dépense'),
         id: 'phrase',
         classe: 'n-ph',
-        html: '<div class="ph-ici"></div>',
+        html: (o && o.note ? '<p class="n-note">' + o.note + '</p>' : '') + '<div class="ph-ici"></div>',
         apres: (z) => {
           const I = monter(z.querySelector('.ph-ici'), {fiche: 1, texte: t || ''});
           if (I.q) {

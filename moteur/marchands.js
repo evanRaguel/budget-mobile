@@ -497,6 +497,13 @@
     }
     return t;
   }
-  const api = {lire, sansVille, apprendre, ajouter, classer, evaluer, configurer, villes: () => VILLES, nu, joli};
+  // un texte qui commence par le nom d'une enseigne ou d'une ville : ce nom garde sa majuscule, même au milieu d'une phrase
+  const COMMUNS = /^(Magasin|Remboursement|Station|Total$)/;
+  function propre(texte) {
+    const t = String(texte);
+    return NOMS.concat(LOCAUX).some(([, n]) => !COMMUNS.test(n) && debute(t, n)) || VILLES.some((v) => debute(t, v.nom));
+  }
+  const debute = (t, n) => n.length > 2 && t.indexOf(n) === 0 && !/[A-Za-zÀ-ÿ]/.test(t.charAt(n.length));
+  const api = {lire, sansVille, propre, apprendre, ajouter, classer, evaluer, configurer, villes: () => VILLES, nu, joli};
   return api;
 });

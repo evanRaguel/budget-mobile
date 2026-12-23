@@ -371,7 +371,7 @@
         apres = J[i - 1] + 1;
       }
     const iso = window.TEMPS.iso,
-      sans = T.d0 + T.auj - L[0].j + 1 - J.length;
+      sans = T.d0 + T.vu - L[0].j + 1 - J.length;
     ajouter(
       trou < 4
         ? null

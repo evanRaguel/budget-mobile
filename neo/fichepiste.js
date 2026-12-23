@@ -88,7 +88,7 @@
     return (
       (s.min ? TEMPS(s.min) + ', ' : '') +
       (s.prevu > t ? 'à partir du ' + b.fj(s.prevu) : 'dès maintenant') +
-      (s.limite && s.limite >= t ? ', avant le ' + b.fj(s.limite) : '')
+      (s.limite ? ', avant le ' + b.fj(s.limite) : s.tard ? '. Il fallait le faire avant le ' + b.fj(s.tard) + ' : essaie quand même' : '')
     );
   }
   const lien = (h, t, fort, ext) =>

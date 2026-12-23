@@ -160,11 +160,12 @@
       jourDit(t) +
       '</span></p>' +
       '<p class="w-chance">' +
-      maj(B().chances(r)) +
-      " d'être sous zéro.</p>" +
+      (t === 0 && NEO.M.payJour && NEO.M.fdm.reste < 0
+        ? maj(B().risqueDit(NEO.M, r)) + '.</p>'
+        : maj(B().chances(r)) + " d'être sous zéro.</p>") +
       '<p class="w-entre">' +
       (t === 0
-        ? P(S.connu[0]) + ' sur ton compte en ce moment.'
+        ? P(NEO.M.solde) + ' sur ton compte en ce moment.'
         : 'Sans doute entre ' + P(b.lo, {rond: 1}) + ' et ' + P(b.hi, {rond: 1}) + '.') +
       (paye ? '<br>Ta paye arrive : ' + P(-paye.montant, {rond: 1}) + '.' : '') +
       (dus.length
@@ -225,7 +226,16 @@
       ef = S.effort(0, 0, B().SUR),
       pres = Math.abs(Z.f - 1) < 0.012;
     const a = pres ? "Comme d'habitude, " + P(v) + ' par jour' : 'À ' + P(v) + ' par jour';
-    const b = B().sousZero(r, 1) + ' au moins une fois avant ta paye du ' + B().fj(M.payDate);
+    if (F.reste < 0)
+      return (
+        '<b>' +
+        a +
+        '</b>, ' +
+        B().risqueDit(M, r, 1) +
+        '. ' +
+        (M.payJour ? 'Attends-la avant de dépenser.' : "Même en ne dépensant rien, c'est trop juste.")
+      );
+    const b = B().sousZero(r, 1) + ' au moins une fois avant ' + M.payNom;
     const c =
       r <= B().SUR
         ? "C'est tenable."
@@ -735,7 +745,16 @@ void main(){
         ? undefined
         : NEO.attente('La météo de ton argent', 'Je rejoue tes trois ans pour régler ma prévision.', 760);
     S = B().suites(NEO.M);
-    if (!S) return NEO.bloc('La météo de ton argent', '', '<p class="n-note">Il me faut environ six mois de relevés pour prévoir.</p>');
+    if (!S) {
+      n._pret = false; // la carte se remontera entière au prochain dessin
+      return NEO.bloc(
+        'La météo de ton argent',
+        '',
+        NEO.M.aveugle
+          ? NEO.sansSolde('Je ne peux pas la prévoir.')
+          : '<p class="n-note">Il me faut environ six mois de relevés pour prévoir.</p>'
+      );
+    }
     if (el !== n || !n._pret) {
       el = n;
       n._pret = true;

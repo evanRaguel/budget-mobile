@@ -244,10 +244,10 @@
   }
   function echeance(re, sujet) {
     return (M) => {
-      const L = (M.D.echeances || [])
-        .filter((e) => re.test((e.objet || '') + ' ' + (e.beneficiaire || '')) && e.date >= M.today && !/pay|rendu/i.test(e.statut || ''))
-        .sort((a, c) => a.date.localeCompare(c.date));
-      return L.length ? {t: sujet + ' : ' + eur(Math.abs(B().n(L[0].montant))) + ' à payer le ' + B().fj(L[0].date) + '.', n: 3} : null;
+      const x = B()
+        .dues(M)
+        .find((u) => re.test((u.e.objet || '') + ' ' + (u.e.beneficiaire || '')));
+      return x ? {t: sujet + ' : ' + eur(Math.abs(x.v)) + ' à payer, ' + B().quandDu(M, x.e) + '.', n: 3} : null;
     };
   }
   const sans = (re, t) => (M) =>

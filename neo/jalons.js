@@ -15,7 +15,7 @@
     REG = () => window.BUDGET_PLUS_API.REG;
   const bor = (v, a, b) => Math.max(a, Math.min(b, v)),
     r2 = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
-  const bas = (s) => s.charAt(0).toLowerCase() + s.slice(1),
+  const bas = (s) => B().min1(s),
     maj = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const FANION = '<path d="M6 21V4"/><path d="M6 4.500h11.500l-3 4 3 4H6"/>',
     APRES = '#46f0d2';
@@ -106,7 +106,7 @@
     // la dépense de chaque jour, cumulée : la moyenne de n'importe quelle durée se lit en une soustraction
     const L = NEO.base(NEO.M).L;
     if (J && J.L === L) return J;
-    const auj = H.num(NEO.M.today),
+    const auj = H.num(NEO.M.connuLe), // le passé s'arrête au dernier jour que ta banque a montré
       j0 = L.reduce((m, x) => Math.min(m, x.j), auj),
       n = auj - j0 + 1,
       V = new Float64Array(n),
@@ -600,9 +600,12 @@
       cv.setAttribute('aria-valuemin', 0);
       cv.setAttribute('aria-valuemax', S.z - S.a);
       const v = vedette();
-      if (S.j == null || (S.id && !trouver(S.id))) {
+      // celui que j'ai choisi moi-même suit le temps : demain, un repère plus récent peut avoir ses quatre semaines
+      const encore = S.mien && S.id === S.mien.id && S.j === S.mien.j;
+      if (S.j == null || (S.id && !trouver(S.id)) || encore) {
         S.j = v ? H.num(v.d) : jours().auj - 90;
         S.id = v && v.id;
+        S.mien = {j: S.j, id: S.id};
       }
       cv.setAttribute('aria-valuenow', S.j - S.a);
       poserSur(S.j, S.id, 1);

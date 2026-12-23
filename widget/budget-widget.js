@@ -3,11 +3,11 @@
 // icon-color: deep-green; icon-glyph: euro-sign;
 
 // BUDGET-WIDGET : widget (écran d'accueil et écran verrouillé), Siri et notifications de ta page budget.
-// Les chiffres viennent de resume.json, que ton agent publie dans ton dépôt privé à chaque mise à jour,
-// calculé par le moteur même de ta page : ce sont les chiffres de l'onglet Aujourd'hui. Les dépenses que tu
-// as saisies (page ou Siri) et que l'agent n'a pas encore intégrées sont comptées ici comme sur ta page.
+// Les chiffres viennent de ton dépôt privé, calculés par le moteur même de ta page : resume.json, que ton agent
+// publie à chaque mise à jour (aujourd'hui et les sept jours suivants), et widget.json, que ta page dépose dès
+// que tu y changes quelque chose. Une dépense dictée à Siri que ni l'un ni l'autre n'a vue est comptée ici.
 // Aucun secret dans ce code : ton jeton GitHub est rangé dans le trousseau de l'iPhone (Keychain).
-const VERSION = 2;
+const VERSION = 3;
 const DEPOT = 'https://api.github.com/repos/evanRaguel/budget-data';
 const PAGE = 'https://evanraguel.github.io/budget-mobile/';
 const CODE_URL = PAGE + 'widget/budget-widget.js';
@@ -29,8 +29,9 @@ function eurMain(x, dec) {
   return (cts(x) < 0 ? '-' : '') + ent + (dec ? ',' + String(d).padStart(2, '0') : '') + '\u00a0€';
 }
 // même format que la page (Intl fr-FR) : 1 172,51 €
-const eur = (x) => (FMT ? FMT.format(r2(num(x))) : eurMain(x, true));
-const eur0 = (x) => (FMT0 ? FMT0.format(num(x)) : eurMain(x, false));
+const vraiMoins = (s) => String(s).replace(/^-/, '−'); // « −58 € », comme sur la page
+const eur = (x) => vraiMoins(FMT ? FMT.format(r2(num(x))) : eurMain(x, true));
+const eur0 = (x) => vraiMoins(FMT0 ? FMT0.format(num(x)) : eurMain(x, false));
 const eurBas = (x) => eur0(Math.floor(num(x) + 1e-9));
 const eurHaut = (x) => eur0(Math.ceil(num(x) - 1e-9));
 const eurC = (x) => (cts(x) % 100 ? eur(x) : eur0(x));
@@ -52,6 +53,8 @@ const fjc = (iso) => jourDe(iso) + ' ' + MOISC[+iso.slice(5, 7) - 1];
 const fnum = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
 const plural = (k, mot) => k + ' ' + mot + (Math.abs(k) > 1 ? 's' : '');
 const sansParentheses = (s) => String(s || '').replace(/\s*\([^)]*\)/g, '').trim();
+// sur une ligne étroite : sans ce qui suit « · », ni « celui du 3 » (la date est écrite à côté)
+const nomCourt = (o) => sansParentheses(o.quoi).replace(/,? celui d.*$/, '').split(/\s·\s/)[0].trim();
 const premierePhrase = (s) => { const t = String(s || '').trim(), i = t.search(/[.!?](\s|$)/); return i > 0 ? t.slice(0, i + 1) : t; };
 const sansAccents = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const nouvelId = () => 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -129,12 +132,20 @@ async function viderFile() {
 /* ---------- données : résumé publié + envois en attente ---------- */
 async function charger() {
   const R0 = lire('resume.json', null), P0 = lire('attente.json', []), Q = lire('a-envoyer.json', []);
-  const out = {R: R0, pend: P0.concat(Q), err: '', horsLigne: true};
+  const out = {R: avecPage(R0, lire('page.json', null)), pend: P0.concat(Q), err: '', horsLigne: true};
   if (!jeton()) { out.err = 'jeton'; return out; }
   await viderFile();
-  const [a, b] = await Promise.all([gh('/contents/resume.json?ref=main', {raw: true}), gh('/contents/envois?ref=main')]);
+  const [a, b, c] = await Promise.all([gh('/contents/resume.json?ref=main', {raw: true}), gh('/contents/envois?ref=main'), gh('/contents/widget.json?ref=main', {raw: true})]);
   if (a.ok) {
-    try { const x = JSON.parse(a.texte); if (x && Array.isArray(x.jours) && x.jours.length) { out.R = x; out.horsLigne = false; ecrire('resume.json', x); } else out.err = 'resume-illisible'; } catch (e) { out.err = 'resume-illisible'; }
+    try {
+      const x = JSON.parse(a.texte);
+      if (x && Array.isArray(x.jours) && x.jours.length) {
+        let p = c.ok ? null : lire('page.json', null); // pas de réponse : je garde le dernier que j'ai lu
+        try { if (c.ok) p = JSON.parse(c.texte); } catch (e) {}
+        if (c.status === 404) p = null;
+        out.R = avecPage(x, p); out.horsLigne = false; ecrire('resume.json', x); ecrire('page.json', p);
+      } else out.err = 'resume-illisible';
+    } catch (e) { out.err = 'resume-illisible'; }
   } else if (a.status === 404 && b.ok) out.err = 'pas-de-resume';
   else out.err = a.status === 0 ? 'reseau' : 'gh-' + a.status;
   if (b.ok) {
@@ -153,13 +164,26 @@ async function charger() {
   return out;
 }
 
+// Ta page a déposé des chiffres plus frais que ceux de ton agent (tu as noté une dépense, donné ton solde, dit « payée autrement ») :
+// je prends les siens pour les jours qu'elle donne. Dès que ton agent publie, son résumé est plus neuf et je reviens à lui.
+function avecPage(R, P) {
+  if (!R || !P || !Array.isArray(P.jours) || !P.jours.length || String(P.base) < String(R.genere)) return R;
+  return Object.assign({}, R, {dePage: P});
+}
+// le résumé qui a ce jour-là : celui de ta page d'abord
+function source(R, jour) {
+  const P = R && R.dePage;
+  if (!P || !P.jours.some((j) => j.date === jour)) return R;
+  return Object.assign({}, R, {jours: P.jours, prov: P.prov, banque_recente: P.banque_recente, provisoires: P.provisoires, lues: P.lues, traites: (R.traites || []).concat(P.envois || []), le: P.le});
+}
+
 // La page ajoute chaque envoi « depense » comme une opération provisoire (retirée si la banque a la même, entre la veille
 // et 4 jours après), retire celles qu'un envoi « annule » vise, et recalcule. Même chose ici, au centime.
 function ajuste(J, R, evs) {
   const traites = new Set(R.traites || []), quot = new Set(R.quotidien || []), clos = new Set(R.mois_clos || []);
   const banque = R.banque_recente || [], provs = R.provisoires || [], mois = J.date.slice(0, 7);
   const E = (evs || []).filter((e) => e && e.id && e.type && !traites.has(e.id)).slice().sort((a, b) => (String(a.at) < String(b.at) ? -1 : 1));
-  let nouv = []; const retirees = []; let dBase = 0, soldeSaisi = 0, autres = 0;
+  let nouv = []; const retirees = []; let dBase = 0, soldeDit = null, autres = 0;
   E.forEach((e) => {
     const d = e.data || {};
     if (e.type === 'depense') nouv.push({id: e.id, date: String(d.date || '').slice(0, 10), montant: -Math.abs(num(d.montant)), categorie: d.categorie || 'À identifier', libelle: d.libelle || ''});
@@ -169,23 +193,40 @@ function ajuste(J, R, evs) {
       else { const p = provs.find((x) => x.id === d.id); if (p && !retirees.some((x) => x.id === p.id)) retirees.push(p); }
     } else if (e.type === 'categorie') {
       if (String(d.date || '').slice(0, 7) === mois && num(d.montant) < 0) { const m = -num(d.montant); dBase += (quot.has(d.categorie) ? m : 0) - (quot.has(d.ancienne) ? m : 0); }
-    } else if (e.type === 'solde') soldeSaisi++;
+    } else if (e.type === 'solde' && d.solde != null) soldeDit = {c: cts(d.solde), at: String(e.at || '')};
     else if (e.type !== 'ping') autres++;
   });
   nouv = nouv.filter((p) => !banque.some((b) => Math.abs(num(b.montant) - p.montant) < 0.01 && b.date >= addDays(p.date, -1) && b.date <= addDays(p.date, 4)));
-  const compte = (p) => (R.prov && R.prov.mode === 'solde' ? p.date >= (R.prov.depuis || '') : !clos.has(p.date.slice(0, 7)));
+  // ta banque ne m'a donné que ton solde, et il a baissé sans que je sache pourquoi : une dépense que tu dis après coup y est déjà comprise
+  const trous = (R.lues || []).map((l) => ({du: l.du, au: l.au, c: cts(l.montant), reste: l.reste}));
+  nouv.forEach((p) => {
+    const c = -cts(p.montant), t = trous.find((l) => p.date < l.au && p.date >= addDays(l.du, -10) && (l.reste ? l.c >= c : l.c === c));
+    if (t) { t.c -= c; p.dedans = true; }
+  });
+  const compte = (p) => !p.dedans && !p.vue && (R.prov && R.prov.mode === 'solde' ? p.date >= (R.prov.depuis || '') : !clos.has(p.date.slice(0, 7)));
   const cN = nouv.filter(compte).reduce((s, p) => s - cts(p.montant), 0);
   const cR = retirees.filter(compte).reduce((s, p) => s - cts(p.montant), 0);
-  const delta = cR - cN; // en centimes
+  let delta = cR - cN; // en centimes
+  // tu m'as dit ton solde : ce qui a baissé est une somme que j'attendais (alors rien ne change), ou une dépense que je ne connais pas
+  let recale = null;
+  if (soldeDit) {
+    const baisse = cts(J.solde_banque != null ? J.solde_banque : J.solde) - soldeDit.c;
+    const connus = (J.prochains || []).map((o) => cts(o.montant)).concat(provs.filter((p) => !p.vue).map((p) => -cts(p.montant)), nouv.filter(compte).map((p) => -cts(p.montant)), [cts(J.solde_banque) - cts(J.solde)]).filter((c) => c > 0).slice(0, 12);
+    let pareil = baisse === 0;
+    for (let m = 1; m < 1 << connus.length && !pareil; m++) pareil = connus.reduce((s, c, i) => (m & (1 << i) ? s + c : s), 0) === baisse;
+    if (!pareil) delta -= baisse;
+    recale = {solde: soldeDit.c / 100, sur: pareil, paye: -baisse > 30000};
+  }
   const A = JSON.parse(JSON.stringify(J));
   A.solde = (cts(J.solde) + delta) / 100;
   A.reste = (cts(J.reste) + delta) / 100;
-  A.par_jour = r2(A.reste / J.jours);
+  if (recale && J.vieux) A.jours = Math.max(1, diffJ(J.date, J.paye)); // je repars d'aujourd'hui, plus du dernier jour connu
+  A.par_jour = r2(A.reste / A.jours);
   if (J.rythme) {
     const q = (L) => L.filter((p) => quot.has(p.categorie) && p.date.slice(0, 7) === mois).reduce((s, p) => s - p.montant, 0);
     if (J.rythme.base != null && J.jour) {
       const pj = r2((J.rythme.base + q(nouv) - q(retirees) + dBase) / Math.max(J.jour, 1));
-      A.rythme.par_jour = pj; A.rythme.a_la_paye = r2(A.reste - r2(pj * J.jours));
+      A.rythme.par_jour = pj; A.rythme.a_la_paye = r2(A.reste - r2(pj * A.jours));
     } else A.rythme.a_la_paye = r2(J.rythme.a_la_paye + delta / 100);
   }
   const s0 = A.rythme;
@@ -193,11 +234,15 @@ function ajuste(J, R, evs) {
   A.risque = null;
   if (J.risque && Array.isArray(J.risque.marges) && J.risque.marges.length) A.risque = J.risque.marges.filter((x) => x + delta < 0).length / J.risque.marges.length;
   A.etat = A.reste < 0 ? 'rouge' : A.risque != null ? (A.risque <= 0.15 ? 'vert' : A.risque <= 0.35 ? 'orange' : 'rouge') : s0 && s0.a_la_paye < 0 ? 'rouge' : s0 && s0.a_la_paye < 30 ? 'orange' : 'vert';
-  A.attente = {n: nouv.filter(compte).length, montant: cN / 100, retirees: retirees.length, solde: soldeSaisi, autres};
+  A.attente = {n: nouv.filter(compte).length, montant: cN / 100, retirees: retirees.length, autres};
+  A.recale = recale;
+  if (recale) A.vieux = false; // ton solde vient de toi, aujourd'hui
+  A.le = R.le || R.genere;
   return A;
 }
 function etatDuJour(R, pend, jour) {
   if (!R || !Array.isArray(R.jours) || !R.jours.length) return null;
+  R = source(R, jour);
   let J = R.jours.find((j) => j.date === jour), decale = false;
   if (!J) { J = R.jours.filter((j) => j.date <= jour).pop() || R.jours[0]; decale = true; }
   const A = ajuste(J, R, pend);
@@ -214,11 +259,18 @@ function enRetard(gen) {
 }
 
 /* ---------- phrases (Siri, notifications) ---------- */
+// « jusqu’à la paye du 5 janvier », ou « en attendant ta paye du 5 janvier » le jour où elle doit arriver
+const courbe = (s) => String(s || '').replace(/'/g, '’');
+const attendue = (A) => /^en attendant/.test(A.jusqua || '');
+const jusqua = (A) => courbe(A.jusqua || 'jusqu’à la paye du ' + fj(A.paye));
+const dici = (A) => courbe(A.dici || 'd’ici la paye du ' + fj(A.paye));
+const nomPaye = (A) => (attendue(A) ? 'paye attendue' : 'paye ' + fjc(A.paye));
 function phraseAttente(A) {
   const a = A.attente || {};
   let s = '';
   if (a.n) s += a.n === 1 ? ' J’ai compté ta dépense de ' + parle(a.montant) + ' pas encore intégrée par ton agent.' : ' J’ai compté tes ' + a.n + ' dépenses pas encore intégrées (' + parle(a.montant) + ').';
-  if (a.solde) s += ' Le solde que tu as saisi sera pris en compte à la prochaine mise à jour.';
+  const r = A.recale;
+  if (r) s += r.paye ? ' Ton solde est monté : si c’est ta paye, ouvre ta page, elle refait ton budget jusqu’à la suivante.' : r.sur ? ' Ton solde de ' + parle(r.solde) + ' tombe juste avec ce que j’attendais.' : ' Je suis parti du solde que tu m’as dit, ' + parle(r.solde) + '. Ouvre ta page : elle cherche ce qui est parti.';
   return s;
 }
 function phraseFraicheur(R, A) {
@@ -241,27 +293,40 @@ function phraseRythme(A) {
   const nom = s0.nom.charAt(0).toUpperCase() + s0.nom.slice(1);
   return ' ' + nom + ', ' + (s0.a_la_paye >= 0 ? 'il te restera ' + parle(s0.a_la_paye) : 'il te manquera ' + parle(-s0.a_la_paye)) + ' le jour de la paye.';
 }
+// ta banque se tait : le dernier chiffre sûr, celui de ce jour-là. Muette depuis plus d'une paye, il ne reste que le solde
+const ceJour = (A) => (A.seul_solde ? {v: A.solde, dit: 'tu avais'} : A.reste < 0 ? {v: A.reste, dit: 'il allait te manquer'} : {v: A.reste, dit: 'il te restait'});
+const phraseCeJour = (A, f) => { const c = ceJour(A); return c.dit + ' ' + f(A.seul_solde ? c.v : Math.abs(c.v)) + (A.seul_solde ? ' sur ton compte' : ' ' + jusqua(A)); };
+// ce qui manque, dit comme sur la page : le jour où la paye est attendue, tout dépend d'elle
+const phraseManque = (A, f) => (A.paye_aujourdhui ? 'Sans ta paye, il te manquerait ' + f(-A.reste) + ' : elle ' + (A.paye_dit || 'est attendue aujourd’hui').replace("'", '’') + '.' : 'Une fois payé ce qui doit tomber, il te manque ' + f(-A.reste) + ' ' + dici(A) + '.');
 function texteReste(R, A) {
-  if (A.reste < 0) return 'Une fois payé ce qui doit tomber, il te manque ' + parle(-A.reste) + ' d’ici la paye du ' + fj(A.paye) + '.' + phraseAttente(A) + phraseFraicheur(R, A);
-  return 'Il te reste ' + parle(A.reste) + ' jusqu’à la paye du ' + fj(A.paye) + ', soit ' + parle(A.par_jour) + ' par jour pendant ' + plural(A.jours, 'jour') + '.' + phraseRythme(A) + phraseAttente(A) + phraseFraicheur(R, A);
+  // ta banque se tait depuis des jours : ce ne sont pas les chiffres d'aujourd'hui, et je ne fais pas semblant
+  if (A.vieux) return 'Ta banque n’a rien envoyé depuis le ' + fj(A.vu_le) + '. Ce jour-là, ' + phraseCeJour(A, parle) + ', sans compter ce que tu as dépensé depuis.' + phraseAttente(A) + ' Donne-moi ton solde : dis par exemple « mon solde est de 950 euros ».';
+  if (A.reste < 0) return phraseManque(A, parle) + phraseAttente(A) + phraseFraicheur(R, A);
+  return 'Il te reste ' + parle(A.reste) + ' ' + jusqua(A) + ', soit ' + parle(A.par_jour) + ' par jour pendant ' + plural(A.jours, 'jour') + '.' + phraseRythme(A) + phraseAttente(A) + phraseFraicheur(R, A);
 }
+// une somme dont la date est passée et que ta banque n'a pas encore vue : « prévue le 22 décembre, pas encore passée », jamais « demain »
+const quandTombe = (o, auj) => (o.prevu ? 'prévue le ' + fj(o.prevu) + ', pas encore passée' : relJour(o.date, auj));
 function aVenir(A, auj, k) {
-  return (A.prochains || []).filter((o) => o.date >= auj).slice(0, k || 2).map((o) => sansParentheses(o.quoi) + ', ' + parle(o.montant) + ', ' + relJour(o.date, auj));
+  return (A.prochains || []).filter((o) => o.date >= auj).slice(0, k || 2).map((o) => sansParentheses(o.quoi) + ', ' + parle(o.montant) + ', ' + quandTombe(o, auj));
 }
+// l'alerte de ton agent qui sert encore ce jour-là (null : aucune) ; un vieux résumé ne donne que la liste
+const alerteDuJour = (R, A) => (A && A.alerte !== undefined ? A.alerte : (R.alertes || [])[0]);
 function texteBriefing(R, A) {
   const auj = A.date;
   let s = 'Bonjour. Nous sommes ' + fjj(auj) + '. ' + texteReste(R, A);
   const v = aVenir(A, auj, 2);
   s += v.length ? ' À venir : ' + v.join(' ; ') + '.' : ' Rien d’autre ne doit tomber avant la paye.';
-  const al = (R.alertes || []).find((x) => x.niveau === 'urgent');
-  if (al) s += ' Alerte : ' + premierePhrase(al.message);
+  const al = alerteDuJour(R, A);
+  if (al && al.niveau === 'urgent') s += ' Alerte : ' + courbe(premierePhrase(al.message));
   return s;
 }
 function texteMatin(R, A) {
-  const v = (A.prochains || []).filter((o) => o.date === A.date).map((o) => sansParentheses(o.quoi) + ' ' + eur(o.montant));
-  let s = A.reste < 0 ? 'Il manque ' + eur(-A.reste) + ' d’ici la paye du ' + fj(A.paye) + '.' : eur(A.reste) + ' jusqu’à la paye du ' + fj(A.paye) + ' : ' + eur(A.par_jour) + ' par jour.';
+  const v = (A.prochains || []).filter((o) => o.date === A.date && !o.prevu).map((o) => sansParentheses(o.quoi) + ' ' + eur(o.montant));
+  if (A.vieux) return 'Ta banque n’a rien envoyé depuis le ' + fj(A.vu_le) + '. Ce jour-là, ' + phraseCeJour(A, eur) + '. Donne ton solde sur ta page, ou à Siri.';
+  let s = A.reste < 0 ? phraseManque(A, eur) : eur(A.reste) + ' ' + jusqua(A) + ' : ' + eur(A.par_jour) + ' par jour.';
   if (v.length) s += ' Aujourd’hui : ' + v.join(', ') + '.';
-  if (A.risque != null) s += phraseRythme(A);
+  if (A.reste < 0) s += ''; // un manque est sûr : plus de chance ni de rythme à donner
+  else if (A.risque != null) s += phraseRythme(A);
   else if (A.rythme) s += ' ' + A.rythme.nom.charAt(0).toUpperCase() + A.rythme.nom.slice(1) + ' : ' + eur(A.rythme.a_la_paye) + ' le jour de la paye.';
   return s + ' Chiffres de ' + hm(new Date(R.genere)) + '.';
 }
@@ -350,8 +415,20 @@ async function commandeDepense(texte) {
   const {ev, r} = await noterDepense(d);
   let s = (r.ok ? 'C’est noté : ' : 'Pas de réseau, je la garde et je l’envoie dès que possible : ') + parle(d.montant) + ' en ' + d.categorie + ', ' + relJour(d.date, ymd()) + '.';
   const A = etatDuJour(R, pend.concat([ev]), ymd());
-  if (A) s += A.reste < 0 ? ' Il te manque maintenant ' + parle(-A.reste) + ' d’ici la paye.' : ' Il te reste maintenant ' + parle(A.reste) + ' jusqu’à la paye, soit ' + parle(A.par_jour) + ' par jour.';
+  if (A && A.vieux) s += ' Ta banque n’a rien envoyé depuis le ' + fj(A.vu_le) + ' : donne-moi aussi ton solde.';
+  else if (A) s += A.reste < 0 ? ' Il te manque maintenant ' + parle(-A.reste) + ' ' + (attendue(A) ? 'en attendant ta paye' : 'd’ici la paye') + '.' : ' Il te reste maintenant ' + parle(A.reste) + ' ' + (attendue(A) ? 'en attendant ta paye' : 'jusqu’à la paye') + ', soit ' + parle(A.par_jour) + ' par jour.';
   return s + ' Si je me suis trompé, dis « annule ».';
+}
+// « mon solde est de 950 euros », « solde moins 20 euros » : ce que montre l'appli de ta banque à cet instant
+async function commandeSolde(texte) {
+  const v = lireMontant(texte) * (/\bmoins\b(?! d)|[-−]\s*\d/.test(sansAccents(texte)) ? -1 : 1);
+  if (Math.abs(v) > 50000) return 'Je n’ai rien noté : ' + parle(v) + ', c’est sûrement une erreur de dictée. Redis ton solde.';
+  const {R, pend} = await charger();
+  const ev = {id: nouvelId(), type: 'solde', at: new Date().toISOString(), data: {solde: r2(v)}, appareil: 'iPhone (Siri)'};
+  const r = jeton() ? await pousser(ev) : {ok: false};
+  if (!r.ok) { const Q = lire('a-envoyer.json', []); Q.push(ev); ecrire('a-envoyer.json', Q); }
+  const A = etatDuJour(R, pend.concat([ev]), ymd());
+  return (r.ok ? 'C’est noté. ' : 'Pas de réseau, je le garde et je l’envoie dès que possible. ') + (A ? texteReste(R, A) : '');
 }
 async function annuler() {
   const L = lire('mes-envois.json', []);
@@ -370,8 +447,8 @@ async function annuler() {
   }
   if (g.status !== 404) return 'Pas annulé : ' + pourquoi(g.status) + '.';
   // déjà intégrée par l'agent : elle est soit provisoire (on la retire), soit rapprochée d'une opération de ta banque (vraie dépense)
-  const R = lire('resume.json', null);
-  if (R && Array.isArray(R.provisoires) && !R.provisoires.some((p) => p.id === dern.id) && Date.parse(R.genere) > Date.parse(dern.at)) {
+  const R = lire('resume.json', null), dedans = ((R && R.provisoires) || []).find((p) => p.id === dern.id);
+  if (R && Array.isArray(R.provisoires) && !dedans && Date.parse(R.genere) > Date.parse(dern.at)) {
     marquer();
     return 'Ta banque a déjà enregistré ' + quoi + ' : c’est une vraie dépense, je ne peux pas l’enlever. Si la catégorie est fausse, corrige-la sur ta page.';
   }
@@ -379,6 +456,7 @@ async function annuler() {
   const r = await pousser(ev);
   if (!r.ok) return 'Pas annulé : ' + r.why + '.';
   marquer();
+  if (dedans && dedans.vue) return 'Retirée : ' + quoi + '. Mais ton solde a déjà baissé de cette somme : ta page te demandera ce que c’était.';
   return 'Ton agent l’avait déjà comptée : je lui ai demandé de retirer ' + quoi + '. C’est déjà déduit de tes chiffres ici et sur ta page.';
 }
 
@@ -386,7 +464,9 @@ async function annuler() {
 async function commande(p) {
   const t = sansAccents(typeof p === 'string' ? p : p && p.texte ? p.texte : p == null ? '' : JSON.stringify(p)).trim();
   if (!jeton()) return 'Ouvre d’abord Scriptable, touche le script Budget et colle ton jeton.';
-  if (!t || /^(reste|combien|il me reste|solde)/.test(t)) {
+  const chiffre = /\d|euro|€/.test(t) || /\b(zero|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente|quarante|cinquante|soixante|cent)\b/.test(t);
+  if (chiffre && /\b(solde|sur mon compte)\b/.test(t)) return commandeSolde(typeof p === 'string' ? p : t);
+  if (!t || /^(reste|combien|il me reste|solde|mon solde)/.test(t)) {
     const {R, pend, err} = await charger();
     const A = etatDuJour(R, pend, ymd());
     return A ? texteReste(R, A) : messageErreur(err);
@@ -398,8 +478,8 @@ async function commande(p) {
     return A ? texteBriefing(R, A) : messageErreur(err);
   }
   if (/^annul/.test(t)) return annuler();
-  if (/\d|euro|€/.test(t) || /\b(un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente|quarante|cinquante|soixante|cent)\b/.test(t)) return commandeDepense(typeof p === 'string' ? p : t);
-  return 'Je n’ai pas compris. Dis par exemple : combien il me reste, ou 12 euros de tabac.';
+  if (chiffre) return commandeDepense(typeof p === 'string' ? p : t);
+  return 'Je n’ai pas compris. Dis par exemple : combien il me reste, 12 euros de tabac, ou mon solde est de 950 euros.';
 }
 function messageErreur(err) {
   if (err === 'jeton') return 'Ouvre Scriptable, touche le script Budget et colle ton jeton.';
@@ -413,7 +493,9 @@ function messageErreur(err) {
 async function notifier(R, pend) {
   if (!R) return;
   const vues = lire('notifs-vues.json', []), set = new Set(vues);
-  const L = (R.notifs || []).slice();
+  // celles du jour, calculées d'avance par ton agent ou par ta page
+  const S = source(R, ymd()), J = (S.jours || []).find((j) => j.date === ymd());
+  const L = (J && J.notifs ? J.notifs : R.notifs || []).slice();
   if (enRetard(R.genere)) L.push({id: 'retard-' + R.genere, titre: 'Budget : chiffres pas remis à jour', texte: 'Dernière mise à jour ' + quand(R.genere) + '. Le passage prévu de ton agent n’a rien publié : regarde ta page (onglet Agent).'});
   for (const n of L) {
     if (!n || !n.id || set.has(n.id)) continue;
@@ -494,38 +576,56 @@ const urlDepense = () => 'scriptable:///run/' + encodeURIComponent(Script.name()
 function pied(parent, R, A, info, court) {
   const s = ligne(parent);
   const vieux = A.decale || enRetard(R.genere);
-  const t = vieux ? '⚠︎ ' + (court ? courtQuand(R.genere) : 'chiffres ' + deQuand(R.genere)) : (info.horsLigne ? 'hors ligne · ' : court ? '' : 'mis à jour ') + courtQuand(R.genere);
-  txt(s, t, Font.systemFont(10), vieux ? couleurs().orange : couleurs().gris, {min: 0.7});
+  const t = A.vieux
+    ? '⚠︎ ' + (court ? 'banque ' + fnum(A.vu_le) : 'ta banque ne dit rien depuis le ' + fjc(A.vu_le))
+    : vieux
+      ? '⚠︎ ' + (court ? courtQuand(R.genere) : 'chiffres ' + deQuand(R.genere))
+      : (info.horsLigne ? 'hors ligne · ' : court ? '' : 'mis à jour ') + courtQuand(A.le || R.genere);
+  txt(s, t, Font.systemFont(10), A.vieux || vieux ? couleurs().orange : couleurs().gris, {min: 0.7});
   return s;
 }
 function enTete(parent, A, petit) {
   const s = ligne(parent);
-  txt(s, petit ? 'JUSQU’À LA PAYE' : 'Jusqu’à la paye du ' + fj(A.paye), petit ? Font.semiboldSystemFont(10) : Font.semiboldSystemFont(13), couleurs().gris, {min: 0.8});
+  const gros = A.vieux ? 'Le ' + fj(A.vu_le) + ', ' + ceJour(A).dit : jusqua(A).charAt(0).toUpperCase() + jusqua(A).slice(1);
+  const court = A.vieux ? 'LE ' + fjc(A.vu_le).toUpperCase() : attendue(A) ? 'PAYE ATTENDUE' : 'JUSQU’À LA PAYE';
+  txt(s, petit ? court : gros, petit ? Font.semiboldSystemFont(10) : Font.semiboldSystemFont(13), couleurs().gris, {min: 0.8});
   s.addSpacer();
-  const p = s.addStack(); p.size = new Size(8, 8); p.cornerRadius = 4; p.backgroundColor = couleurEtat(A.etat);
+  const p = s.addStack(); p.size = new Size(8, 8); p.cornerRadius = 4; p.backgroundColor = A.vieux ? couleurs().orange : couleurEtat(A.etat); // sans nouvelles, ni vert ni rouge
   return s;
 }
-function blocHero(parent, A, taille) {
+// la plus grande taille qui tient dans la largeur : iOS sait réduire un texte, mais pas toujours assez dans une colonne étroite
+const corps = (t, max, large) => Math.min(max, Math.floor(large / Array.from(t).reduce((a, c) => a + (/[\d−€]/.test(c) ? 0.64 : 0.29), 0)));
+function blocHero(parent, A, taille, large) {
   const col = parent.addStack(); col.layoutVertically();
-  if (A.reste < 0) {
-    gauche(col, eur(A.reste), Font.boldRoundedSystemFont(taille), couleurs().rouge, {min: 0.5});
-    gauche(col, 'il manque d’ici la paye', Font.mediumSystemFont(12), couleurs().gris, {min: 0.8});
+  const gros = eur(A.vieux ? ceJour(A).v : A.reste < 0 ? A.reste : A.par_jour), police = Font.boldRoundedSystemFont(corps(gros, taille, large));
+  if (A.vieux) {
+    // ce ne sont pas les chiffres d'aujourd'hui : pas de « par jour », et de quoi repartir juste
+    gauche(col, gros, police, couleurs().encre, {min: 0.5});
+    gauche(col, ceJour(A).dit, Font.mediumSystemFont(12), couleurs().gris, {min: 0.8});
+    col.addSpacer(3);
+    gauche(col, 'Donne ton solde', Font.semiboldSystemFont(14), couleurs().bleu, {min: 0.7});
+  } else if (A.reste < 0) {
+    gauche(col, gros, police, couleurs().rouge, {min: 0.5});
+    gauche(col, attendue(A) ? 'il manque sans ta paye' : 'il manque d’ici la paye', Font.mediumSystemFont(12), couleurs().gris, {min: 0.8});
   } else {
-    gauche(col, eur(A.par_jour), Font.boldRoundedSystemFont(taille), couleurEtat(A.etat), {min: 0.5});
+    gauche(col, gros, police, couleurEtat(A.etat), {min: 0.5});
     gauche(col, 'par jour · ' + plural(A.jours, 'jour'), Font.mediumSystemFont(12), couleurs().gris, {min: 0.8});
     col.addSpacer(3);
     gauche(col, eur(A.reste) + ' en tout', Font.semiboldSystemFont(14), couleurs().encre, {min: 0.7});
   }
   return col;
 }
+// ta banque se tait : ces sommes sont peut-être déjà parties, je sais seulement que je ne les ai pas vues
+const titreListe = (A) => (A.vieux ? 'PAS ENCORE VU' : 'À PAYER');
 function lignesAVenir(parent, A, k, largeur) {
   const auj = A.date, L = (A.prochains || []).filter((o) => o.date >= auj).slice(0, k);
   if (!L.length) { gauche(parent, 'Rien d’autre ne tombe avant la paye', Font.systemFont(12), couleurs().gris, {min: 0.8}); return; }
   L.forEach((o, i) => {
     if (i) parent.addSpacer(3);
     const s = ligne(parent);
-    const d = s.addStack(); d.size = new Size(36, 0); txt(d, fnum(o.date), Font.mediumSystemFont(11), couleurs().gris);
-    txt(s, sansParentheses(o.quoi), Font.systemFont(12), couleurs().encre, {min: 0.85});
+    // une date passée que ta banque n'a pas encore vue garde sa vraie date, en orange
+    const d = s.addStack(); d.size = new Size(36, 0); txt(d, fnum(o.prevu || o.date), Font.mediumSystemFont(11), o.prevu ? couleurs().orange : couleurs().gris);
+    txt(s, nomCourt(o), Font.systemFont(12), couleurs().encre, {min: 0.85});
     s.addSpacer();
     // le montant garde sa place : c'est le libellé qui se coupe
     const m = s.addStack(); m.size = new Size(largeur || 56, 0); m.addSpacer();
@@ -533,6 +633,7 @@ function lignesAVenir(parent, A, k, largeur) {
   });
 }
 function phraseRythmeCourte(A) {
+  if (A.reste < 0) return A.paye_aujourdhui ? 'Attends-la avant de dépenser' : '';
   if (A.risque != null) return 'Sous zéro : ' + chances(A.risque);
   const s0 = A.rythme; if (!s0) return '';
   const m = s0.nom.replace(/^au rythme d(e |es |u |’|')/, '').replace(/^60 derniers jours$/, '60 j');
@@ -555,42 +656,48 @@ function construire(fam, R, A, info) {
     if (acc) { w.addAccessoryWidgetBackground = fam === 'accessoryCircular'; txt(w, fam === 'accessoryInline' ? 'Budget : ouvre Scriptable' : 'Budget\nouvre Scriptable', Font.systemFont(12), null, {lignes: 2, min: 0.6}); w.url = 'scriptable:///run/' + encodeURIComponent(Script.name()); return w; }
     widgetErreur(w, msg); return w;
   }
-  const vieux = A.decale || enRetard(R.genere);
+  const vieux = A.vieux || A.decale || enRetard(R.genere);
   if (fam === 'accessoryInline') {
-    txt(w, (vieux ? '⚠︎ ' : '') + (A.reste < 0 ? 'Il manque ' + eurHaut(-A.reste) + ' d’ici le ' + fnum(A.paye) : eur(A.par_jour) + '/j · ' + eurBas(A.reste) + ' → ' + fnum(A.paye)), Font.systemFont(12));
+    txt(w, (vieux ? '⚠︎ ' : '') + (A.vieux ? eurBas(ceJour(A).v) + ' le ' + fnum(A.vu_le) : A.reste < 0 ? 'Il manque ' + eurHaut(-A.reste) + (attendue(A) ? ' sans ta paye' : ' d’ici le ' + fnum(A.paye)) : eur(A.par_jour) + '/j · ' + eurBas(A.reste) + (attendue(A) ? '' : ' → ' + fnum(A.paye))), Font.systemFont(12));
     return w;
   }
   if (fam === 'accessoryCircular') {
     w.addAccessoryWidgetBackground = true;
     const s = w.addStack(); s.layoutVertically(); s.centerAlignContent();
-    const l1 = ligne(s); l1.addSpacer(); txt(l1, A.reste < 0 ? '−' + Math.ceil(-A.reste - 1e-9) : String(eur(A.par_jour)).replace(/\s?€$/, ''), Font.boldRoundedSystemFont(17), null, {min: 0.5}); l1.addSpacer();
-    const l2 = ligne(s); l2.addSpacer(); txt(l2, A.reste < 0 ? 'manque' : (vieux ? '⚠︎ ' : '') + '€/jour', Font.mediumSystemFont(9), null, {min: 0.7}); l2.addSpacer();
+    const l1 = ligne(s); l1.addSpacer(); txt(l1, A.vieux ? eurBas(ceJour(A).v).replace(/\s?€$/, '') : A.reste < 0 ? '−' + Math.ceil(-A.reste - 1e-9) : String(eur(A.par_jour)).replace(/\s?€$/, ''), Font.boldRoundedSystemFont(17), null, {min: 0.5}); l1.addSpacer();
+    const l2 = ligne(s); l2.addSpacer(); txt(l2, A.vieux ? '⚠︎ ' + fnum(A.vu_le) : A.reste < 0 ? 'manque' : (vieux ? '⚠︎ ' : '') + '€/jour', Font.mediumSystemFont(9), null, {min: 0.7}); l2.addSpacer();
     return w;
   }
-  if (fam === 'accessoryRectangular') {
+  if (fam === 'accessoryRectangular') { // trois lignes, jamais deux fois le même chiffre
+    if (A.vieux) {
+      gauche(w, eur(ceJour(A).v) + ' le ' + fjc(A.vu_le), Font.boldSystemFont(15), null, {min: 0.7});
+      gauche(w, 'Ta banque ne dit plus rien', Font.systemFont(12), null, {min: 0.7});
+      gauche(w, 'Donne ton solde à ta page', Font.systemFont(11), null, {min: 0.7});
+      return w;
+    }
     gauche(w, A.reste < 0 ? 'Il manque ' + eur(-A.reste) : eur(A.par_jour) + ' par jour', Font.boldSystemFont(15), null, {min: 0.7});
-    gauche(w, A.reste < 0 ? 'd’ici la paye du ' + fjc(A.paye) : eur(A.reste) + ' → ' + fjc(A.paye), Font.systemFont(12), null, {min: 0.7});
-    const p = (A.prochains || []).find((o) => o.date >= A.date), rj = p ? relJour(p.date, A.date).replace(/^le /, '') : '';
-    gauche(w, vieux ? '⚠︎ chiffres ' + courtQuand(R.genere) : p ? rj.charAt(0).toUpperCase() + rj.slice(1) + ' : ' + sansParentheses(p.quoi) + ' ' + eurC(p.montant) : phraseRythmeCourte(A), Font.systemFont(11), null, {min: 0.7});
+    gauche(w, A.reste < 0 ? (A.paye_aujourdhui ? 'si ta paye n’arrive pas' : attendue(A) ? 'en attendant ta paye' : 'd’ici la paye du ' + fjc(A.paye)) : attendue(A) ? eur(A.reste) + ' · ' + nomPaye(A) : eur(A.reste) + ' → ' + fjc(A.paye), Font.systemFont(12), null, {min: 0.7});
+    const p = (A.prochains || []).find((o) => o.date >= A.date), rj = p ? (p.prevu ? 'pas passé' : relJour(p.date, A.date).replace(/^le /, '')) : '';
+    gauche(w, vieux ? '⚠︎ chiffres ' + courtQuand(R.genere) : p ? rj.charAt(0).toUpperCase() + rj.slice(1) + ' : ' + nomCourt(p) + ' ' + eurC(p.montant) : phraseRythmeCourte(A), Font.systemFont(11), null, {min: 0.7});
     return w;
   }
   if (fam === 'small') {
     enTete(w, A, true); w.addSpacer(6);
-    blocHero(w, A, 30);
+    blocHero(w, A, 30, 126);
     w.addSpacer();
-    const s = ligne(w); if (!vieux) { txt(s, 'paye ' + fjc(A.paye), Font.mediumSystemFont(10), couleurs().gris); s.addSpacer(); } pied(s, R, A, info, true); if (vieux) s.addSpacer();
+    const s = ligne(w); if (!vieux) { txt(s, nomPaye(A), Font.mediumSystemFont(10), couleurs().gris); s.addSpacer(); } pied(s, R, A, info, true); if (vieux) s.addSpacer();
     return w;
   }
   if (fam === 'medium') {
     const h = ligne(w); h.topAlignContent();
     const g = h.addStack(); g.layoutVertically(); g.size = new Size(118, 0);
-    enTete(g, A, true); g.addSpacer(6); blocHero(g, A, 28); g.addSpacer(); gauche(g, 'paye le ' + fjc(A.paye), Font.mediumSystemFont(10), couleurs().gris);
+    enTete(g, A, true); g.addSpacer(6); blocHero(g, A, 28, 116); g.addSpacer(); gauche(g, attendue(A) ? 'compte : ' + eur(A.solde) : 'paye le ' + fjc(A.paye), Font.mediumSystemFont(10), couleurs().gris);
     h.addSpacer(12);
     const d = h.addStack(); d.layoutVertically();
-    gauche(d, 'À VENIR', Font.semiboldSystemFont(10), couleurs().gris); d.addSpacer(5);
+    gauche(d, titreListe(A), Font.semiboldSystemFont(10), couleurs().gris); d.addSpacer(5);
     lignesAVenir(d, A, 3);
     d.addSpacer();
-    if (A.rythme) gauche(d, phraseRythmeCourte(A), Font.mediumSystemFont(11), couleurEtat(A.etat), {min: 0.7});
+    if (A.rythme && !A.vieux && phraseRythmeCourte(A)) gauche(d, phraseRythmeCourte(A), Font.mediumSystemFont(11), couleurEtat(A.etat), {min: 0.7});
     d.addSpacer(4);
     const b = ligne(d);
     const btn = b.addStack(); btn.setPadding(3, 8, 3, 8); btn.cornerRadius = 9; btn.backgroundColor = couleurs().pastille; btn.url = urlDepense();
@@ -601,27 +708,33 @@ function construire(fam, R, A, info) {
   // grand (et très grand sur iPad)
   enTete(w, A, false); w.addSpacer(8);
   const hero = ligne(w); hero.bottomAlignContent();
-  if (A.reste < 0) txt(hero, eur(A.reste), Font.boldRoundedSystemFont(38), couleurs().rouge, {min: 0.5});
+  if (A.vieux) txt(hero, eur(ceJour(A).v), Font.boldRoundedSystemFont(38), couleurs().encre, {min: 0.5});
+  else if (A.reste < 0) txt(hero, eur(A.reste), Font.boldRoundedSystemFont(38), couleurs().rouge, {min: 0.5});
   else { txt(hero, eur(A.par_jour), Font.boldRoundedSystemFont(38), couleurEtat(A.etat), {min: 0.5}); hero.addSpacer(6); txt(hero, 'par jour\npendant ' + plural(A.jours, 'jour'), Font.mediumSystemFont(12), couleurs().gris, {lignes: 2}); }
   hero.addSpacer();
   w.addSpacer(2);
-  gauche(w, A.reste < 0 ? 'il manque cette somme d’ici la paye' : eur(A.reste) + ' pour vivre d’ici là', Font.semiboldSystemFont(15), couleurs().encre, {min: 0.7});
-  w.addSpacer(8);
-  const lb = ligne(w);
-  const im = lb.addImage(barre([{v: Math.max(A.a_payer, 0), c: couleurs().gris, fond: couleurs().trait}, {v: Math.max(A.reste, 0), c: couleurEtat(A.etat)}], 300, 8));
-  im.imageSize = new Size(300, 8); lb.addSpacer();
-  w.addSpacer(4);
-  gauche(w, 'Compte ' + eur(A.solde) + ' = ' + eur(A.a_payer) + ' déjà promis + ' + eur(Math.max(A.reste, 0)) + ' pour vivre', Font.systemFont(11), couleurs().gris, {min: 0.6});
-  if (A.rythme) { w.addSpacer(6); const s0 = A.rythme; gauche(w, s0.nom.charAt(0).toUpperCase() + s0.nom.slice(1) + ' (' + eur(s0.par_jour) + '/jour) : ' + (s0.a_la_paye >= 0 ? eur(s0.a_la_paye) + ' le ' + fjc(A.paye) : 'il manque ' + eur(-s0.a_la_paye)), Font.mediumSystemFont(12), couleurEtat(A.etat), {min: 0.6}); }
-  if (A.risque != null) { w.addSpacer(3); gauche(w, 'Passer sous zéro d’ici là : ' + chances(A.risque), Font.mediumSystemFont(12), couleurEtat(A.etat), {min: 0.6}); }
+  gauche(w, A.vieux ? 'Donne ton solde : tout repart juste' : A.reste < 0 ? 'il manque cette somme ' + (attendue(A) ? 'sans ta paye' : 'd’ici la paye') : eur(A.reste) + ' pour vivre d’ici là', Font.semiboldSystemFont(15), A.vieux ? couleurs().bleu : couleurs().encre, {min: 0.7});
+  const court = A.reste < 0;
+  if (!A.seul_solde) {
+    w.addSpacer(8);
+    const lb = ligne(w);
+    // gris : déjà promis ; couleur : pour vivre ; quand il manque de quoi payer, la part que ton compte ne couvre pas est en rouge
+    const im = lb.addImage(barre([{v: Math.max(court ? A.solde : A.a_payer, 0), c: couleurs().gris, fond: couleurs().trait}, {v: Math.abs(A.reste), c: couleurEtat(A.etat)}], 300, 8));
+    im.imageSize = new Size(300, 8); lb.addSpacer();
+    w.addSpacer(4);
+    gauche(w, (A.vieux ? 'Compte le ' + fnum(A.vu_le) + ' : ' : 'Compte ') + eur(A.solde) + (court ? ', et ' + eur(A.a_payer) + ' déjà promis' : ' = ' + eur(A.a_payer) + ' déjà promis + ' + eur(A.reste) + ' pour vivre'), Font.systemFont(11), couleurs().gris, {min: 0.6});
+  }
+  if (court && !A.vieux && phraseRythmeCourte(A)) { w.addSpacer(6); gauche(w, phraseRythmeCourte(A), Font.mediumSystemFont(12), couleurs().encre, {min: 0.6}); }
+  if (A.rythme && !A.vieux && !court) { w.addSpacer(6); const s0 = A.rythme; gauche(w, courbe(s0.nom.charAt(0).toUpperCase() + s0.nom.slice(1)) + ' (' + eur(s0.par_jour) + '/jour) : ' + (s0.a_la_paye >= 0 ? eur(s0.a_la_paye) + ' le ' + fjc(A.paye) : 'il manque ' + eur(-s0.a_la_paye)), Font.mediumSystemFont(12), couleurEtat(A.etat), {min: 0.6}); }
+  if (A.risque != null && !A.vieux && !court) { w.addSpacer(3); gauche(w, 'Passer sous zéro d’ici là : ' + chances(A.risque), Font.mediumSystemFont(12), couleurEtat(A.etat), {min: 0.6}); }
   w.addSpacer(10);
-  gauche(w, 'À VENIR', Font.semiboldSystemFont(10), couleurs().gris); w.addSpacer(4);
+  gauche(w, titreListe(A), Font.semiboldSystemFont(10), couleurs().gris); w.addSpacer(4);
   lignesAVenir(w, A, fam === 'extraLarge' ? 8 : 4, 72);
-  const al = (R.alertes || [])[0];
+  const al = alerteDuJour(R, A);
   if (al) {
     w.addSpacer(8);
     const b = w.addStack(); b.layoutVertically(); b.setPadding(6, 8, 6, 8); b.cornerRadius = 8; b.backgroundColor = couleurs().pastille;
-    gauche(b, (al.niveau === 'urgent' ? 'Urgent : ' : al.niveau === 'attention' ? 'Attention : ' : '') + premierePhrase(al.message), Font.systemFont(11), al.niveau === 'urgent' ? couleurs().rouge : couleurs().encre, {lignes: 2, min: 0.8});
+    gauche(b, (al.niveau === 'urgent' ? 'Urgent : ' : al.niveau === 'attention' ? 'Attention : ' : '') + courbe(premierePhrase(al.message)), Font.systemFont(11), al.niveau === 'urgent' ? couleurs().rouge : couleurs().encre, {lignes: 2, min: 0.8});
   }
   w.addSpacer();
   const f = ligne(w);
@@ -678,6 +791,16 @@ async function formDepense() {
   const A = etatDuJour(R, pend.concat([ev]), ymd());
   await alerte(r.ok ? 'C’est noté' : 'Gardée sur l’iPhone', eur(montant) + ' en ' + d.categorie + (r.ok ? '.' : ' : ' + r.why + ', elle partira au prochain lancement.') + (A ? '\nIl te reste ' + eur(A.reste) + ' jusqu’à la paye, ' + eur(A.par_jour) + ' par jour.' : ''));
 }
+async function formSolde() {
+  if (!(await installer(false))) return;
+  const a = new Alert(); a.title = 'Mon solde'; a.message = 'Ce que montre l’appli de ta banque, là, maintenant.';
+  const f = a.addTextField('ex. 950,20'); try { f.setNumbersAndPunctuationKeyboard(); } catch (e) {}
+  a.addAction('Enregistrer'); a.addCancelAction('Annuler');
+  if ((await a.present()) < 0) return;
+  const t = a.textFieldValue(0).trim();
+  if (!/\d/.test(t)) { await alerte('Solde manquant', 'Tape ton solde, par exemple 950,20.'); return; }
+  await alerte('Mon solde', await commandeSolde(t));
+}
 async function menu() {
   if (!(await installer(false))) return;
   const info = await charger();
@@ -686,8 +809,8 @@ async function menu() {
   const reg = reglages();
   const m = new Alert();
   m.title = 'Budget';
-  m.message = A ? (A.reste < 0 ? 'Il manque ' + eur(-A.reste) + ' d’ici la paye.' : eur(A.reste) + ' jusqu’à la paye du ' + fj(A.paye) + ', ' + eur(A.par_jour) + ' par jour.') + (A.decale || enRetard(info.R.genere) ? '\n⚠︎ chiffres ' + deQuand(info.R.genere) : '') : messageErreur(info.err);
-  const choix = ['Combien il me reste ?', 'J’ai dépensé…', 'Annuler ma dernière dépense', 'Voir le widget', 'Notification de 7 h : ' + (reg.matin === false ? 'non' : reg.briefing_vocal ? 'remplacée par le briefing vocal' : 'oui'), 'Mettre à jour le script', 'Changer de jeton', 'Ouvrir ma page'];
+  m.message = A ? (A.vieux ? 'Ta banque n’a rien envoyé depuis le ' + fj(A.vu_le) + '. Ce jour-là, ' + phraseCeJour(A, eur) + '.' : A.reste < 0 ? 'Il manque ' + eur(-A.reste) + ' ' + dici(A) + '.' : eur(A.reste) + ' ' + jusqua(A) + ', ' + eur(A.par_jour) + ' par jour.') + (A.decale || enRetard(info.R.genere) ? '\n⚠︎ chiffres ' + deQuand(info.R.genere) : '') : messageErreur(info.err);
+  const choix = ['Combien il me reste ?', 'J’ai dépensé…', 'Annuler ma dernière dépense', 'Voir le widget', 'Notification de 7 h : ' + (reg.matin === false ? 'non' : reg.briefing_vocal ? 'remplacée par le briefing vocal' : 'oui'), 'Mettre à jour le script', 'Changer de jeton', 'Donner mon solde', 'Ouvrir ma page'];
   choix.forEach((c) => m.addAction(c)); m.addCancelAction('Fermer');
   const i = await m.presentSheet();
   if (i === 0) { const t = A ? texteReste(info.R, A) : messageErreur(info.err); await alerte('Combien il me reste', t, ['Écouter', 'OK']) === 0 && Speech.speak(t); }
@@ -715,7 +838,8 @@ async function menu() {
       await alerte('Mis à jour', 'Version ' + v.version + ' installée. Relance le script.');
     }
   } else if (i === 6) await installer(true);
-  else if (i === 7) Safari.open(PAGE);
+  else if (i === 7) await formSolde();
+  else if (i === 8) Safari.open(PAGE);
 }
 
 /* ---------- lancement ---------- */

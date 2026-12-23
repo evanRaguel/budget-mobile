@@ -14,7 +14,7 @@
     TX = (t) => NEO.texte(t),
     P = (v, o) => NEO.prix(v, o),
     P0 = (v) => NEO.prix(v, {rond: 1}),
-    bas = (s) => s.charAt(0).toLowerCase() + s.slice(1),
+    bas = (s) => B().min1(s),
     maj = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const L0 = () => (X() ? X().liste(M(), X().robotLu()) : []),
     an = (d) => B().fj(d) + (d.slice(0, 4) === M().today.slice(0, 4) ? '' : ' ' + d.slice(0, 4)),

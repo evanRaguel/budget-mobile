@@ -320,12 +320,12 @@
     return m ? [{k: 'jour', v: B().r2(/^s/.test(m[2]) ? m[1] / 7 : +m[1])}] : null;
   }
 
-  /* ce que pèse un poste ou une enseigne. Face à ton rythme actuel : les trois mêmes mois et la même règle que le moteur (deux mois complets et le mois en cours, prolongé).
+  /* ce que pèse un poste ou une enseigne. Face à ton rythme actuel : la même règle que le moteur (tes 90 derniers jours connus, ramenés à un mois).
    Face à tes enveloppes : ce qu'elles prévoient pour lui. Un abonnement ou une charge compte pareil des deux côtés */
   function part(E, x) {
     const M = NEO.M,
       b = B(),
-      m1 = b.prevM(M.cur),
+      m1 = b.prevM(M.vuMois),
       m2 = b.prevM(m1),
       L = C.filtrer(cadre({m: 'depense', ents: E}), null),
       fixe = (o) => b.groupOf(o.cat).nom === 'Charges fixes',
@@ -340,7 +340,11 @@
         NEO.base(M)
           .L.filter((o) => o.cat === c && o.mois >= m2)
           .every((o) => L.includes(o)),
-      r = Math.max(0, (som(vie, m1) + som(vie, m2) + (som(vie, M.cur) / Math.max(M.day, 1)) * b.dim(M.cur)) / 3);
+      dedans = new Set(L.filter(vie).map((o) => o.o)),
+      r = Math.max(
+        0,
+        b.parMois90(M, (o) => dedans.has(o))
+      );
     let f = 0,
       n = 0;
     new Set(L.filter((o) => fixe(o) && o.mois >= m2).map((o) => o.cat)).forEach((c) => {
@@ -648,7 +652,7 @@
         ? ''
         : (sz.part < 1 ? 'La moitié de ce que ' : 'Ce que ') +
           (reel || sz.fixe
-            ? 'tu y mets en ce moment : ' + P(pz) + " par mois, d'après " + b.fml(sz.m2) + ', ' + b.fml(sz.m1) + ' et le mois en cours.'
+            ? 'tu y mets en ce moment : ' + P(pz) + " par mois, d'après tes 90 derniers jours."
             : 'tes enveloppes prévoient pour ça : ' + P(pz) + ' par mois.'),
       'Comparé à ' +
         (r === 'actuel'
@@ -715,14 +719,7 @@
     return {
       gros: r,
       verdict: r >= 0 ? 'oui' : 'non',
-      phrase:
-        '<b>' +
-        (r >= 0 ? 'Reste ' + P(r) : 'Manque ' + P(-r)) +
-        '</b> à la paye du ' +
-        b.fj(NEO.M.payDate) +
-        ', si tu dépenses ' +
-        P(v) +
-        ' par jour.',
+      phrase: '<b>' + (r >= 0 ? 'Reste ' + P(r) : 'Manque ' + P(-r)) + '</b> à ' + NEO.M.payNom + ', si tu dépenses ' + P(v) + ' par jour.',
       notes: [
         'Tout ce qui doit encore tomber est déjà retiré. Pour arriver pile à zéro : ' + P(F.parJour) + ' par jour.',
         S ? 'Ton rythme habituel : ' + P(F.scen[1].parJour) + ' par jour.' : ''

@@ -15,6 +15,7 @@
   const actif = () => ETROIT.matches && !NEO.pref.deplie && !window.SANSTIROIR;
   const pret = () => NEO.vigiePrete && NEO.vigiePrete(); // la prévision et les veilleurs ont fini
   const PT = () => window.PISTES;
+  const SANS_SOLDE = () => ['', 'Il me faut ton solde : ta banque se tait'];
 
   /* ---------- le nom et le chiffre clé des cartes d'argent ---------- */
   const CARTES = {
@@ -24,13 +25,22 @@
       ouvert: 1,
       seul: 1,
       lire: (M) =>
-        pret() && B().suites(M) ? ['', 'Tu as ' + B().chances(B().suites(M).risqueDes(0, 0)) + ' de passer sous zéro avant ta paye'] : null
+        M.aveugle
+          ? SANS_SOLDE()
+          : pret() && B().suites(M)
+            ? [
+                '',
+                B()
+                  .risqueDit(M, B().suites(M).risqueDes(0, 0))
+                  .replace(/^./, (x) => x.toUpperCase())
+              ]
+            : null
     },
     achat: {
       nom: 'Je le prends ?',
       signe: '<path d="M5.500 8.500h13l-1 11h-11z"/><path d="M9 8.500V7a3 3 0 016 0v1.500"/>',
       seul: 1,
-      lire: () => ['', "Écris un prix : tu vois ce qu'il change avant ta paye"]
+      lire: (M) => (M.aveugle ? SANS_SOLDE() : ['', "Écris un prix : tu vois ce qu'il change avant ta paye"])
     },
     jour: {
       nom: () => window.HORIZON.titreJour(jour()),
@@ -38,6 +48,7 @@
       seul: 1,
       lire: (M, T) => {
         const E = T.etat(jour());
+        if (E.muet) return ['', "Je n'en sais rien : ta banque se tait"];
         if (E.futur) return [P0(E.solde), 'sur ton compte si tu tiens tes enveloppes'];
         const k = E.ops.filter((o) => o.montant < 0 && o.k !== 'epargne_out' && o.k !== 'interne').length;
         return k ? [P(E.jour), n(k, 'paiement')] : ['', E.aujourdhui ? "Rien payé pour l'instant" : 'Rien payé ce jour-là'];
@@ -48,17 +59,27 @@
       signe: '<path d="M17 6.500V5H7l6 7-6 7h10v-1.500"/>',
       seul: 1,
       lire: (M) =>
-        M.fdm.reste >= 0 ? [P(M.fdm.parJour), 'par jour, étape par étape'] : [P0(M.fdm.reste), 'il va te manquer : étape par étape']
+        M.payPerdue && M.vieux
+          ? [P0(M.solde), 'le ' + B().fj(M.vuLe) + ', ton dernier solde sûr']
+          : M.fdm.reste >= 0
+            ? M.vieux
+              ? [P0(M.fdm.reste), 'restaient le ' + B().fj(M.vuLe) + ' : étape par étape']
+              : [P(M.fdm.parJour), 'par jour, étape par étape']
+            : [P0(-M.fdm.reste), B().min1(B().manque(M).etiq) + ' : étape par étape']
     },
     avant: {
       nom: "Jusqu'à la paye",
       signe:
         '<path d="M7 3.500h10M7 20.500h10M8 3.500c0 4.500 8 4.500 8 8.500s-8 4-8 8.500M16 3.500c0 4.500-8 4.500-8 8.500s8 4 8 8.500"/>',
       seul: 1,
-      lire: (M) =>
-        M.fdm.list.length
-          ? [P0(M.fdm.tot), n(M.fdm.list.length, 'paiement') + ' en ' + n(M.fdm.jours, 'jour')]
-          : ['', 'Plus aucun paiement prévu']
+      lire: (M) => {
+        const L = M.aveugle ? NEO.aVerifier(M) : M.fdm.list;
+        if (!L.length) return ['', 'Plus aucun paiement prévu'];
+        return [
+          P0(B().sum(L, (o) => o.montant)),
+          n(L.length, 'paiement') + (M.aveugle ? ' à vérifier, prévus depuis le ' + B().fj(M.vuLe) : ' en ' + n(M.fdm.jours, 'jour'))
+        ];
+      }
     },
     enveloppes: {
       nom: 'Tes enveloppes',
@@ -66,6 +87,7 @@
       seul: 1,
       lire: (M) => {
         const e = NEO.enveloppes(M);
+        if (e.n && M.vieux && !M.jourVu) return ['', 'Rien vu en ' + B().MOISL[+M.cur.slice(5) - 1] + ' : ta banque se tait'];
         return e.n
           ? [
               P0(e.net),

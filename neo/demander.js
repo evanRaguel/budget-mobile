@@ -791,7 +791,8 @@
       d2 = b.prevM(dm),
       n1 = b.nextM(M.cur),
       n2 = b.nextM(n1),
-      a = +M.cur.slice(0, 4),
+      a = +dm.slice(0, 4), // en janvier, l'année à regarder est celle qui vient de finir
+      recent = (g) => g.L.filter((o) => o.date >= b.addDays(M.today, -90)).length,
       va = Object.values(X.cats)
         .filter((g) => (M.D.enveloppes || []).some((x) => x.categorie === g.cle && x.type === 'variable'))
         .sort((x, y) => y.nb - x.nb),
@@ -799,9 +800,9 @@
       c2 = va[1] ? va[1].cle.toLowerCase() : 'essence',
       mg = Object.values(X.marchands)
         .filter((g) => !g.L.every((o) => /^(virement|frais)$/.test(o.type)) && g.nb > 3)
-        .sort((x, y) => y.nb - x.nb),
+        .sort((x, y) => recent(y) - recent(x) || y.nb - x.nb),
       m1 = mg[0] ? mg[0].nom : '',
-      v1 = Object.values(X.villes).sort((x, y) => y.nb - x.nb)[0];
+      v1 = Object.values(X.villes).sort((x, y) => recent(y) - recent(x) || y.nb - x.nb)[0];
     const G = [
       [
         'Compter',
@@ -825,7 +826,7 @@
           "quand j'aurai 10 000 € si je dépense 50 € de moins par mois ?",
           'et si je prends mon logement en 2029 ?',
           'et si je suis embauché à 2 200 € net ?',
-          "si j'achète une voiture à 3 000 € en juin 2028 ?"
+          "si j'achète une voiture à 3 000 € en juin " + (+NEO.M.today.slice(0, 4) + 2) + ' ?'
         ]
       ],
       [

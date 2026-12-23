@@ -937,10 +937,9 @@
   }
   function etapes() {
     // lues dans tes échéances et ton profil
-    const D = (NEO.M.D.echeances || [])
-        .filter((e) => e.type === 'dette' && e.statut !== 'payé')
-        .map((e) => String(e.date).slice(0, 7))
-        .sort(),
+    const D = B()
+        .dues(NEO.M, 'dette')
+        .map((x) => x.d.slice(0, 7)),
       L = [];
     if (D.length) L.push({m: D[D.length - 1], nom: 'dettes finies'});
     L.push({m: REF.T.hireM, nom: 'embauche', debut: 1});

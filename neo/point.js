@@ -39,6 +39,9 @@
       .replace(/<[^>]+>/g, '')
       .replace(/\s*\([^)]*\)/g, '')
       .replace(/&nbsp;/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
       .trim();
   const heureIci = () => {
     try {
@@ -70,9 +73,16 @@
     dire(
       'jour',
       salut +
-        (F.reste >= 0
-          ? 'Tu peux dépenser ' + e(F.parJour) + " par jour jusqu'à ta paye du " + b.fj(M.payDate) + '.'
-          : 'Il va te manquer ' + e(-F.reste) + " d'ici ta paye du " + b.fj(M.payDate) + '.'),
+        (M.vieux
+          ? M.muet.replace(/^t/, 'T') +
+            '. Ce jour-là, ' +
+            (M.payPerdue
+              ? 'tu avais ' + e(M.solde) + ' sur ton compte'
+              : (F.reste >= 0 ? 'il te restait ' : 'il allait te manquer ') + e(Math.abs(F.reste)) + ' ' + M.payJusqua) +
+            '. Donne-moi ton solde et je recale tout.'
+          : F.reste >= 0
+            ? 'Tu peux dépenser ' + e(F.parJour) + ' par jour ' + M.payJusqua + '.'
+            : b.manque(M).dire(e(-F.reste))),
       auj,
       'sem',
       () => NEO.preuve('ici')
@@ -85,7 +95,7 @@
     if (HI.length && age <= 3) {
       const nomDe = (x) => {
         const n = net(x.nom);
-        return X.cats[n] ? n.toLowerCase() : n;
+        return x.o.reconnue === 'reste' || X.cats[n] ? b.min1(n) : n;
       }; // un poste s'écrit en minuscules, une enseigne garde son nom
       const tot = -HI.reduce((s, x) => s + x.v, 0),
         quand = ["Aujourd'hui", 'Hier', 'Avant-hier'][age] || 'Le ' + b.fj(HI[0].date);
@@ -106,14 +116,15 @@
     if (gros)
       dire(
         'sortie',
-        'Le ' +
-          jourDe(gros.j) +
-          ', ' +
-          e(gros.o.montant) +
-          " s'en vont : " +
-          net(gros.o.cat || gros.o.label).replace(/^./, (c) => c.toLowerCase()) +
-          '. Il te restera ' +
-          b.eur0(T.A[gros.j]) +
+        (gros.o.retard
+          ? gros.o.prevu === M.today
+            ? "Aujourd'hui, " + e(gros.o.montant) + ' doivent partir : '
+            : M.vieux
+              ? "Je n'ai pas vu partir " + e(gros.o.montant) + ' prévus le ' + b.fj(gros.o.prevu) + ' : '
+              : e(gros.o.montant) + ' prévus le ' + b.fj(gros.o.prevu) + ' ne sont pas encore partis : '
+          : 'Le ' + jourDe(gros.j) + ', ' + e(gros.o.montant) + " s'en vont : ") +
+          b.min1(net(gros.o.cat || gros.o.label)) +
+          (M.aveugle ? '' : (gros.o.retard ? '. Après, il te restera ' : '. Il te restera ') + b.eur0(T.A[gros.j])) +
           '.',
         gros.j,
         'sem',
@@ -121,7 +132,7 @@
       );
     // 4. ce que la vigie juge le plus grave
     const A = NEO.vigie ? NEO.vigie().actifs.filter((x) => x.niveau === 'urgent' || x.niveau === 'attention') : [],
-      w = A.find((x) => !(gros && /^gros\|/.test(x.id)));
+      w = A.find((x) => !(gros && /^(gros|retard)\|/.test(x.id)) && !(M.vieux && /^ancien\|/.test(x.id))); // déjà dit plus haut
     if (w) {
       const manque = w.v && w.v.id === 'manque',
         seuil = manque && /tranquille : ([^€]+€)/.exec(net(w.phrase)),
@@ -130,19 +141,19 @@
           .replace(/\.?$/, '.');
       dire(
         'alerte',
-        'Attention : ' +
-          net(w.titre)
-            .replace(/ avant ta paye$/, '')
-            .replace(/^./, (c) => (/\d/.test(c) ? c : c.toLowerCase())) +
-          '. ' +
-          (seuil ? 'Reste sous ' + seuil[1] + ' par jour.' : suite),
+        manque && F.reste < 0
+          ? suite // le premier point vient de dire combien il manque
+          : 'Attention : ' +
+              b.min1(net(w.titre).replace(/ avant ta paye$/, '')) +
+              '. ' +
+              (seuil ? 'Reste sous ' + seuil[1] + ' par jour.' : suite),
         manque ? paye - 1 : auj + (w.j || 0),
         'sem',
         () => NEO.ficheVigie(w.id)
       );
     }
     // 5. la paye, et ce qui repart dans la semaine
-    const p = (T.obl[paye] || []).find((o) => o.type === 'paye'),
+    const p = w && w.v && w.v.id === 'paye' ? null : (T.obl[paye] || []).find((o) => o.type === 'paye'), // l'alerte vient de le dire
       S7 = [];
     for (let j = paye; j <= min(T.N - 1, paye + 7); j++)
       (T.obl[j] || []).forEach((o) => {
@@ -152,12 +163,14 @@
       const s = S7.reduce((q, x) => q + x.o.montant, 0);
       dire(
         'paye',
-        'Le ' +
-          jourDe(paye) +
-          ', ta paye arrive : ' +
-          e(-p.montant) +
-          '.' +
-          (s > 20 ? ' En une semaine, ' + b.eur0(s) + ' repartent.' : ''),
+        (M.payAttendue && M.vieux
+          ? 'Ta paye de ' + e(-p.montant) + ' était attendue le ' + b.fj(M.payPrevue) + ' : elle est peut-être arrivée.'
+          : M.payJour
+            ? 'Ta paye de ' + e(-p.montant) + ' ' + M.payDit + '.'
+            : M.payAttendue
+              ? 'Ta paye de ' + e(-p.montant) + ' devait arriver le ' + b.fj(M.payPrevue) + ' : je la compte pour le ' + jourDe(paye) + '.'
+              : 'Le ' + jourDe(paye) + ', ta paye arrive : ' + e(-p.montant) + '.') +
+          (s > 20 && !M.aveugle ? ' En une semaine, ' + b.eur0(s) + ' repartent.' : ''),
         paye,
         'mois',
         () => NEO.demander('ce qui tombe après la paye')
@@ -196,11 +209,9 @@
     const loin = T.N - 1;
     dire(
       'cap',
-      'Et si tu tiens tes enveloppes, fin ' +
-        T.date(loin).slice(0, 4) +
-        ' tu auras ' +
-        b.eur0(T.A[loin]) +
-        '. ' +
+      (M.aveugle
+        ? "Dès que j'ai ton solde, je te redis tout. "
+        : 'Et si tu tiens tes enveloppes, fin ' + T.date(loin).slice(0, 4) + ' tu auras ' + b.eur0(T.A[loin]) + '. ') +
         (h >= 18 || h < 5 ? 'Bonne soirée.' : 'Bonne journée.'),
       loin,
       'vie',

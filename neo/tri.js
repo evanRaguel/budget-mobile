@@ -48,7 +48,8 @@
     const m = mem(),
       G = {};
     NEO.base(NEO.M).L.forEach((x) => {
-      if (x.cat !== IN || !x.v || m.oublies[cleOp(x)] || dejaDit(x)) return;
+      // de l'argent reçu sans détail attend le relevé : rien à trier
+      if (x.cat !== IN || !x.v || (x.o.reconnue && x.v > 0) || m.oublies[cleOp(x)] || dejaDit(x)) return;
       const nu = /^COMMERCE SANS NOM/.test(x.cle) || !x.cle,
         k = nu ? cleOp(x) : x.cle + (x.v < 0 ? '-' : '+');
       (G[k] = G[k] || []).push(x);
@@ -73,7 +74,8 @@
           garde.test(c) &&
           !intouche.some((w) => w && (c.includes(w) || w.includes(c))) &&
           !m.avis[cleOp(x)] &&
-          !x.o.dictee
+          !x.o.dictee &&
+          !x.o.reconnue
         );
       })
       .reverse()
@@ -121,7 +123,10 @@
     window.TRIEUR.brancher(window.MARCHANDS);
     const M = NEO.M,
       L = NEO.base(M).L,
-      R = window.TRIEUR.rejoueur(M.ops, M.D.connaissances),
+      R = window.TRIEUR.rejoueur(
+        M.ops.filter((o) => !o.reconnue),
+        M.D.connaissances
+      ),
       D = [],
       vus = mem().vus;
     const moi = (job = {
@@ -141,7 +146,8 @@
       i = 0;
     const douter = (x) => {
       // une opération déjà rangée, relue sans se regarder elle-même
-      if (x.cat === IN || x.type === 'virement' || x.type === 'frais' || x.o.dictee || x.o.precision || vus[cleOp(x)]) return;
+      if (x.cat === IN || x.type === 'virement' || x.type === 'frais' || x.o.dictee || x.o.reconnue || x.o.precision || vus[cleOp(x)])
+        return;
       const r = R.R.modele.relire(x.o),
         sur = r.indices[0] && /regle|dico/.test(r.indices[0].sorte);
       if (r.cat !== x.cat && r.p >= 0.85 && (r.prixConnu || sur)) D.push({x, L: [x], r});
@@ -257,7 +263,8 @@
       g.font = f(tn, 700);
     }
     g.font = f(14, 500);
-    const jour = b.fjj(x.date) + ' ' + x.date.slice(0, 4);
+    const sans = x.o.reconnue === 'reste', // lu dans ton solde : je connais les deux matins qui l'encadrent, pas le jour
+      jour = sans ? b.quandParti(x.o) : b.fjj(x.date) + ' ' + x.date.slice(0, 4);
     texte(g.measureText(jour).width > large ? jour.replace(/^\S+ /, '') : jour, 14, {c: 1, col: PALE});
     y += 8;
     texte(nom, tn, {w: 700});
@@ -266,7 +273,7 @@
     g.font = f(29, 700);
     Q.push(
       {r: eur(-b.sum(t.L, (q) => q.v)), y: y + 8, x: l - m, al: 'right', font: g.font, col: ENC},
-      {r: x.v < 0 ? 'PAYÉ' : 'REÇU', y: y + 8, x: m, al: 'left', font: f(14, 700), col: PALE}
+      {r: sans ? 'PARTI' : x.v < 0 ? 'PAYÉ' : 'REÇU', y: y + 8, x: m, al: 'left', font: f(14, 700), col: PALE}
     );
     y += 30;
     trait();
@@ -282,7 +289,8 @@
       if (x.o.question && S.k === 'nom') dit.push(x.o.question);
       if (S.k === 'doute') dit.push("Aujourd'hui : " + x.cat + '.');
       t.r.indices.slice(0, 3).forEach((i) => dit.push(dire(i)));
-      if (!t.r.indices.length) dit.push("Je n'ai jamais vu ce nom, ni ce prix.");
+      if (sans) dit.push("Ta banque a donné ton solde, pas encore ce que c'était.");
+      else if (!t.r.indices.length) dit.push("Je n'ai jamais vu ce nom, ni ce prix.");
     }
     // le mois en code-barres : une barre par jour, plus large quand tu as plus dépensé
     const bas = 122,
@@ -674,7 +682,7 @@
     t.L.forEach((x) => {
       const c = cleOp(x);
       if (o.cat) {
-        S.T.changer(x.o, o.cat);
+        if (!x.o.reconnue) S.T.changer(x.o, o.cat);
         if (S.k === 'doute') retenir('vus', c, jour);
       }
       if (o.vu) retenir('vus', c, jour);
@@ -705,7 +713,7 @@
     S.apres = null;
     f.L.forEach((x) => {
       const c = cleOp(x);
-      if (f.cat) {
+      if (f.cat && !x.o.reconnue) {
         if (f.av === IN) S.T.oublier(x.o);
         else S.T.changer(x.o, f.av);
       }

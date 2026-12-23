@@ -684,15 +684,17 @@ void main(){asp=R.x/R.y;vec2 p=v;float px=1./R.y;
         pret = false;
       }
       if (pret) {
-        cv.addEventListener('webglcontextlost', (e) => {
+        canvas.addEventListener('webglcontextlost', (e) => {
           e.preventDefault();
+          if (cv !== canvas) return; // la mer est passée sur une autre toile
           pret = false;
           clearTimeout(perte);
           perte = setTimeout(() => {
             if (!pret && o.perdu) o.perdu();
           }, 4000);
         });
-        cv.addEventListener('webglcontextrestored', () => {
+        canvas.addEventListener('webglcontextrestored', () => {
+          if (cv !== canvas) return;
           try {
             clearTimeout(perte);
             pret = initGL();

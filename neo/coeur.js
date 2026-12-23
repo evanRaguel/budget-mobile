@@ -123,6 +123,19 @@
     apres: [], // à chaque modèle neuf, avant le premier dessin
     calme: [], // après le premier dessin, par petits morceaux
     vigieFaite: [], // dès que tous les veilleurs ont répondu
+    // ta banque se tait et une paye a pu arriver : la même phrase et le même bouton, partout où une prévision serait inventée
+    sansSolde: (debut) =>
+      '<p>' +
+      debut +
+      ' ' +
+      NEO.M.aveugleDit.charAt(0).toUpperCase() +
+      NEO.M.aveugleDit.slice(1) +
+      '. Ouvre ta banque et donne-moi le solde affiché : tout repart juste.</p><div class="d-boutons"><button type="button" class="d-bt fort" data-act="ph-ouvrir" data-t="solde ">Donner mon solde</button></div>',
+    // et tout ce qui était prévu depuis le dernier jour connu, avant comme après la paye qui a pu arriver
+    aVerifier: (M) =>
+      M.fdm.list
+        .concat(M.payPerdue ? [] : M.proj.rows[0].obl.filter((o) => o.retard))
+        .sort((x, y) => ((x.prevu || x.date) < (y.prevu || y.date) ? -1 : 1)),
     attente: (titre, note, haut) =>
       '<div class="n-carte n-attend" style="min-height:' +
       haut +
@@ -918,7 +931,8 @@
       min = Math.max(0, Math.round((Date.now() - g) / 6e4)),
       h = min / 60,
       i = NEO.info;
-    const niv = i.horsLigne || h > 26 ? 'bad' : i.enVerif ? 'wait' : h > 12 ? 'warn' : 'ok';
+    const muet = M.vieux && !i.enVerif && !i.horsLigne, // ta banque se tait depuis trois jours : c'est la date des chiffres qui compte
+      niv = i.horsLigne || h > 26 || muet ? 'bad' : i.enVerif ? 'wait' : h > 12 ? 'warn' : 'ok';
     $('n-frais').className = 'n-frais ' + niv;
     $('n-frais').innerHTML =
       '<i></i><span>' +
@@ -928,8 +942,10 @@
           ? /^GitHub/.test(i.pourquoi)
             ? 'GitHub en panne'
             : 'Hors ligne'
-          : '<span class="n-relu">Relu il y a </span>' +
-            (min < 60 ? min + ' min' : h < 24 ? Math.round(h) + ' h' : Math.round(h / 24) + ' j')) +
+          : muet
+            ? '<span class="n-relu">Chiffres </span>du ' + B().fjs(M.vuLe)
+            : '<span class="n-relu">Relu il y a </span>' +
+              (min < 60 ? min + ' min' : h < 24 ? Math.round(h) + ' h' : Math.round(h / 24) + ' j')) +
       '</span>';
     $('n-frais').setAttribute('aria-label', 'Fraîcheur des données : ' + $('n-frais').textContent);
   }
