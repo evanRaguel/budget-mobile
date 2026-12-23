@@ -2,7 +2,7 @@
    Une nouvelle version s'installe en entier derrière (tous les fichiers ou aucun), puis remplace l'ancienne d'un coup : jamais deux versions mélangées.
    Seuls les fichiers qui ont changé sont téléchargés, et chacun est vérifié par son empreinte avant d'être gardé.
    Tes chiffres ne passent pas par ici : la page les lit elle-même dans ton dépôt privé. */
-const V = 34,
+const V = 35,
   C = 'budget-v' + V;
 // chaque fichier et le début de son SHA-256, écrits par tools/empreintes.py avant chaque mise en ligne
 const BASE = {
@@ -10,7 +10,7 @@ const BASE = {
   'classique.html': '4d489e0f4237',
   'classique.css': '0be783ffb397',
   'qr.js': 'b12c262c0a68',
-  'app.js': '014af4d69d13',
+  'app.js': '5aaf0a1d4604',
   'plus.js': 'd931de406efb',
   'plus4.js': '738c259d9fe0',
   'plus5.js': 'd9aefb7c3c4d',
@@ -23,7 +23,7 @@ const BASE = {
   'moteur/prevoir.js': '167951bb73e6',
   'moteur/pistes.js': 'e44097845a94',
   'moteur/appels.js': '398c2e2bacff',
-  'moteur/mesures.js': '38e266825f68',
+  'moteur/mesures.js': '39167925aac0',
   'moteur/fil.js': 'cd99bd9c813c',
   'neo/neo.css': '7b9415352d21',
   'neo/recits.css': '9b75959abdf2',
@@ -48,7 +48,7 @@ const BASE = {
   'neo/palette.js': 'e135a76bd9a2',
   'neo/epingles.js': 'cd0bee3dc273',
   'neo/jalons.js': '0ef0da364fc0',
-  'neo/preuve.js': '977d27eabc87',
+  'neo/preuve.js': 'cf2e1bb9e58d',
   'neo/visite.js': '33c8665439f6',
   'neo/mots.js': '149fc9f79816',
   'neo/dernieres.js': '11df9abbc9b1',
@@ -96,7 +96,7 @@ const BASE = {
   'neo/contrats.js': '1b9d4e646c63',
   'neo/plustard.js': 'd9503986e8b7',
   'neo/suppose.js': '2230bf735de7',
-  'neo/etat.js': 'b903b7bc8586',
+  'neo/etat.js': '112b85f4cb31',
   'neo/epoques.js': 'd6fc2bdf9aa2',
   'neo/cite.js': '11fd18102d9a',
   'neo/film.js': 'f59b3b6f1651',
@@ -118,7 +118,7 @@ const BASE = {
   'icon-192.png': '64c2b9180f3f',
   'icon-512.png': '91f28a91e6b0',
   'manifest.webmanifest': 'cb2a35efcbff',
-  'moteur/juge.js': '89d11719bb53',
+  'moteur/juge.js': 'e8bbf36eba5c',
   'moteur/valise.js': '10713e1d932e',
   'moteur/autrefois.js': '386539fd6b43',
   'moteur/son.js': '13736879c28a',

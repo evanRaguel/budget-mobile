@@ -526,10 +526,11 @@
         {nom: 'Brut', v: b.n(r.brut), sous: e(net(r.base || ''))},
         {
           nom: 'Cotisations estimées',
-          v: b.r2(v - b.n(r.brut)),
-          sous: 'environ ' + Math.round((1 - v / b.n(r.brut)) * 1000) / 10 + ' % du brut'
-        }
-      ],
+          v: b.r2(v + b.n(r.resto) - b.n(r.brut)),
+          sous: 'environ ' + Math.round((1 - (v + b.n(r.resto)) / b.n(r.brut)) * 1000) / 10 + ' % du brut'
+        },
+        r.resto ? {nom: 'Ta part de la carte resto', v: -b.n(r.resto), sous: 'elle te rend plus que ça en repas remboursés'} : null
+      ].filter(Boolean),
       source: maj(e(net(r.statut || ''))) + '.'
     };
   };

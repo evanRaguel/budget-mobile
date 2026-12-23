@@ -4819,7 +4819,8 @@
       nb = (t.match(/\b\d+(?:\.\d+)?\b/g) || []).map(Number),
       // un contrat pas encore connu : la paye que je compte
       somme =
-        nb.length === 1 && (p ? [p.compte, p.brut] : [M().salaireMois(M().payMois) || 0]).some((x) => Math.abs(nb[0] - x) <= x * 0.12),
+        nb.length === 1 &&
+        (p ? [p.compte, p.brut, M().salaire] : [M().salaireMois(M().payMois) || 0]).some((x) => Math.abs(nb[0] - x) <= x * 0.12),
       part = !!p && nb.length === 1 && /%|pour ?cents?/i.test(q) && Math.abs(nb[0] - p.taux * 100) < 1,
       u =
         somme || part
@@ -5122,7 +5123,11 @@
         NEO.ligne('Ta part : ' + pc(p.taux), P(brut(p.taux)), {puce: '#46f0d2', sous: 'ton salaire brut'}),
         NEO.ligne('Cotisations', P(p.net(brut(p.taux), S) - brut(p.taux), {signe: 1}), {
           puce: '#ff8a72',
-          sous: 'environ ' + Math.round(p.ret * 100) + '\u00a0% de ce qui dépasse la moitié du SMIC (' + b.eur(b.r2(S / 2)) + ')'
+          sous:
+            (p.exact ? 'retraite et CSG, sur' : 'environ ' + Math.round(p.ret * 100) + '\u00a0% de') +
+            ' ce qui dépasse la moitié du SMIC (' +
+            b.eur(b.r2(S / 2)) +
+            ')'
         }),
         NEO.ligne('<b>Sur ton compte</b>', '<b>≈ ' + P0(moi) + '</b>', {puce: '#ffd36a', sous: 'aucun impôt prélevé à ce niveau'})
       ],

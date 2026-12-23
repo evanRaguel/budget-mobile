@@ -653,13 +653,23 @@
       .filter((x) => (x.compte === 'GRevenus' || x.compte === 'GSalaire') && x.c > 30000 && x.vrai >= il)
       .sort((x, y) => x.vrai - y.vrai);
     L.salaire = P.length ? P[P.length - 1].c : centimes(B.salaire);
-    // ses rangs parmi les jours travaillés ; une paye versée à partir du 25 est celle du mois d'après
-    const rangs = P.slice(-4)
+    // chaque paye sert un mois : le sien, ou celui d'après si elle tombe à partir du 25 (du 15 en décembre), ou dans la seconde moitié
+    // d'un mois qu'une autre a déjà servi
+    const servi = new Set(),
+      hative = P.filter((x) => {
+        const {m: k, j} = C.jours[x.vrai],
+          noel = +C.mois[k].nom.slice(5) === 12,
+          apres = j >= (noel ? 15 : 25) || (j >= 15 && servi.has(k));
+        servi.add(apres ? k + 1 : k);
+        return apres && j < 25;
+      });
+    // ses rangs parmi les jours travaillés ; une paye versée bien avant son tour ne compte pas
+    const rangs = P.filter((x) => !hative.includes(x))
+      .slice(-4)
       .map((x) => C.rangDe(x.vrai))
       .sort((a, b) => a - b);
     L.payeTot = rangs.length ? rangs[0] : 1;
     L.payeTard = rangs.length ? Math.max(1, rangs[rangs.length - 1]) : 3;
-    const servi = new Set(P.map((x) => C.jours[x.vrai].m + (C.jours[x.vrai].j >= 25 ? 1 : 0)));
     let m = cur;
     while (servi.has(m)) m++;
     // le dernier jour où la banque a parlé ; trois jours de silence, et je compte depuis ce jour-là

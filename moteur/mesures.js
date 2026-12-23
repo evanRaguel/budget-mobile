@@ -503,15 +503,22 @@
       smic = parseFloat(s[1].replace(/[\s\u00a0\u202f]/g, '').replace(',', '.')),
       sur = q.brut - smic / 2,
       ret = sur > 0 ? (q.brut - q.net) / sur : 0,
-      sm = /\(([\d\s\u00a0\u202f]+,\d\d)\s*€\)/.exec(c.base || '');
+      sm = /\(([\d\s\u00a0\u202f]+,\d\d)\s*€\)/.exec(c.base || ''),
+      // les vrais taux, quand ils ont été lus sur tes fiches de paie : la retraite et la CSG sur ce qui dépasse la moitié du SMIC,
+      // et la CSG sur la mutuelle payée par l'employeur
+      z = (M.profil && M.profil.retenues) || null;
     return {
       taux,
       ret,
-      compte: c.net,
+      exact: !!z,
+      compte: B().n(c.net) + B().n(c.resto), // avant la part des titres-restaurant
       brut: c.brut,
       smicUtilise: sm ? parseFloat(sm[1].replace(/[\s\u00a0\u202f]/g, '').replace(',', '.')) : null,
       brutDe: (x) => B().r2(taux * x),
-      net: (brut, x) => brut - ret * Math.max(0, brut - x / 2)
+      net: (brut, x) => {
+        const d = Math.max(0, brut - x / 2);
+        return brut - (z ? d * z.retraite + (d * z.part_csg + B().n(z.mutuelle)) * z.csg : ret * d);
+      }
     };
   }
   function moisHabituel(M, cat) {

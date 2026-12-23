@@ -155,8 +155,18 @@
     for (let reste = Math.abs(k); ; d = addDays(d, k > 0 ? 1 : -1)) if (ouvre(d) && !--reste) return d;
   }
   const ouvreDes = (iso) => (ouvre(iso) ? iso : ouvreDes(addDays(iso, 1)));
-  // une paye versée à partir du 25 est celle du mois suivant
-  const moisPaye = (iso) => (dayOf(iso) >= 25 ? nextM(iso.slice(0, 7)) : iso.slice(0, 7));
+  // une paye versée à partir du 25 est celle du mois suivant ; avant les fêtes, dès le 15 décembre
+  const moisPaye = (iso) => (dayOf(iso) >= (iso.slice(5, 7) === '12' ? 15 : 25) ? nextM(iso.slice(0, 7)) : iso.slice(0, 7));
+  // le mois de chacune, dans l'ordre : une deuxième paye dans la seconde moitié d'un mois déjà payé est celle du mois suivant, en avance
+  function moisPayes(payes) {
+    const pris = new Set();
+    return payes.map((o) => {
+      let m = moisPaye(o.date);
+      if (pris.has(m) && m === o.date.slice(0, 7) && dayOf(o.date) >= 15) m = nextM(m);
+      pris.add(m);
+      return m;
+    });
+  }
   // le rang d'une paye : 2 = deuxième jour ouvré de son mois, −1 = dernier jour ouvré du mois d'avant
   function rangPaye(iso) {
     const avant = dayOf(iso) >= 25,
@@ -167,9 +177,13 @@
     return avant ? -Math.max(k, 1) : Math.max(k, 1);
   }
   const estPaye = (o) => o.k === 'revenu' && (o.cat === 'Revenus' || o.cat === 'Salaire') && o.montant > 300;
-  // entre quel et quel jour ouvré tombent tes quatre dernières payes
+  // entre quel et quel jour ouvré tombent tes quatre dernières payes ; une paye versée bien avant son tour ne dit rien de la suivante
   function rangsDe(payes) {
-    const L = payes.slice(-4).map((o) => rangPaye(o.date));
+    const mois = moisPayes(payes),
+      L = payes
+        .filter((o, i) => mois[i] === o.date.slice(0, 7) || dayOf(o.date) >= 25)
+        .slice(-4)
+        .map((o) => rangPaye(o.date));
     return L.length ? {tot: Math.min.apply(null, L), tard: Math.max(1, Math.max.apply(null, L))} : {tot: 1, tard: 3};
   }
   const median = (a) => {
@@ -717,7 +731,7 @@
     M.payMin = jours.length ? Math.min.apply(null, jours) : 0;
     M.payMax = jours.length ? Math.max.apply(null, jours) : 3;
     // la prochaine paye : au même rang que tes dernières, en jours où une banque travaille ; je garde toujours le jour le plus tardif
-    const recues = new Set(sal.map((o) => moisPaye(o.date)));
+    const recues = new Set(moisPayes(sal));
     M.payRangs = rangsDe(sal);
     M.payeLe = (m) => jourOuvre(m, M.payRangs.tard);
     M.salaireRecuCeMois = recues.has(M.cur);
@@ -1027,7 +1041,7 @@
       connus = sal.filter((o) => jourN(o.date) >= j0 - 130),
       derniere = cts(connus.length ? connus[connus.length - 1].montant : M.salaire),
       rangs = rangsDe(connus),
-      recues = new Set(sal.map((o) => moisPaye(o.date))),
+      recues = new Set(moisPayes(sal)),
       PAYES = [];
     for (let m = depuis.slice(0, 7); m <= nextM(fin.d.slice(0, 7)); m = nextM(m)) {
       const tot = jourN(jourOuvre(m, rangs.tot)),
