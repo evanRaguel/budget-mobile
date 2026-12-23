@@ -84,7 +84,10 @@ for x in P['soldes']:
 for e in P['echeances']:
     check(bool(D8.match(str(e.get('date', ''))[:10])), 'échéance %s : date invalide' % e.get('id'))
     check(num(e.get('montant')), 'échéance %s : montant invalide' % e.get('id'))
-    check(e.get('statut') in ('à payer', 'payé'), 'échéance %s : statut inconnu %r' % (e.get('id'), e.get('statut')))
+    # « annulé » : la personne a dit qu'elle ne la devait plus
+    check(e.get('statut') in ('à payer', 'payé', 'annulé'), 'échéance %s : statut inconnu %r' % (e.get('id'), e.get('statut')))
+    v = e.get('evenement')  # le jour de ce qu'on paie (un départ, une séance), quand ce n'est pas celui du paiement
+    check(v is None or (isinstance(v, dict) and D8.match(str(v.get('date', ''))[:10]) and bool(v.get('nom'))), 'échéance %s : événement invalide %r' % (e.get('id'), v))
 for e in P['enveloppes']:
     check(bool(e.get('categorie')) and num(e.get('budget')) and e.get('type') in ('fixe', 'variable'), 'enveloppe %s incomplète' % e.get('id'))
 for h in P['historique']:
