@@ -1019,7 +1019,11 @@
       c = piste(M, 'prime-carburant'),
       k = piste(M, 'ppv'),
       // une fiche qui parle de l'année du salaire : une question de plus
-      an = s && vive(s) && s.donnees ? s.donnees.salaire : null;
+      an = s && vive(s) && s.donnees ? s.donnees.salaire : null,
+      // ce que tes fiches de paie disent déjà : une mutuelle payée, une position sans son coefficient (la 1.1 et la 1.2 existent dans les deux grilles)
+      mu = (M.profil || {}).mutuelle,
+      fi = ((M.profil || {}).fiches || []).slice(-1)[0],
+      po = fi && /^1\.[12]$/.test(fi.position || '') && !fi.coefficient ? fi.position : '';
     if (![v, s, c, k].some(vive)) return null;
     // le gain sur un an de la fiche, rappel compris : le même chiffre que dans ton plan
     const g = (p) => (p && vive(p) ? {id: p.id, unique: p.gain} : null),
@@ -1067,9 +1071,13 @@
         d: 'Bien sûr. Je vous écoute.',
         c: [
           {
-            t: "Quelle est ma position Syntec ? À partir de 21 ans, le salaire d'un apprenti se calcule sur le minimum de sa position s'il dépasse le SMIC.",
+            t:
+              (po ? 'Ma fiche dit « position ' + po + ' », sans coefficient. Lequel est-ce ?' : 'Quelle est ma position Syntec ?') +
+              " À partir de 21 ans, le salaire d'un apprenti se calcule sur le minimum de sa position s'il dépasse le SMIC.",
             q: 2,
-            p: 'La règle est dans le Code du travail (article D6222-26). Tu la cites sans accuser personne.',
+            p:
+              'La règle est dans le Code du travail (article D6222-26). Tu la cites sans accuser personne.' +
+              (po ? ' Avec un coefficient 95 (cadre), ton minimum passerait au-dessus du SMIC. Avec 240, rien ne change.' : ''),
             v: 'position2',
             f: ['position']
           },
@@ -1175,9 +1183,13 @@
         d: "Je regarde tout ça. C'est tout ?",
         c: [
           {
-            t: "Une dernière : je ne vois pas de mutuelle sur ma fiche de paie. Est-ce qu'une dispense a été enregistrée ?",
+            t: mu
+              ? "Une dernière : ma fiche de paie montre une mutuelle payée par l'entreprise. Comment j'ai ma carte ?"
+              : "Une dernière : je ne vois pas de mutuelle sur ma fiche de paie. Est-ce qu'une dispense a été enregistrée ?",
             q: 2,
-            p: "L'entreprise doit en proposer une à tous ses salariés. Il faut savoir pourquoi tu ne l'as pas.",
+            p: mu
+              ? 'Elle est déjà payée pour toi : sans la carte, tu avances des soins qui devraient être remboursés.'
+              : "L'entreprise doit en proposer une à tous ses salariés. Il faut savoir pourquoi tu ne l'as pas.",
             v: 'fin',
             f: ['mutuelle']
           },
@@ -1216,17 +1228,17 @@
         ['vacances', 'La prime de vacances'],
         ['participation', 'La participation'],
         ['carburant', 'Une aide pour le carburant'],
-        ['mutuelle', 'La mutuelle'],
+        ['mutuelle', mu ? 'Ta carte de mutuelle' : 'La mutuelle'],
         ['ecrit', 'Une trace écrite']
       ].filter(Boolean),
       noter: null,
       phrases: [
-        '« Quelle est ma position dans la convention Syntec ? »',
+        po ? '« Ma fiche dit position ' + po + ' : avec quel coefficient ? »' : '« Quelle est ma position dans la convention Syntec ? »',
         an ? "« Sur quelle année d'apprentissage mon salaire est-il calculé ? »" : null,
         "« Quel mois est versée la prime de vacances, et les apprentis l'ont-ils ? »",
         "« Y a-t-il un accord de participation ou d'intéressement ? »",
         '« Existe-t-il une aide pour les frais de carburant ? »',
-        '« Suis-je couvert par la mutuelle, ou ai-je une dispense ? »',
+        mu ? "« Comment j'ai ma carte de mutuelle ? »" : '« Suis-je couvert par la mutuelle, ou ai-je une dispense ? »',
         "« Je vous envoie tout par mail pour que vous l'ayez par écrit. »"
       ].filter(Boolean),
       apres: "Sans réponse sous quinze jours, relance : le message est prêt dans ton plan d'attaque.",

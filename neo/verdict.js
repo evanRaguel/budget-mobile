@@ -757,6 +757,7 @@
     });
   }
   function famille(a) {
+    if (!S || !S.zone) return; // touché avant que le mur soit dessiné
     if (S.fam === a) a = null;
     S.fam = a;
     const f = a == null ? null : S.J.familles[a];

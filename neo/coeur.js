@@ -122,6 +122,7 @@
     modules: {},
     apres: [], // à chaque modèle neuf, avant le premier dessin
     calme: [], // après le premier dessin, par petits morceaux
+    avances: [], // ce que chaque écran peut préparer avant qu'on l'ouvre (avance.js)
     vigieFaite: [], // dès que tous les veilleurs ont répondu
     // ta banque se tait et une paye a pu arriver : la même phrase et le même bouton, partout où une prévision serait inventée
     sansSolde: (debut) =>
@@ -353,7 +354,7 @@
     let der = -1,
       merOn = true,
       tMer = 0;
-    // un écran qui cache toute la mer la met au repos, après le temps d'une transition
+    // un écran qui cache toute la mer la met au repos : tout de suite si elle ne se voit déjà plus (Gagner, Agent), sinon après le temps d'une transition
     const reposer = () => {
       const f = NEO.COUVRE[NEO.espace],
         v = !(f && f(scrollY));
@@ -361,7 +362,7 @@
       merOn = v;
       clearTimeout(tMer);
       if (v) window.MER.visible(true);
-      else tMer = setTimeout(() => window.MER.visible(false), 1600);
+      else tMer = setTimeout(() => window.MER.visible(false), /^(gagner|agent)$/.test(NEO.espace) ? 0 : 1600);
     };
     addEventListener('resize', reposer);
     const surDefil = () => {
@@ -789,6 +790,22 @@
     DESSINE[v] = NEO.M;
     NEO.classique(v);
   }
+  // les deux écrans détaillés les plus longs à calculer, dessinés d'avance, une partie à la fois
+  NEO.avances.push([
+    'le détail',
+    function* (M) {
+      for (const v of ['cap', 'avenir']) {
+        for (const f of B().partsClassique(M, v)) {
+          if (NEO.M !== M) return;
+          if (DESSINE[v] === M) break; // tu viens de l'ouvrir : il est déjà complet
+          f();
+          yield;
+        }
+        DESSINE[v] = M;
+      }
+    },
+    7
+  ]);
   // un écran détaillé couvre tout : ce qui est derrière ne prend plus ni le clavier ni la voix
   const derriere = (on) =>
     ['n-tete', 'n-main', 'n-dock'].forEach((id) => {

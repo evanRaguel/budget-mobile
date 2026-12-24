@@ -28,11 +28,29 @@
   const eur = (v) => (Math.abs(v % 1) < 0.005 ? B().eur0(v) : B().eur(v));
 
   /* ---------- l'heure, comme on la dit ---------- */
+  // demandée des centaines de fois par écran : les deux horloges se fabriquent une fois, et chaque minute ne s'écrit qu'une fois
+  const DITES = new Map();
+  let fuseau = '',
+    heure = null,
+    jour = null;
   function local(iso) {
     const d = new Date(iso),
-      z = {timeZone: B().TZ || 'America/Guadeloupe'};
-    const h = new Intl.DateTimeFormat('fr-FR', Object.assign({hour: 'numeric', minute: '2-digit', hour12: false}, z)).format(d);
-    return {j: new Intl.DateTimeFormat('en-CA', z).format(d), h: h.replace(':', NB + 'h' + NB).replace(/^0(\d)/, '$1'), n: parseInt(h, 10)};
+      z = B().TZ || 'America/Guadeloupe',
+      k = Math.floor(d / 6e4);
+    if (z !== fuseau) {
+      fuseau = z;
+      heure = new Intl.DateTimeFormat('fr-FR', {hour: 'numeric', minute: '2-digit', hour12: false, timeZone: z});
+      jour = new Intl.DateTimeFormat('en-CA', {timeZone: z});
+      DITES.clear();
+    }
+    let r = DITES.get(k);
+    if (!r) {
+      const h = heure.format(d);
+      r = {j: jour.format(d), h: h.replace(':', NB + 'h' + NB).replace(/^0(\d)/, '$1'), n: parseInt(h, 10)};
+      if (DITES.size > 400) DITES.clear();
+      DITES.set(k, r);
+    }
+    return r;
   }
   function moment(M, iso) {
     // « ce matin à 7 h 17 », « hier à 19 h 02 », « le 20 décembre à 7 h 17 »
@@ -363,13 +381,18 @@
     return F.find((f) => [f.source].concat(f.autres).some((s) => s && U.has(s.u))) || null;
   }
   // la même histoire, déjà vérifiée ailleurs : deux mots forts d'un titre à l'autre, et un tiers de ce que celui-ci raconte
+  const FORTS = new WeakMap(); // les mots forts de chaque fiche, comparés à tous les titres du matin
+  const forts = (f) => {
+    let x = FORTS.get(f);
+    if (!x) FORTS.set(f, (x = {A: racines(f.titre), T: racines(f.titre + ' ' + f.resume)}));
+    return x;
+  };
   function voisine(F, t) {
     const W = [...racines(t.t)];
     let r = null,
       n = 0.3;
     F.forEach((f) => {
-      const A = racines(f.titre),
-        T = racines(f.titre + ' ' + f.resume),
+      const {A, T} = forts(f),
         j = W.filter((w) => T.has(w)).length / Math.max(1, W.length);
       if (j >= n && W.filter((w) => A.has(w)).length > 1) {
         n = j;

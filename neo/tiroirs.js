@@ -336,6 +336,19 @@
   else if (ETROIT.addListener) ETROIT.addListener(() => NEO.monte && tout());
   NEO.apres.push(() => setTimeout(() => remplir(null, 1), 0));
   NEO.vigieFaite.push(() => remplir(null, 1));
+  // les noms des tiroirs des autres écrans, un par un, avant qu'on les ouvre
+  NEO.avances.push([
+    'les tiroirs',
+    function* (M) {
+      for (const t of meubles()) {
+        if (!actif() || NEO.M !== M) return;
+        if (t._M === M) continue;
+        nommer(t);
+        yield;
+      }
+    },
+    2
+  ]);
   if (NEO.monde) NEO.monde.sur.push(() => remplir(null, 1));
   if (NEO.filtre) NEO.filtre.sur(() => setTimeout(() => remplir(null, 1), 160)); // une sélection change les chiffres des instruments
   Object.assign(NEO.ACTES, {

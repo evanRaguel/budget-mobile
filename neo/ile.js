@@ -146,15 +146,30 @@
     SOMMET = [1.5, -1.5];
   const PALMIERS = 150,
     BUISSONS = 1000;
+  // d'une traite quand on ouvre l'écran, ou par petits morceaux avant (voir avance.js) : le même chantier, repris là où il en était
+  let ouvert = null;
+  function avancerIle() {
+    if (T) return true;
+    ouvert = ouvert || chantier();
+    if (!ouvert.next().done) return false;
+    ouvert = null;
+    return true;
+  }
   function batir() {
-    T = R.terrain(Object.keys(SITES).map((k) => ({x: SITES[k][0], z: SITES[k][1], r: SITES[k][2]})));
+    while (!avancerIle());
+  }
+  function* chantier() {
+    const terre = yield* R.fabrique(
+      Object.keys(SITES).map((k) => ({x: SITES[k][0], z: SITES[k][1], r: SITES[k][2]})),
+      6
+    );
     const G = R.atelier(),
       O = R.OBJETS,
       L = [];
     paliers().forEach((p) => {
       const s = SITES[p.f];
       if (!s) return;
-      const y = T.haut(s[0], s[1]);
+      const y = terre.haut(s[0], s[1]);
       BATI[p.f] = {x: s[0], y, z: s[1], a: s[3], v: p.v};
       G.poser(s[0], y, s[1], p.v, 1, s[3]);
       O[p.f](G);
@@ -163,28 +178,29 @@
     const libre = (x, z, m) => L.every((q) => Math.hypot(q[0] - x, q[1] - z) > q[2] + m),
       g = R.alea(5);
     // un arbre pousse quand sa terre est sortie de l'eau et que son compte est atteint
-    const semer = (n, pas, bas, haut, marge, faire) => {
+    const semer = function* (n, pas, bas, haut, marge, faire) {
       for (let k = 1; k <= n; k++) {
         const s = k * pas;
+        if (k % Math.ceil(n / 24) === 0) yield;
         for (let e = 0; e < 60; e++) {
           const a = g() * 6.2832,
             r = Math.sqrt((s * (0.12 + 1.5 * g())) / Math.PI),
             x = r * Math.sin(a),
             z = r * Math.cos(a),
-            q = T.seuil(x, z);
+            q = terre.seuil(x, z);
           if (q > s * haut || q < s * bas || !libre(x, z, marge) || Math.hypot(x - SOMMET[0], z - SOMMET[1]) < 5) continue;
           faire(x, z, s, R.alea(k + n));
           break;
         }
       }
     };
-    semer(PALMIERS, 1000, 0.3, 0.93, 2, (x, z, s, h) => {
-      G.poser(x, T.haut(x, z) - 0.4, z, s, 0.92 + h() * 0.2);
+    yield* semer(PALMIERS, 1000, 0.3, 0.93, 2, (x, z, s, h) => {
+      G.poser(x, terre.haut(x, z) - 0.4, z, s, 0.92 + h() * 0.2);
       O.palmier(G, h);
       L.push([x, z, 2.6]);
     });
-    semer(BUISSONS, 100, 0.12, 0.9, 1, (x, z, s, h) => {
-      G.poser(x, T.haut(x, z) - 0.2, z, s, 1);
+    yield* semer(BUISSONS, 100, 0.12, 0.9, 1, (x, z, s, h) => {
+      G.poser(x, terre.haut(x, z) - 0.2, z, s, 1);
       O.buisson(G, h);
     });
     STAT = G.nombre();
@@ -200,11 +216,12 @@
       const H = new Float32Array(260);
       let m = 1e9;
       for (let k = 0; k < 260; k++) {
-        m = Math.min(m, T.haut(k * 1.5 * Math.sin(d * RAD), k * 1.5 * Math.cos(d * RAD)));
+        m = Math.min(m, terre.haut(k * 1.5 * Math.sin(d * RAD), k * 1.5 * Math.cos(d * RAD)));
         H[k] = m;
       }
       BORDS[d] = H;
     });
+    T = terre;
   }
   function rive(d, niv) {
     const H = BORDS[d];
@@ -1840,6 +1857,14 @@
   }
   NEO.module('futur', {id: 'paliers', ordre: 5, large: 1, haut: 900, rendre: listePaliers});
   NEO.ENTREES.futur = entrer;
+  NEO.avances.push([
+    'ton île',
+    function* () {
+      while (!avancerIle()) yield;
+      listePaliers();
+    },
+    1
+  ]);
   NEO.ile = {
     etat: I,
     scene: E,

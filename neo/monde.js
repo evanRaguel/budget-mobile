@@ -1423,6 +1423,15 @@
   }
   entrer.tient = true;
   NEO.ENTREES.agent = entrer;
+  NEO.avances.push([
+    'les titres du matin',
+    function* (M) {
+      if (window.MATIN) window.MATIN.sites(M);
+      yield;
+      lues(M);
+    },
+    4
+  ]);
   NEO.COUVRE.agent = () => true; // la nuit du globe va jusqu'en bas de la page : la mer se repose
   Object.assign(NEO.ACTES, {
     'mo-theme': (b) => {

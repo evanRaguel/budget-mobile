@@ -1338,17 +1338,26 @@
           cle: M.payPerdue || M.payMois,
           actions: [['Donner mon solde', 'ph-ouvrir', 't', 'solde ']]
         };
-      if (d && c.j(d.date) >= -7 && Math.abs(-d.v + M.salaireMois(d.mois)) > M.salaireMois(d.mois) * 0.012)
+      if (d && c.j(d.date) >= -7 && Math.abs(-d.v + M.salaireMois(d.mois)) > M.salaireMois(d.mois) * 0.012) {
+        // fiche déjà lue : la raison est connue, ce n'est plus une alerte
+        const w = NEO.fiche && NEO.fiche.raisons(d.o),
+          e = d.v - M.salaireMois(d.mois);
         return {
-          niveau: 'attention',
+          niveau: w ? 'info' : 'attention',
           titre: 'Paye reçue : ' + P(d.v) + ', ' + P(M.salaireMois(d.mois)) + ' attendus',
-          phrase: "L'écart est de " + P(d.v - M.salaireMois(d.mois), {signe: 1}) + '. Ouvre ta fiche de paie pour voir pourquoi.',
-          eur: Math.abs(d.v - M.salaireMois(d.mois)) * 6,
+          phrase: w
+            ? "Ta fiche de paie l'explique : " + w.texte + '.'
+            : "L'écart est de " + P(e, {signe: 1}) + '. Ouvre ta fiche de paie pour voir pourquoi.',
+          eur: Math.abs(e) * (w ? 1 : 6),
           j: 1,
           sur: 0.9,
           cle: d.date,
-          ops: [d]
+          ops: [d],
+          actions: w
+            ? [['Voir le détail', 'demander', 'q', w.d < 0 ? 'pourquoi ma paye a baissé ?' : 'pourquoi ma paye a augmenté ?']]
+            : undefined
         };
+      }
       if (j <= 5)
         return {
           niveau: 'bien',

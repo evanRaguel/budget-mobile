@@ -227,12 +227,20 @@
     if (!R.length || !W.every((w) => PETITS.has(w) || VERBES.has(w) || PARS.test(w) || DU_JOUR.test(w) || sien(R[0], w))) return null;
     return cadre({q, s0, ids: [], jourj: R[0].e.id});
   }
-  // « le voyage », tout est payé et il n'a pas encore eu lieu : ce qui compte maintenant, c'est son jour
+  // « le voyage », « le voyage en janvier », « combien il me faut pour le voyage ? » : tout est payé et il n'a pas encore eu lieu,
+  // ce qui compte maintenant, c'est son jour
+  const RESTE_A = /^(?:combien|faut|faudra|faudrait|reste|restera|encore|payer|prevoir|besoin|budget|argent|sous|partir|manque)$/;
   function bientot(s0, q) {
-    const W = s0.trim().split(' '),
+    const Z = C.periodes(s0, NEO.M, true),
+      p = Z.P.length === 1 && !Z.P[0].tout ? Z.P[0] : null,
+      W = (p ? Z.s.replace(/¤/g, ' ') : s0).trim().split(/ +/),
       x = evenements().find(
         (y) =>
-          y.e.statut === 'payé' && y.date >= NEO.M.today && W.some((w) => y.mots.has(w)) && W.every((w) => y.mots.has(w) || PETITS.has(w))
+          y.e.statut === 'payé' &&
+          y.date >= NEO.M.today &&
+          (!p || (p.a <= y.date && y.date <= p.b)) &&
+          W.some((w) => y.mots.has(w)) &&
+          W.every((w) => y.mots.has(w) || PETITS.has(w) || RESTE_A.test(w))
       );
     return x ? cadre({q, s0, ids: [], jourj: x.e.id}) : null;
   }

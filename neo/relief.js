@@ -43,11 +43,19 @@
       b = Y & 255,
       u = fx * fx * fx * (fx * (fx * 6 - 15) + 10),
       v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
-    const g = (i, j, dx, dy) => {
-      const h = PERM[PERM[(a + i) & 255] + ((b + j) & 255)] & 31;
-      return GX[h] * dx + GY[h] * dy;
-    };
-    return mix(mix(g(0, 0, fx, fy), g(1, 0, fx - 1, fy), u), mix(g(0, 1, fx, fy - 1), g(1, 1, fx - 1, fy - 1), u), v);
+    const pa = PERM[a],
+      pb = PERM[(a + 1) & 255],
+      b1 = (b + 1) & 255,
+      h0 = PERM[pa + b] & 31,
+      h1 = PERM[pb + b] & 31,
+      h2 = PERM[pa + b1] & 31,
+      h3 = PERM[pb + b1] & 31,
+      p = GX[h0] * fx + GY[h0] * fy,
+      q = GX[h1] * (fx - 1) + GY[h1] * fy,
+      r = GX[h2] * fx + GY[h2] * (fy - 1),
+      s = GX[h3] * (fx - 1) + GY[h3] * (fy - 1),
+      n0 = p + (q - p) * u;
+    return n0 + (r + (s - r) * u - n0) * v;
   }
   const fbm = (x, y, o) => {
     let s = 0,
@@ -127,7 +135,15 @@
       [-104, 78, 58, 26],
       [72, 122, 26, 22]
     ];
+  // le relief se calcule d'une traite, ou par petits morceaux entre deux gestes (`petit` : combien d'anneaux ou de triangles par morceau)
   function terrain(plats) {
+    const F = fabrique(plats, 1e9);
+    for (;;) {
+      const r = F.next();
+      if (r.done) return r.value;
+    }
+  }
+  function* fabrique(plats, petit) {
     // plats : [{x, z, r}] où l'on construira
     const brut0 = (x, z) => {
       const u = (x * 0.96 + z * 0.28) / 1.17,
@@ -174,15 +190,19 @@
         poids[i] = p;
         B[i] = brut(X[i], Z[i]);
       }
+      if (k % petit === 0) yield;
     }
-    const O = new Uint32Array(nb);
-    for (let i = 0; i < nb; i++) O[i] = i;
-    O.sort((a, b) => B[a] - B[b]);
+    // du plus petit au plus grand, à égalité dans l'ordre des points : la valeur et le rang tiennent dans un seul nombre, bien plus rapide à trier
+    const O = new Float64Array(nb),
+      BITS = new Uint32Array(B.buffer);
+    for (let i = 0; i < nb; i++) O[i] = BITS[i] * 65536 + i;
+    O.sort();
+    if (petit < 1e9) yield;
     const TB = new Float32Array(nb),
       TA = new Float32Array(nb);
     let s = 0;
     for (let j = 0; j < nb; j++) {
-      const i = O[j];
+      const i = O[j] % 65536;
       s += poids[i];
       TB[j] = B[i];
       TA[j] = s - poids[i] * 0.5;
@@ -203,6 +223,7 @@
     for (let i = 0; i < nb; i++) {
       A[i] = aireDe(B[i]);
       Y[i] = hauteurDe(A[i]);
+      if ((i + 1) % (petit * 900) === 0) yield;
     }
     // plus loin, le fond plat jusqu'à l'horizon
     const fond = hauteurDe(PI * RAYON * RAYON * 1.4);
@@ -217,19 +238,26 @@
       }
     });
     // les triangles
-    const T = [];
-    for (let q = 0; q < SECTEURS; q++) T.push(0, 1 + q, 1 + ((q + 1) % SECTEURS));
+    const I = new Uint16Array((2 * (ANNEAUX + LOIN.length) - 1) * SECTEURS * 3);
+    let j = 0;
+    const face = (a, b, c) => {
+      I[j] = a;
+      I[j + 1] = b;
+      I[j + 2] = c;
+      j += 3;
+    };
+    for (let q = 0; q < SECTEURS; q++) face(0, 1 + q, 1 + ((q + 1) % SECTEURS));
     for (let k = 1; k < ANNEAUX + LOIN.length; k++) {
       const a = 1 + (k - 1) * SECTEURS,
         b = a + SECTEURS,
         dec = k % 2 && k < ANNEAUX;
       for (let q = 0; q < SECTEURS; q++) {
         const q1 = (q + 1) % SECTEURS;
-        if (dec) T.push(a + q, b + q, b + q1, a + q, b + q1, a + q1);
-        else T.push(a + q, b + q, a + q1, a + q1, b + q, b + q1);
+        face(a + q, b + q, dec ? b + q1 : a + q1);
+        face(dec ? a + q : a + q1, dec ? b + q1 : b + q, dec ? a + q1 : b + q1);
       }
     }
-    const I = new Uint16Array(T);
+    if (petit < 1e9) yield;
     // les normales
     const N = new Float32Array(tot * 3);
     for (let t = 0; t < I.length; t += 3) {
@@ -250,11 +278,13 @@
         ny = -ny;
         nz = -nz;
       }
-      [a, b, c].forEach((i) => {
-        N[i * 3] += nx;
-        N[i * 3 + 1] += ny;
-        N[i * 3 + 2] += nz;
-      });
+      for (let e = 0; e < 3; e++) {
+        const i = I[t + e] * 3;
+        N[i] += nx;
+        N[i + 1] += ny;
+        N[i + 2] += nz;
+      }
+      if ((t + 3) % (petit * 6000) === 0) yield;
     }
     for (let i = 0; i < tot; i++) {
       const l = hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1;
@@ -275,10 +305,12 @@
         c = I[t + 2];
       if (a >= nb || b >= nb || c >= nb) continue;
       const S = abs((X[b] - X[a]) * (Z[c] - Z[a]) - (X[c] - X[a]) * (Z[b] - Z[a])) / 2,
-        h = [Y[a], Y[b], Y[c]].sort((p, q) => p - q),
-        h1 = h[0],
-        h2 = h[1],
-        h3 = h[2];
+        ya = Y[a],
+        yb = Y[b],
+        yc = Y[c],
+        h1 = min(ya, yb, yc),
+        h3 = max(ya, yb, yc),
+        h2 = max(min(ya, yb), min(max(ya, yb), yc));
       const k1 = Math.ceil((h1 - y0) / pas),
         k3 = Math.ceil((h3 - y0) / pas);
       PLEIN[bor(k1, 0, NN)] += S; // les niveaux sous h1 voient tout le triangle
@@ -857,6 +889,7 @@
     }
   };
   window.RELIEF = {
+    fabrique,
     terrain,
     atelier,
     OBJETS,

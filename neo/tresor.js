@@ -2058,9 +2058,10 @@
   }
   function construire() {
     // la feuille, son encre et ce qui est posé dessus ; refaite si l'écran change de sens ou si les îles changent
-    const g = geometrie(portrait()),
-      L = montrees(),
-      d = disposer(L, g);
+    const pret = avant && avant.cle === cle() ? avant : null, // préparée pendant que tu lisais l'écran d'avant
+      g = pret ? pret.g : geometrie(portrait()),
+      d = pret ? pret.d : disposer(montrees(), g);
+    avant = null;
     D = Object.assign(d, {g, mers: []});
     E.port = g.port;
     E.sombre = g.p ? 58 : 74;
@@ -2069,7 +2070,7 @@
     TB.lanterne = g.p ? [20, -56] : [-65, 0];
     TB.encrier = g.p ? [44, 0] : [-66, 26];
     E.fen0 = g.p ? [-46, -50] : [-30, -50];
-    FE = window.TABLE.feuille(D.iles, g.W, g.H);
+    FE = pret ? pret.fe : window.TABLE.feuille(D.iles, g.W, g.H);
     const poses = D.iles.map((q) => {
       let r = q.r * 2.2,
         v;
@@ -2114,8 +2115,9 @@
     if (mi) voguer(mi.id);
     if (I.sel && !D.iles.some((q) => q.id === I.sel)) I.sel = null;
   }
-  const cle = () =>
-    (portrait() ? 'p' : 'l') +
+  let avant = null;
+  const cle = (p) =>
+    ((p === undefined ? portrait() : p) ? 'p' : 'l') +
     montrees()
       .map((p) => p.id + ':' + Math.round(p.gain) + ':' + p.effort)
       .sort()
@@ -2201,6 +2203,23 @@
   }
   entrer.tient = true;
   NEO.ENTREES.gagner = entrer;
+  NEO.avances.push([
+    'la carte au trésor',
+    function* (M0) {
+      if (D || !window.TABLE) return;
+      const p = innerWidth < innerHeight * 0.95,
+        g = geometrie(p),
+        d = disposer(montrees(), g);
+      yield;
+      const fe = yield* window.TABLE.sculpter(d.iles, g.W, g.H);
+      if (!D && NEO.M === M0) avant = {cle: cle(p), g, d, fe};
+      if (polices || !document.fonts || !document.fonts.load) return;
+      const F = Promise.all([document.fonts.load('italic 20px Cartes'), document.fonts.load('20px Cartes')]).catch(() => 0);
+      yield F;
+      polices = polices || F;
+    },
+    3
+  ]);
   NEO.COUVRE.gagner = () => true; // la table va jusqu'en bas de la page : la mer se repose
 
   /* ---------- les fiches ---------- */

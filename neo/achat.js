@@ -852,7 +852,8 @@ void main(){
       c.restore();
     });
     // ce qui vient de passer la vitre : un rond d'écume, et des bulles pour ceux qui coulent
-    ecla = ecla.filter((s) => ms - s.t < 1500);
+    // sans animation, la scène se dessine à l'instant zéro : une éclaboussure d'avant n'y a plus sa place
+    ecla = ecla.filter((s) => ms >= s.t && ms - s.t < 1500);
     ecla.forEach((s) => {
       const a = (ms - s.t) / 1500,
         y = vitre();

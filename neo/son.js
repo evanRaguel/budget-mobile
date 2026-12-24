@@ -1442,16 +1442,4 @@
       Object.assign(S, g);
     }
   });
-  if (NEO.touches)
-    NEO.touches.push({
-      k: 's',
-      n: 'Le son',
-      court: 'Le son',
-      d: 'Allume ou coupe la mer : son bruit est calculé sur ton compte.',
-      f: () => {
-        if (D.on) couper();
-        else if (allumer()) annoncer();
-      },
-      g: 'faire'
-    });
 })();

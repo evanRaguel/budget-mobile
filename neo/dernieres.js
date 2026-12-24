@@ -7,8 +7,10 @@
     B = () => window.BUDGET,
     P = (v, o) => NEO.prix(v, o),
     PAS = 8;
+  // sur un ordinateur les jours coulent sur deux colonnes : il y a la place d'en montrer une moitié de plus
+  const debut = () => (innerWidth >= 1000 ? PAS + 4 : PAS);
   let quoi = 'tout',
-    combien = PAS;
+    combien = 0;
   const CHOIX = [
     ['tout', 'Tout'],
     ['paye', 'Payé'],
@@ -47,8 +49,8 @@
         const J = L.filter((x) => x.date === o.date),
           s = b.sum(J, (x) => (quoi === 'recu' ? Math.max(0, x.montant) : Math.min(0, x.montant)));
         h +=
-          (jour ? '</div>' : '') +
-          '<h3 class="dr-jour"><span>' +
+          (jour ? '</div></div>' : '') +
+          '<div class="dr-bloc"><h3 class="dr-jour"><span>' +
           jourDit(o.date) +
           '</span>' +
           (J.length > 1 && s ? '<small>' + P(s, {signe: s > 0}) + '</small>' : '') +
@@ -58,12 +60,12 @@
       const etat = N.has(o.id) ? 'notée par toi, ta banque ne la montre pas encore' : R.has(o.id) ? 'pas encore débité' : '';
       h += NEO.ligneOp(o, {etat});
     });
-    return h + (jour ? '</div>' : '');
+    return h + (jour ? '</div></div>' : '');
   }
   function corps(M) {
     const b = B(),
       T = garder(visibles(M), quoi),
-      L = T.slice(0, combien),
+      L = T.slice(0, combien || debut()),
       a = ((M.audit && M.audit.attente) || []).filter((t) => t.id),
       som = b.sum(a, (t) => -b.n(t.montant));
     return (
@@ -81,7 +83,7 @@
           '</button>'
       ).join('') +
       '</div>' +
-      (L.length ? lignes(M, L) : '<p class="n-vide">Rien de ce côté-là.</p>') +
+      (L.length ? '<div class="dr-jours">' + lignes(M, L) + '</div>' : '<p class="n-vide">Rien de ce côté-là.</p>') +
       (a.length && quoi !== 'recu'
         ? '<p class="n-note">' +
           b.plural(a.length, 'paiement que ta banque', 'paiements que ta banque') +
@@ -103,19 +105,20 @@
   Object.assign(NEO.ACTES, {
     'dr-quoi': (x) => {
       quoi = x.dataset.q;
-      combien = PAS;
+      combien = 0;
       redire();
       const c = document.querySelector('#dr-corps [data-q="' + quoi + '"]');
       if (c) c.focus({preventScroll: true});
     },
     'dr-plus': () => {
-      combien += 12;
+      combien = (combien || debut()) + 12;
       redire();
     }
   });
   NEO.module('maintenant', {
     id: 'dernieres',
     ordre: 4,
+    large: 1,
     haut: 520,
     cadran: {
       nom: 'Tes dernières opérations',

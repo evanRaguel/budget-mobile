@@ -6,8 +6,10 @@
   const r2 = (x) => Math.round(x * 100) / 100;
   const fmt = new Intl.NumberFormat('fr-FR', {style: 'currency', currency: 'EUR'});
   const fmt0 = new Intl.NumberFormat('fr-FR', {style: 'currency', currency: 'EUR', maximumFractionDigits: 0});
-  const eur = (x) => fmt.format(x || 0).replace('-', '−');
-  const eur0 = (x) => fmt0.format(x || 0).replace('-', '−');
+  // une somme qui s'arrondit à zéro n'a pas de signe : jamais « −0 € »
+  const signe = (t) => (/[1-9]/.test(t) ? t.replace('-', '−') : t.replace('-', ''));
+  const eur = (x) => signe(fmt.format(x || 0));
+  const eur0 = (x) => signe(fmt0.format(x || 0));
   const pct = (x) => (Math.round(x * 100) < 0 ? '−' : '') + Math.abs(Math.round(x * 100)) + ' %';
   const esc = (s) =>
     String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
@@ -384,6 +386,7 @@
   const groupOf = (c) =>
     GROUPES.find((g) => g.cats.indexOf(c) >= 0) || (PERSO.vie.has(c) || /^Virements à [A-ZÀ-Ý]/.test(c || '') ? GROUPES[1] : GROUPES[4]);
   const QUOTIDIEN = ['Tabac', 'Courses', 'Essence', 'Restauration rapide', 'Sorties et loisirs', 'Transports'];
+  const MOIS_MOYEN = 30.4375; // les jours d'un mois moyen : 365,25 ÷ 12
   const REVENUS = ['Revenus', 'CAF', 'Aides', 'Salaire', 'Revenus en plus'];
   const isInterne = (c) => /virement interne/i.test(c || '');
   // argent prêté par un proche : ni un revenu ni une dépense, il se rend (échéances « dette »)
@@ -820,19 +823,19 @@
     // une aide finie n'est plus jamais présentée comme actuelle
     M.aide = (cleAide && pf[cleAide]) || {};
     M.aideFinie = /fini/i.test(String(M.aide.statut || ''));
+    // ce qu'un scénario ajoute ou retire ce mois-là, à côté du salaire
+    M.enPlus = (m) =>
+      !D.sim
+        ? 0
+        : (n(D.sim.extra) && m >= String(D.sim.extraDu || '') && m <= String(D.sim.extraAu || '9999-12') ? n(D.sim.extra) : 0) +
+          sum(
+            (D.sim.plus || []).filter((x) => m >= x.du && m <= (x.au || '9999-12')),
+            (x) => n(x.v)
+          );
     M.salaireMois = (m) => {
-      const r = (pf.revenus || []).find((x) => String(x.du) <= m && m <= String(x.au || '9999-12'));
-      const ex =
-          D.sim && n(D.sim.extra) && m >= String(D.sim.extraDu || '') && m <= String(D.sim.extraAu || '9999-12') ? n(D.sim.extra) : 0,
-        sal = r ? n(r.net) : M.salaire,
-        dates =
-          D.sim && D.sim.plus
-            ? sum(
-                D.sim.plus.filter((x) => m >= x.du && m <= (x.au || '9999-12')),
-                (x) => n(x.v)
-              )
-            : 0;
-      return dates + (D.sim && n(D.sim.paye) && m > M.cur && sal < 1500 ? n(D.sim.paye) : sal) + ex;
+      const r = (pf.revenus || []).find((x) => String(x.du) <= m && m <= String(x.au || '9999-12')),
+        sal = r ? n(r.net) : M.salaire;
+      return (D.sim && n(D.sim.paye) && m > M.cur && sal < 1500 ? n(D.sim.paye) : sal) + M.enPlus(m);
     };
     // 5. sommes déjà payées, prélèvements récurrents, dettes, rythme, fin de mois, projection
     reglees(M);
@@ -1512,37 +1515,62 @@
     return out;
   }
 
-  /* --- rythmes de dépense de la vie quotidienne --- */
+  /* --- ta vie courante d'un mois : tes enveloppes, ou la somme essayée dans un « et si… » --- */
+  const vieEnveloppes = (M) =>
+    M.D.sim && M.D.sim.vie != null
+      ? n(M.D.sim.vie)
+      : sum(
+          (M.D.enveloppes || []).filter((e) => e.type === 'variable'),
+          (e) => n(e.budget)
+        );
+
+  /* --- tes rythmes d'ici ta paye. Tous comptent la même chose : tout ce que tu dépenses, imprévus compris.
+     Tes charges fixes, tes projets et tes dettes n'y sont pas : ils sont déjà retirés de ce qui te reste. --- */
+  const libre = (o) => (o.k === 'depense' || o.k === 'rembachat') && groupOf(o.cat).nom !== 'Charges fixes',
+    rythmeMois = (M, m) => {
+      const base = sum(
+          M.ops.filter((o) => libre(o) && o.mois === m),
+          (o) => -o.montant
+        ),
+        jours = m === M.vuMois ? M.vuJour : dim(m);
+      return {m, jours, nom: 'au rythme ' + deMois(m), parJour: r2(Math.max(0, base) / jours), base};
+    };
   function rythmes(M) {
-    const quot = (o) => o.k === 'depense' && QUOTIDIEN.indexOf(o.cat) >= 0;
     const since = addDays(M.connuLe, -60);
     const last60 = sum(
-      M.ops.filter((o) => quot(o) && o.date > since && o.date <= M.connuLe),
+      M.ops.filter((o) => libre(o) && o.date > since && o.date <= M.connuLe),
       (o) => -o.montant
     );
     // un mois n'a de rythme qu'à partir du 5 : avant, je prends les deux mois d'avant
     const m1 = M.vuJour < 5 ? prevM(M.vuMois) : M.vuMois,
-      unMois = (id, m, color) => {
-        const base = sum(
-            M.ops.filter((o) => quot(o) && o.mois === m),
-            (o) => -o.montant
-          ),
-          jours = m === M.vuMois ? M.vuJour : dim(m);
-        return {id, m, jours, nom: 'au rythme ' + deMois(m), parJour: r2(base / jours), base, color};
-      };
+      unMois = (id, m, color) => Object.assign({id, color}, rythmeMois(M, m));
     // « comme d'habitude » : tout ce que tu as dépensé dans les moments qui ressemblent à celui-ci, imprévus compris
     const J = M.joursAvantPaye,
       habitude = M.prev
         ? {id: 'hab', nom: "comme d'habitude", parJour: r2(M.prev.mediane(J) / J), base: r2(M.prev.mediane(J)), color: 'var(--c4)'}
         : {id: '60', nom: 'au rythme des 60 derniers jours', parJour: r2(last60 / 60), base: last60, color: 'var(--c4)'};
-    const R = [unMois('cur', m1, 'var(--c3)'), habitude, unMois('prev', prevM(m1), 'var(--c1)')];
-    // imprévus moyens (santé, voiture, cadeaux...) sur les 3 derniers mois complets
-    const mm = [prevM(M.cur), prevM(prevM(M.cur)), prevM(prevM(prevM(M.cur)))];
-    const occ = M.ops.filter(
-      (o) => o.k === 'depense' && mm.indexOf(o.mois) >= 0 && QUOTIDIEN.indexOf(o.cat) < 0 && groupOf(o.cat).nom !== 'Charges fixes'
-    );
-    R.imprevusMois = r2(sum(occ, (o) => -o.montant) / 3);
-    return R;
+    // tes enveloppes, réparties sur les jours : le même départ que toute la suite « si tu tiens tes enveloppes »
+    const vie = vieEnveloppes(M),
+      dite = M.D.sim && M.D.sim.vie != null, // « et si je vivais avec 0 € ? » : zéro aussi est une réponse
+      // « et si je vis avec 300 € en janvier ? » : ces jours-là à ce prix-là, les autres à leur rythme
+      parJour = (autre) => {
+        let t = 0;
+        for (let i = 0; i < J; i++) {
+          const m = addDays(M.today, i).slice(0, 7),
+            v = vieMois(M, m, null);
+          t += v == null ? autre : v / dim(m);
+        }
+        return t;
+      },
+      env = parJour(vie / MOIS_MOYEN);
+    if (M.D.sim && M.D.sim.vieM) habitude.parJour = r2(parJour(habitude.parJour) / J);
+    const tenu =
+      vie > 0 || env > 0 || dite
+        ? {id: 'env', nom: 'si tu tiens tes enveloppes', parJour: r2(env / J), base: vie, color: 'var(--g)'}
+        : null;
+    const cur = unMois('cur', m1, 'var(--c3)'),
+      prev = unMois('prev', prevM(m1), 'var(--c1)');
+    return tenu ? [tenu, habitude, cur, prev] : [cur, habitude, prev];
   }
 
   /* --- ce que tu dépenses vraiment par mois : tes 90 derniers jours connus, ramenés à un mois.
@@ -1555,7 +1583,7 @@
         M.ops.filter((o) => o.date > apres && o.date <= M.connuLe && garde(o)),
         (o) => o.montant
       ) *
-        30.4375) /
+        MOIS_MOYEN) /
         nj
     );
   }
@@ -1807,7 +1835,7 @@
     const jours = M.joursAvantPaye;
     const scen = M.rythme.map((r) => {
       const conso = r2(r.parJour * jours);
-      return {id: r.id, nom: r.nom, parJour: r.parJour, conso, soldePaye: r2(reste - conso), color: r.color};
+      return Object.assign({}, r, {conso, soldePaye: r2(reste - conso)}); // avec son mois, ses jours et sa base : « d'où vient ce chiffre » s'ouvre dessus
     });
     // le plus probable : « comme d'habitude » (tout compté), sinon le premier rythme
     return {list, tot: r2(tot), reste, jours, parJour: r2(reste / jours), scen, hab: scen.find((s) => s.id === 'hab') || scen[0]};
@@ -2169,17 +2197,12 @@
     return v && m >= v.du && m <= (v.au || '9999-12') ? n(v.v) : base;
   };
   function projection(M) {
-    const env = M.D.enveloppes || [];
-    const budVar =
-      M.D.sim && M.D.sim.vie != null
-        ? n(M.D.sim.vie)
-        : sum(
-            env.filter((e) => e.type === 'variable'),
-            (e) => n(e.budget)
-          );
+    const budVar = vieEnveloppes(M);
     const reel = parMois90(M, (o) => (o.k === 'depense' || o.k === 'rembachat') && groupOf(o.cat).nom !== 'Charges fixes');
-    const cachees = r2(sum(M.payCachees, (m) => M.salaireMois(m)));
-    const base = r2(M.fdm.scen[0].soldePaye + cachees); // fin de mois au rythme actuel
+    let cachees = r2(sum(M.payCachees, (m) => M.salaireMois(m)));
+    // une paye reçue en avance laisse un mois entier sans paye devant toi : ce qu'un scénario y change compte aussi
+    for (let x = nextM(M.cur); x < M.payMois; x = nextM(x)) if (!M.payCachees.includes(x)) cachees = r2(cachees + M.enPlus(x));
+    const base = r2(M.fdm.scen[0].soldePaye + cachees); // la veille de ta paye, si tu tiens tes enveloppes
     const rows = [];
     let a = base,
       b = r2(M.fdm.scen[1].soldePaye + cachees);
@@ -3927,16 +3950,19 @@
     return buildModel(D);
   }
   // le creux d'une trajectoire : combien de fins de mois sous zéro, la plus basse, et ce qu'il faudrait en plus chaque mois pour ne plus y passer
-  function creux(mois, V, jusque) {
+  // du : le premier mois où cette somme entrerait. Une paye arrivée en avance laisse devant toi un mois sans paye : la somme y entre aussi
+  function creux(mois, V, jusque, du) {
     const N = Math.min(V.length, jusque == null ? V.length : jusque),
-      L = [];
+      L = [],
+      rang = (m) => +m.slice(0, 4) * 12 + +m.slice(5, 7),
+      avant = du && du < mois[0] ? rang(mois[0]) - rang(du) : 0;
     let i = 0,
       plus = 0;
     for (let k = 0; k < N; k++) {
       if (V[k] < V[i]) i = k;
       if (V[k] >= 0) continue;
       L.push(k);
-      plus = Math.max(plus, -V[k] / (k + 1)); // une somme ajoutée chaque mois compte k + 1 fois à la fin du mois k
+      plus = Math.max(plus, -V[k] / (k + 1 + avant)); // une somme ajoutée chaque mois compte k + 1 fois à la fin du mois k
     }
     return L.length ? {n: L.length, i, m: mois[i], v: V[i], de: L[0], a: L[L.length - 1], plus: Math.ceil(plus - 1e-9)} : null;
   }
@@ -4386,7 +4412,7 @@
           : M.payDateMin < M.payDate
             ? 'attendue entre le ' + fj(M.payDateMin) + ' et le ' + fj(M.payDate) + ', je prends la date la plus tardive'
             : 'attendue le ' + fj(M.payDate)) +
-      '), et de ta façon de dépenser au quotidien (tabac, courses, essence, restos, sorties).</p>';
+      '), et de ta façon de dépenser.</p>';
     h +=
       '<div class="flow">' +
       row(
@@ -4457,7 +4483,7 @@
         esc(hab.nom.replace(/^./, (x) => x.toUpperCase())) +
         " » compte tout, même les imprévus : c'est ce que tu as dépensé dans les " +
         S.n +
-        " moments de ton passé qui ressemblent le plus à aujourd'hui. Les autres rythmes ne comptent que tes dépenses de tous les jours. À ta façon habituelle, " +
+        " moments de ton passé qui ressemblent le plus à aujourd'hui. Les autres rythmes comptent la même chose : tout, sauf tes prélèvements, tes projets et tes dettes, déjà retirés. À ta façon habituelle, " +
         risqueDit(M, S.risqueDes(0, 0), 1) +
         '.' +
         (/-12-(0|1|2[0-4])/.test(M.today) ? ' Noël arrive : chaque cadeau se retire directement des ' + eur(F.reste) + '.' : '') +
@@ -4995,7 +5021,7 @@
     $('projnote').innerHTML =
       "Départ : ce qu'il te restera à " +
       M.payNom +
-      ' au rythme actuel (' +
+      ' si tu tiens tes enveloppes (' +
       eur(P.base) +
       (P.cachees ? ', en comptant ' + eur0(P.cachees) + " de paye que ta banque ne m'a pas encore montrée" : '') +
       '). Chaque mois : + salaire prévu (' +
@@ -5053,7 +5079,7 @@
       })
       .join('');
     const neg = P.rows.find((r) => r.finA < 0),
-      trou = neg && creux(M.traj.months, M.traj.A);
+      trou = neg && creux(M.traj.months, M.traj.A, null, nextM(M.cur));
     if (neg)
       $('projtab').innerHTML +=
         '<div class="msg bad" style="margin-top:10px">Même en tenant tes enveloppes, ton compte passe sous zéro fin ' +
@@ -5623,7 +5649,7 @@
         texte:
           (sc.id === 'hab'
             ? 'Dans les moments qui ressemblent à celui-ci, tu dépenses ' + eur(sc.parJour) + ' par jour, tout compris. '
-            : 'Tu dépenses en ce moment ' + eur(sc.parJour) + ' par jour pour le quotidien. ') +
+            : 'Tu dépenses en ce moment ' + eur(sc.parJour) + ' par jour. ') +
           (sc.parJour <= F.parJour
             ? 'Tu es en dessous : à ce rythme, il te restera environ ' +
               eur0(sc.soldePaye) +
@@ -6314,7 +6340,7 @@
       eur0(r0.salaire) +
       "), tes charges fixes, tes remboursements, et ce qu'il te restera à " +
       M.payNom +
-      ' au rythme actuel (' +
+      ' si tu tiens tes enveloppes (' +
       eur0(P.base) +
       '). La question : combien tu peux dépenser chaque mois pour tout le reste (tabac, essence, courses, sorties, santé…) sans jamais passer sous 20 € ?</p>';
     p +=
@@ -7128,6 +7154,8 @@
     ouvreDes,
     jourOuvre,
     moisPaye,
+    moisPayes,
+    estPaye,
     rangPaye,
     paques,
     reglees,
@@ -7216,6 +7244,7 @@
     compteLe,
     moisNormal,
     parMois90,
+    rythmeMois,
     horsEnveloppe,
     avanceFrais,
     envoyer,

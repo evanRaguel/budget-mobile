@@ -1070,6 +1070,11 @@
       d = S.d,
       p = V.plong * H,
       C = MER ? MER.E.c : null,
+      n = fa.length - 1,
+      // la courbe, un point sur quatre, et toujours le dernier : sans lui l'eau s'arrête avant le bord droit
+      courbe = () => {
+        for (let k = 0; k < n + 4; k += 4) ctx.lineTo((Math.min(k, n) / n) * L, fa[Math.min(k, n)] * H - p);
+      },
       rgb = (c) => 'rgb(' + c.map((x) => Math.round(x * 255)).join(',') + ')';
     ctx.setTransform(d, 0, 0, d, 0, 0);
     let g = ctx.createLinearGradient(0, -p, 0, V.hz * H - p);
@@ -1089,13 +1094,13 @@
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.moveTo(0, W);
-    for (let k = 0; k < fa.length; k += 4) ctx.lineTo((k / (fa.length - 1)) * L, fa[k] * H - p);
+    courbe();
     ctx.lineTo(L, W);
     ctx.fill();
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    for (let k = 0; k < fa.length; k += 4) ctx.lineTo((k / (fa.length - 1)) * L, fa[k] * H - p);
+    courbe();
     ctx.stroke();
     g = ctx.createLinearGradient(0, V.zeroE * H, 0, V.zeroE * H + 160);
     g.addColorStop(0, '#b59b63');

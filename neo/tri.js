@@ -571,7 +571,7 @@
   }
   const tamponner = (s) => {
     const t = S.L[S.i];
-    if (!t || !S.pap.vrai) return;
+    if (!t || !S.pap || !S.pap.vrai) return; // répondu avant que le ticket soit dessiné
     const oui = s > 0;
     S.pap.encrer(
       ticket(
@@ -586,7 +586,7 @@
 
   /* ---------- répondre ---------- */
   function repondre(quoi, geste) {
-    if (S.fige || !S.L[S.i]) return;
+    if (S.fige || !S.L[S.i] || !S.pap) return;
     S.fige = true;
     const t = S.L[S.i],
       sens = quoi === 'oui' ? 1 : quoi === 'non' ? -1 : 0;

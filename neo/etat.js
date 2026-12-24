@@ -3836,7 +3836,7 @@
       for (let i = a; i <= fin; i++) (T.obl[i] || []).forEach((o) => va(o) && L.push({i, o}));
       const t = b.r2(L.reduce((x, y) => x + Math.abs(y.o.montant), 0)),
         avant = T.date(fin) < m.payDate,
-        J = jusquePaye(a, fin),
+        J = jusquePaye(L.length ? L[0].i : a, fin), // à partir du premier paiement de la période, pas du 1er du mois
         oui = !t || (avant ? !X.q : J.al.oui),
         si = !t || avant ? '' : J.al.si;
       return {
@@ -4080,12 +4080,25 @@
       an = m.months.filter((x) => x < m.cur && x <= m.vuMois).slice(-12),
       sal = b.sum(an, (x) => (m.stat[x] ? m.stat[x].salaire : 0)),
       autre = b.sum(an, (x) => (m.stat[x] ? m.stat[x].aides + m.stat[x].extra : 0)),
-      p = C.REP.paye(vers(c, 'paye'));
+      p = C.REP.paye(vers(c, 'paye')),
+      ref = m.salaireMois(m.payMois),
+      // une absence, une retenue : ta dernière paye n'est pas ce que tu gagnes d'habitude
+      w = d && d.v < ref * 0.975 && NEO.fiche ? NEO.fiche.raisons(d.o) : null;
     return {
-      gros: d ? d.v : m.salaireMois(m.payMois),
-      phrase: d
-        ? '<b>' + P(d.v) + '</b> net par mois : ta dernière paye, le ' + b.fj(d.date) + '.'
-        : "Je n'ai pas encore vu de paye sur ton compte. La prochaine : <b>" + P(m.salaireMois(m.payMois)) + '</b>.',
+      gros: w ? ref : d ? d.v : ref,
+      phrase: w
+        ? 'Environ <b>' +
+          P0(ref) +
+          '</b> net par mois. Ta dernière paye, <b>' +
+          P(d.v) +
+          '</b> le ' +
+          b.fj(d.date) +
+          ', était plus basse : ' +
+          w.texte +
+          '.'
+        : d
+          ? '<b>' + P(d.v) + '</b> net par mois : ta dernière paye, le ' + b.fj(d.date) + '.'
+          : "Je n'ai pas encore vu de paye sur ton compte. La prochaine : <b>" + P(m.salaireMois(m.payMois)) + '</b>.',
       notes: [
         'La prochaine : <b>' +
           P(m.salaireMois(m.payMois)) +
@@ -5193,7 +5206,9 @@
               ', fait ' +
               P(Math.abs(ecart)) +
               (ecart > 0 ? ' de plus' : ' de moins') +
-              ' que prévu.'
+              ' que prévu' +
+              ((w) => (w && w.d < 0 && ecart < 0 ? ' : ' + w.texte : ''))(NEO.fiche && NEO.fiche.raisons(d.o)) +
+              '.'
           : ''
       ],
       act: X.x ? ['La piste, étape par étape', 'fp-fiche', ' data-id="' + e(X.x.id) + '"'] : null,

@@ -1703,6 +1703,24 @@
 #dr-corps > .n-note {
   margin: 16px 0 0;
 }
+/* sur un ordinateur, les jours coulent sur deux colonnes ; un jour ne se coupe pas entre les deux */
+@media (min-width: 1000px) {
+  .dr-jours {
+    columns: 2;
+    column-gap: 44px;
+    margin-top: 6px;
+  }
+  .n-carte h3.dr-jour {
+    margin: 0;
+    padding-top: 14px;
+  }
+  .dr-bloc {
+    break-inside: avoid;
+  }
+  #dr-corps > .f-seg {
+    max-width: 420px;
+  }
+}
 
 /* ---- téléphone couché : les écrans pleins s'arrêtent avant les encoches ---- */
 @media (max-height: 500px) and (min-width: 560px) {
@@ -1716,5 +1734,621 @@
   }
   .po {
     padding: 30px calc(var(--dro) + 18px) calc(var(--bas) + 10px) calc(var(--gau) + 18px);
+  }
+}
+
+/* ---- la traversée ---- */
+.tv {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: #fff;
+  background: #04182b;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tv-toile {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.tv [hidden] {
+  display: none !important;
+}
+.tv-haut {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--haut) + 12px);
+  left: 18px;
+  right: 76px;
+  pointer-events: none;
+  text-shadow: 0 1px 12px rgba(0, 10, 22, 0.6);
+}
+.tv-haut p {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.tv-haut > b {
+  display: block;
+  font: 740 clamp(38px, 11.6vw, 60px)/1.02 var(--titre);
+  font-stretch: 78%;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.tv-haut > b.neg {
+  color: #ffb8a8;
+}
+.tv-haut #tv-lui {
+  color: #dcf1ff;
+  font-weight: 600;
+}
+.tv-dire {
+  position: absolute;
+  z-index: 3;
+  left: 14px;
+  right: 14px;
+  bottom: calc(var(--bas) + 148px);
+  max-width: 460px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 16px 14px;
+  border-radius: 18px;
+  background: rgba(3, 20, 38, 0.84);
+  opacity: 0;
+  transform: translateY(14px);
+  transition:
+    opacity 0.28s,
+    transform 0.42s cubic-bezier(0.2, 0.8, 0.3, 1);
+  pointer-events: none;
+}
+.tv-dire.on {
+  opacity: 1;
+  transform: none;
+}
+.tv-dire svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--sable);
+}
+.tv-dire[data-ton="lagon"] svg {
+  color: var(--lagon);
+}
+.tv-dire[data-ton="corail"] svg {
+  color: var(--corail);
+}
+.tv-dire p {
+  margin: 0;
+}
+.tv-dire b {
+  display: block;
+  font-size: 17px;
+  font-weight: 680;
+  line-height: 1.3;
+}
+.tv-dire p > span {
+  display: block;
+  margin-top: 2px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--doux);
+}
+.tv-bas {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0 0 calc(var(--bas) + 12px);
+  background: linear-gradient(rgba(3, 18, 32, 0), rgba(3, 18, 32, 0.72) 38%);
+}
+.tv-fil {
+  position: relative;
+  height: 56px;
+  padding: 8px 14px;
+  cursor: pointer;
+  touch-action: none;
+}
+.tv-fil canvas {
+  display: block;
+}
+.tv-fil > i {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 13px;
+  width: 3px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(2, 14, 28, 0.55);
+  pointer-events: none;
+  will-change: transform;
+}
+.tv-cmd {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 4px;
+}
+.tv-cmd .d-bt {
+  gap: 10px;
+  background: rgba(3, 18, 34, 0.62);
+}
+.tv-jouer {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: grid !important;
+  place-items: center;
+  background: #fff;
+  color: #04243a;
+}
+/* le port, une bouée, l'arrivée : une feuille posée au bord de l'eau */
+.tv-port,
+.tv-quai {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 66%;
+  border-radius: 26px 26px 0 0;
+  background: rgba(4, 22, 40, 0.94);
+  animation: n-monte 0.42s both;
+}
+.tv-port {
+  padding: 20px 20px calc(var(--bas) + 18px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.tv-lire {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 18px 20px 6px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.tv-pied {
+  flex: none;
+  padding: 10px 20px calc(var(--bas) + 14px);
+  border-top: 1px solid var(--trait);
+}
+.tv-port .n-etiq,
+.tv-quai .n-etiq {
+  margin: 0 0 2px;
+  font-size: 15px;
+  color: var(--doux);
+}
+.tv-port h2 {
+  margin: 0;
+  font: 760 clamp(38px, 11vw, 58px)/1 var(--titre);
+  font-stretch: 78%;
+  letter-spacing: -0.035em;
+}
+.tv-quai h3 {
+  margin: 0;
+  font: 740 clamp(25px, 7vw, 32px)/1.08 var(--titre);
+  font-stretch: 80%;
+  letter-spacing: -0.02em;
+}
+.tv-port h2:focus,
+.tv-quai h3:focus {
+  outline: none;
+}
+.tv-quai h4,
+.tv-port h4 {
+  margin: 20px 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+}
+.tv-q {
+  margin: 6px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.38;
+}
+.tv-port .n-note,
+.tv-quai .n-note {
+  margin: 5px 0 0;
+}
+.tv-choix,
+.tv-mers {
+  display: grid;
+  gap: 8px;
+  margin-top: 13px;
+}
+.tv-c {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 14px;
+  border-radius: 16px;
+  background: var(--verre2);
+  text-align: left;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    background 0.18s,
+    box-shadow 0.18s;
+}
+.tv-c i {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(178, 228, 250, 0.16);
+  font: 700 14px/1 var(--texte);
+}
+.tv-c > span {
+  flex: 1;
+  min-width: 0;
+}
+.tv-c b {
+  display: block;
+  font-size: 16px;
+  font-weight: 660;
+  line-height: 1.25;
+}
+.tv-c small {
+  display: block;
+  margin-top: 1px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--doux);
+}
+.tv-c.on {
+  background: rgba(70, 240, 210, 0.15);
+  box-shadow: inset 0 0 0 2px var(--lagon);
+}
+.tv-c.on i {
+  background: var(--lagon);
+  color: #03231f;
+}
+.tv-effet {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.tv-effet p {
+  margin: 0;
+  min-width: 0;
+}
+.tv-effet span,
+.tv-effet small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--doux);
+}
+.tv-effet .n-m {
+  display: inline;
+  font: inherit;
+  color: inherit;
+}
+.tv-effet b {
+  display: block;
+  font: 720 25px/1.12 var(--titre);
+  font-stretch: 80%;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+.tv-effet .neg b {
+  color: #ffb8a8;
+}
+.tv-bts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.tv-bts .d-bt {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.tv-port .tv-bts {
+  margin-top: 16px;
+}
+.tv-bts .n-rond {
+  width: 48px;
+  height: 48px;
+}
+/* l'arrivée : d'où vient l'écart, ce que tu as vécu, année par année */
+.tv-ec {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tv-ec button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 9px 14px 13px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--verre2);
+  text-align: left;
+}
+.tv-ec span {
+  flex: 1;
+  min-width: 0;
+}
+.tv-ec b {
+  display: block;
+  font-size: 16px;
+  font-weight: 660;
+  line-height: 1.25;
+}
+.tv-ec small {
+  display: block;
+  margin-top: 1px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--doux);
+}
+.tv-ec strong {
+  flex: none;
+  font: 720 20px/1 var(--titre);
+  font-stretch: 82%;
+  font-variant-numeric: tabular-nums;
+}
+.tv-ec strong .n-m {
+  display: inline;
+  font: inherit;
+}
+.tv-ec i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  transform-origin: 0 50%;
+  background: var(--lagon);
+}
+.tv-ec .moins i {
+  background: var(--corail);
+}
+.tv-vecu {
+  margin: 0;
+}
+.tv-vecu > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--trait);
+  font-size: 16px;
+  line-height: 1.35;
+}
+.tv-vecu dt {
+  min-width: 0;
+}
+.tv-vecu dd {
+  margin: 0;
+  flex: 0 1 auto;
+  text-align: right;
+  font-weight: 660;
+}
+.tv-j {
+  margin-top: 14px;
+}
+.tv-j summary {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  font-size: 16px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.tv-an {
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--trait);
+}
+.tv-an h5 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+.tv-an h5 .neg {
+  color: #ffb8a8;
+}
+.tv-an ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.42;
+}
+.tv-an li {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 10px;
+  padding: 4px 0;
+}
+.tv-an li > span:first-child {
+  color: var(--doux);
+}
+.tv-anc {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tv-anc li {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--trait);
+  font-size: 16px;
+  line-height: 1.3;
+}
+.tv-anc small {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--doux);
+}
+.tv-anc b {
+  text-align: right;
+  font-weight: 680;
+}
+.tv-sort.oui h3 {
+  color: var(--lagon);
+}
+.tv-sort.non h3 {
+  color: var(--sable);
+}
+@media (min-width: 900px) {
+  .tv-haut {
+    left: 34px;
+    top: 24px;
+  }
+  .tv-haut p {
+    font-size: 18px;
+  }
+  .tv-port,
+  .tv-quai {
+    left: auto;
+    right: 26px;
+    top: 84px;
+    bottom: 26px;
+    width: 420px;
+    max-height: none;
+    border-radius: 26px;
+  }
+  .tv-port {
+    top: auto;
+    padding: 26px;
+  }
+  .tv-lire {
+    padding: 24px 26px 8px;
+  }
+  .tv-pied {
+    padding: 14px 26px 20px;
+  }
+  .tv-dire {
+    left: 34px;
+    right: auto;
+    bottom: 160px;
+  }
+  .tv-fil {
+    margin: 0 20px;
+  }
+}
+/* un petit écran : le résultat tient sur deux lignes, les choix restent visibles */
+@media (max-height: 640px) {
+  .tv-lire {
+    padding: 14px 18px 4px;
+  }
+  .tv-pied {
+    padding: 8px 18px calc(var(--bas) + 12px);
+  }
+  .tv-effet {
+    grid-template-columns: none;
+    gap: 2px;
+    margin-bottom: 9px;
+  }
+  .tv-effet p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 7px;
+  }
+  .tv-effet b {
+    font-size: 19px;
+  }
+}
+@media (max-height: 500px) and (min-width: 560px) {
+  .tv-port,
+  .tv-quai {
+    left: auto;
+    right: calc(env(safe-area-inset-right, 0px) + 10px);
+    top: 10px;
+    bottom: 10px;
+    width: 46%;
+    max-height: none;
+    border-radius: 22px;
+  }
+  .tv-lire {
+    padding: 14px 18px 4px;
+  }
+  .tv-pied {
+    padding: 8px 18px 12px;
+  }
+  .tv-haut {
+    left: calc(env(safe-area-inset-left, 0px) + 16px);
+  }
+  .tv-haut > b {
+    font-size: 34px;
+  }
+  .tv-dire {
+    left: auto;
+    right: calc(env(safe-area-inset-right, 0px) + 66px);
+    top: 10px;
+    bottom: auto;
+    max-width: 46%;
+    transform: translateY(-14px);
+  }
+  .tv-cmd {
+    margin-top: 0;
+  }
+  .tv-jouer {
+    width: 48px;
+    height: 48px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-dire,
+  .tv-c {
+    transition: none;
+  }
+  .tv-port,
+  .tv-quai {
+    animation: none;
+  }
+}
+
+/* la carte de l'espace Futur : la même mer, en petit */
+.tv-carte .tv-vue {
+  display: block;
+  width: 100%;
+  height: 210px;
+  margin: 0 0 16px;
+  padding: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #10294a;
+}
+.tv-vue canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.tv-der {
+  margin: 10px 0 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+@media (min-width: 900px) {
+  .tv-carte .tv-vue {
+    height: 270px;
   }
 }

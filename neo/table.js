@@ -14,6 +14,14 @@
 
   /* ---------- le papier : chaque île est un champ de hauteurs dont le sommet vaut exactement 1 ---------- */
   function feuille(iles, L, H) {
+    const F = sculpter(iles, L, H);
+    for (;;) {
+      const r = F.next();
+      if (r.done) return r.value;
+    }
+  }
+  // la même feuille, île par île : un geste peut passer entre deux
+  function* sculpter(iles, L, H) {
     const pas = sqrt((L * H) / 45000),
       nx = round(L / pas) + 1,
       nz = round(H / pas) + 1,
@@ -23,7 +31,8 @@
     const D = new Float32Array(n).fill(-99),
       A = new Float32Array(n),
       Q = new Uint8Array(n);
-    iles.forEach((q, k) => {
+    for (const [k, q] of iles.entries()) {
+      yield;
       const g = q.graine,
         r = q.r,
         f = 2.3 / r,
@@ -69,7 +78,8 @@
       });
       q.sx = -L / 2 + (vs % nx) * dx;
       q.sz = -H / 2 + floor(vs / nx) * dz;
-    });
+    }
+    yield;
     for (let v = 0; v < n; v++)
       if (D[v] < -98) {
         const x = -L / 2 + (v % nx) * dx,
@@ -82,6 +92,7 @@
           }
         });
       } // au large : la distance suffit
+    yield;
     const F = new Float32Array(n * 7),
       haut = (i, j, k) => {
         const v = j * nx + i;
@@ -1036,5 +1047,5 @@ void main(){float m=1.-smoothstep(.22,1.,length(q.xy));if(m<=.001)discard;vec2 p
       perdue: () => perdue || gl.isContextLost()
     };
   }
-  window.TABLE = {feuille, creer, MAX};
+  window.TABLE = {feuille, sculpter, creer, MAX};
 })();

@@ -121,9 +121,17 @@
       },
       jusque = (t) => " jusqu'" + (t === 0 ? 'à ce soir' : court(t).replace(/^(le )?/, (q, le) => (le ? 'au ' : 'à ')));
     let h = '';
-    if (niveau(Z.risques[pire]) <= 1)
-      h = TEMPS[n0.n].nom + (n0.b >= Z.n - 1 ? ' tout du long' : jusque(n0.b)) + '. Le jour le plus juste : ' + court(pire) + '.';
-    else {
+    if (niveau(Z.risques[pire]) <= 1) {
+      // ces jours-ci tout va bien, et plus loin ? Annoncer le beau temps sans dire l'orage qui suit, ce serait te rassurer pour rien
+      let loin = -1;
+      for (let t = Z.n; t <= S.T; t++) if (niveau(S.risque(t, Z.f)) >= 2 && (loin < 0 || S.risque(t, Z.f) > S.risque(loin, Z.f))) loin = t;
+      h = TEMPS[n0.n].nom + (n0.b < Z.n - 1 ? jusque(n0.b) : loin < 0 ? ' tout du long' : jusque(Z.n - 1)) + '. ';
+      if (loin < 0) h += 'Le jour le plus juste : ' + court(pire) + '.';
+      else {
+        h += 'Après, ça se gâte : ' + TEMPS[niveau(S.risque(loin, Z.f))].nom.toLowerCase() + ' ' + court(loin);
+        h += S.payes.indexOf(loin + 1) >= 0 ? ', la veille de ta paye.' : '.';
+      }
+    } else {
       h = n0.n >= 2 ? TEMPS[n0.n].nom + " dès aujourd'hui." : TEMPS[n0.n].nom + jusque(n0.b) + '.';
       h += ' Le pire : ' + TEMPS[niveau(Z.risques[pire])].nom.toLowerCase() + ' ' + court(pire) + '.';
       const p = S.payes.find((t) => t > pire && t < Z.n);

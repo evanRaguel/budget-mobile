@@ -365,6 +365,7 @@
     if (r.cles.length) h += NEO.cles(r.cles);
     if (r.html) h += r.html;
     if (r.notes.length) h += '<div class="d-notes">' + r.notes.map((x) => '<p>' + x + '</p>').join('') + '</div>';
+    if (r.bas) h += r.bas; // ce qu'on ne propose qu'une fois l'explication lue
     if (r.exemples) h += exemples();
     if (r.vigie && NEO.vigieListe && r.vigie.length !== 0) h += Array.isArray(r.vigie) ? NEO.vigieListe(6, r.vigie) : NEO.vigieListe(4);
     const B1 = [];
@@ -1058,6 +1059,34 @@
     'd-envoyer': (b) => envoyer(b),
     demander: (b) => NEO.demander(b.dataset.q || null)
   });
+  // une question à blanc, morceau par morceau : l'appareil a déjà lu tout le cerveau quand la vraie arrive
+  NEO.avances.push([
+    'le cerveau',
+    function* (M) {
+      const q = 'combien il me reste ?',
+        s = C.norm(q);
+      yield;
+      for (const m of ['contrats', 'etat', 'suppose', 'gains', 'fiche', 'allure', 'dehors', 'autrefois', 'etsi', 'viser']) {
+        try {
+          NEO[m].lire(s, q, null);
+        } catch (x) {} // à blanc : seule la vraie question compte
+        yield;
+      }
+      for (const x of [
+        q,
+        "combien j'ai dépensé ce mois-ci ?",
+        'je peux acheter un truc à 50 € ?',
+        'et si je dépense 50 € de moins par mois ?'
+      ]) {
+        if (NEO.M !== M) return;
+        const c = C.comprendre(x, null, {});
+        yield;
+        if (c) C.repondre(c);
+        yield;
+      }
+    },
+    5
+  ]);
   // le vocabulaire se prépare quand rien d'autre ne tourne : la première réponse part aussi vite que les autres
   NEO.apres.push((M) => {
     const f = () => {

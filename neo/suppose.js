@@ -285,7 +285,7 @@
     return o;
   }
   function lire(s0, q, prec) {
-    if (!NEO.T || !M() || / depuis quand /.test(s0)) return null;
+    if (!NEO.T || !M() || / depuis quand /.test(s0) || C.gagneDe(C.norm(q))) return null;
     let n = C.norm(q)
       .replace(/ (?:dis(?: moi)?|alors|bon|ben|bah|euh|du coup|stp|svp|s il te plait|en fait|par hasard|un jour) /g, ' ')
       .replace(/ +/g, ' ');

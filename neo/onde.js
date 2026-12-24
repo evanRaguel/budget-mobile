@@ -462,7 +462,7 @@ void main(){
         }
         for (let q = 0; q < 3; q++) {
           const a = x.a - q * 0.16;
-          if (a <= 0) continue;
+          if (a <= 0 || !(x.k > 0)) continue; // une goutte née pendant que la carte se repliait n'a pas de taille
           const r = a * 1.25 * x.k;
           g.globalAlpha = Math.max(0, (0.5 + 0.5 * x.force) * Math.exp(-a * 2.3) * (1 - 0.6 * s));
           g.lineWidth = 1 + 2 * x.force;

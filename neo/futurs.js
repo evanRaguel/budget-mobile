@@ -139,7 +139,9 @@
       );
     (S.plus || []).forEach((x) =>
       L.push(
-        P0(Math.abs(x.v)) + (x.v > 0 ? ' de plus' : ' de moins') + ' par mois dès ' + b.fml(x.du) + (x.au ? " jusqu'en " + b.fml(x.au) : '')
+        P0(Math.abs(x.v)) +
+          (x.v > 0 ? ' de plus' : ' de moins') +
+          (x.au === x.du ? ' en ' + b.fml(x.du) : ' par mois dès ' + b.fml(x.du) + (x.au ? " jusqu'en " + b.fml(x.au) : ''))
       )
     );
     if (S.vieM)

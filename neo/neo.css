@@ -1018,7 +1018,7 @@ button.n-ligne:active {
 }
 .n-scen {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 .n-scen div {
@@ -3731,9 +3731,6 @@ html.n-fige .n-depuis {
   .n-verres {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .n-scen {
-    grid-template-columns: 1fr;
-  }
   .n-zooms button {
     min-width: 46px;
     padding: 0 8px !important;
@@ -3993,6 +3990,10 @@ html.n-fige .n-depuis {
   left: 0;
   right: 0;
   bottom: calc(var(--dk) + 6px);
+  pointer-events: none; /* le vide entre les boutons laisse passer le doigt : ce qui est dessous reste touchable */
+}
+.x-pied > * {
+  pointer-events: auto;
 }
 .x-leg,
 .x-modes {

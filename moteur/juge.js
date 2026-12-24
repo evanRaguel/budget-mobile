@@ -446,7 +446,7 @@
     L.brut = B;
     L.envois = E.envois;
     calendrierDesPaiements(L, B);
-    finDeMois(L, E.temoin);
+    finDeMois(L, B, E.temoin);
     avenir(L, B, E.temoin);
     dettes(L, B);
     matins(L, soldes);
@@ -1020,12 +1020,11 @@
   }
 
   /* ---------- 13. d'ici ta paye ---------- */
-  function finDeMois(L, temoin) {
+  function finDeMois(L, B, temoin) {
     const C = L.C,
       F = (L.fin = {c: 0, n: 0}),
       t = temoin || {},
-      scen = t.scen || [],
-      Q = L.regles.quotidien;
+      scen = t.scen || [];
     // je compte depuis un jour passé : ce qui est dû depuis le jour de paye se paie avec elle, pas avant
     if (L.passe)
       for (let i = L.auj + 1; i <= Math.max(L.auj + 1, L.paye - 1); i++) {
@@ -1047,17 +1046,27 @@
       });
     F.reste = L.solde - F.c;
     F.parJour = arrondi(F.reste, L.jours, t.parJour);
-    // le rythme d'un mois : un compteur lu à son début et au dernier jour connu ; avant le 5, le mois d'avant et celui d'encore avant
-    const quot = (m) => Q.reduce((s, cat) => s + L.debit('D' + cat, m), 0),
+    // le rythme d'un mois : la photographie de ses compteurs, moins ceux des charges fixes ; avant le 5, le mois d'avant et celui d'encore avant
+    const sansFixes = (m) => {
+        const X = L.mois[m];
+        return X ? Math.max(0, X.dep - (X.groupes[L.plan.fixes] || 0)) : 0;
+      },
       vu = C.jours[L.muette ? L.lue : L.auj],
       r1 = vu.j < 5 ? vu.m - 1 : vu.m,
-      av = r1 - 1;
-    F.base = [quot(r1), L.habitude ? L.habitude(L.jours) : null, quot(av)];
-    F.rythme = [
-      arrondi(F.base[0], r1 === vu.m ? vu.j : C.mois[r1].nb, (scen[0] || {}).parJour),
-      F.base[1] == null ? null : arrondi(F.base[1], L.jours, (scen[1] || {}).parJour),
-      arrondi(F.base[2], C.mois[av].nb, (scen[2] || {}).parJour)
+      av = r1 - 1,
+      dit = (id) => (scen.find((s) => s.id === id) || {}).parJour;
+    // tes enveloppes, ramenées au jour : un mois moyen fait 487 seizièmes de jour
+    L.vie = (B.enveloppes || []).filter((e) => e.type === 'variable').reduce((s, e) => s + centimes(e.budget), 0);
+    const R = [
+      {id: 'cur', base: sansFixes(r1), v: arrondi(sansFixes(r1), r1 === vu.m ? vu.j : C.mois[r1].nb, dit('cur'))},
+      {id: 'hab', base: L.habitude ? L.habitude(L.jours) : null, v: null},
+      {id: 'prev', base: sansFixes(av), v: arrondi(sansFixes(av), C.mois[av].nb, dit('prev'))}
     ];
+    if (R[1].base != null) R[1].v = arrondi(R[1].base, L.jours, dit('hab'));
+    if (L.vie) R.splice(0, 3, {id: 'env', base: L.vie, v: arrondi(L.vie * 16, 487, dit('env'))}, R[1], R[0], R[2]);
+    F.allures = R.map((x) => x.id);
+    F.base = R.map((x) => x.base);
+    F.rythme = R.map((x) => x.v);
     F.arrivee = F.rythme.map((v) => (v == null ? null : F.reste - v * L.jours));
   }
 
@@ -1066,7 +1075,6 @@
     const C = L.C,
       t = temoin || {},
       su = L.muette ? L.lue : L.auj;
-    L.vie = (B.enveloppes || []).filter((e) => e.type === 'variable').reduce((s, e) => s + centimes(e.budget), 0);
     // ta vie courante, en vrai : chaque ligne du livre des 90 derniers jours connus, ramenée à un mois de 365,25 ÷ 12 jours
     // (au vrai jour de chaque achat, pas au jour où la banque l'a rangé)
     let v90 = 0;
@@ -1426,7 +1434,12 @@
     ],
     serre: ['Le mois le plus serré', 'Celui qui décide de la limite.', 'Celui qui décide de la limite.']
   };
-  const RYTHME = ['au rythme de ton dernier mois', "comme d'habitude", "au rythme du mois d'avant"];
+  const RYTHME = {
+    env: 'si tu tiens tes enveloppes',
+    cur: 'au rythme de ton dernier mois',
+    hab: "comme d'habitude",
+    prev: "au rythme du mois d'avant"
+  };
   function dire(J, f, k, d) {
     const L = J.livre,
       C = L.C,
@@ -1438,19 +1451,21 @@
     if (f.id === 'jour') {
       if (c[0] === 'rythme')
         return {
-          nom: 'Par jour, ' + RYTHME[c[1]],
+          nom: 'Par jour, ' + RYTHME[L.fin.allures[c[1]]],
           un:
-            c[1] === 1
-              ? 'Le milieu de ce que tu as dépensé dans des moments semblables.'
-              : 'Tes dépenses de tous les jours, divisées par les jours.',
+            {
+              env: "Tes enveloppes additionnées, divisées par les jours d'un mois moyen.",
+              hab: 'Le milieu de ce que tu as dépensé dans des moments semblables.'
+            }[L.fin.allures[c[1]]] || 'Chaque dépense du mois, sans tes charges fixes, divisée par les jours.',
           deux:
-            c[1] === 1
-              ? 'Les mêmes moments, retrouvés et rejoués en centimes entiers.'
-              : 'Le compteur de chaque poste, lu en début et en fin de mois.'
+            {
+              env: 'Les mêmes enveloppes, en centimes entiers : un mois moyen fait 487 seizièmes de jour.',
+              hab: 'Les mêmes moments, retrouvés et rejoués en centimes entiers.'
+            }[L.fin.allures[c[1]]] || 'Le compteur de tout ce qui sort, moins celui des charges fixes, lus en début et en fin de mois.'
         };
       if (c[0] === 'arrivee')
         return {
-          nom: 'Le jour de la paye, ' + RYTHME[c[1]],
+          nom: 'Le jour de la paye, ' + RYTHME[L.fin.allures[c[1]]],
           un: 'Ton reste, moins ce rythme pendant ' + d.nb(L.jours, 'jour') + '.',
           deux: 'Le même chemin, descendu en centimes entiers.'
         };

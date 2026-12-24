@@ -13,7 +13,7 @@
       String(s || '')
         .replace(/\s*\([^)]*\)/g, '')
         .trim(),
-    jr = (n) => B().plural(n, 'jour'),
+    jr = (n) => (n % 1 ? String(n).replace('.', ',') + ' jours' : B().plural(n, 'jour')),
     nbo = (n) => B().plural(n, 'opération');
   const LU = 'lu',
     CALC = 'calculé',
@@ -392,11 +392,41 @@
         "Les moments de ton passé qui ressemblent à aujourd'hui, plus tes 60 derniers jours. Tout est compté, même les imprévus et les achats en ligne."
     };
   }
-  function rythme(s) {
-    if (s.id === 'hab') return habitude(s);
+  // tes enveloppes, ramenées au jour
+  function enveloppes(s) {
     const M = NEO.M,
       b = B(),
-      q = (o) => o.k === 'depense' && b.QUOTIDIEN.indexOf(o.cat) >= 0,
+      L = (M.D.enveloppes || []).filter((x) => x.type === 'variable');
+    return {
+      nom: 'Tes enveloppes, par jour',
+      v: s.parJour,
+      op: '÷',
+      sur: CALC,
+      L: [
+        {
+          nom: 'Tes enveloppes, pour un mois',
+          v: s.base,
+          sous: b.plural(L.length, 'enveloppe'),
+          f: () => ({
+            nom: 'Tes enveloppes, pour un mois',
+            v: s.base,
+            op: '+',
+            sur: CALC,
+            L: L.map((x) => ({nom: x.categorie, v: b.n(x.budget)})).sort((x, y) => y.v - x.v),
+            source: 'Les sommes que tu te donnes chaque mois, poste par poste.'
+          })
+        },
+        {nom: 'Un mois moyen', v: 30.4375, u: 'j'}
+      ],
+      source: "Si tu ne dépenses que ce que prévoient tes enveloppes, chaque jour d'ici la paye."
+    };
+  }
+  function rythme(s) {
+    if (s.id === 'hab') return habitude(s);
+    if (s.id === 'env') return enveloppes(s);
+    const M = NEO.M,
+      b = B(),
+      q = (o) => (o.k === 'depense' || o.k === 'rembachat') && b.groupOf(o.cat).nom !== 'Charges fixes',
       d60 = b.addDays(M.connuLe, -60),
       L = M.ops.filter((o) => q(o) && (s.id === '60' ? o.date > d60 && o.date <= M.connuLe : o.mois === s.m)),
       nj = s.id === '60' ? 60 : s.jours,
@@ -408,14 +438,14 @@
       sur: CALC,
       L: [
         {
-          nom: 'Vie courante',
+          nom: 'Tout ce que tu as dépensé, sans tes charges fixes',
           v: t,
-          sous: nbo(L.length) + ' : tabac, courses, essence, repas, sorties, transports',
-          f: () => parPoste(L, 'Vie courante')
+          sous: nbo(L.length),
+          f: () => parPoste(L, 'Dépensé, sans tes charges fixes')
         },
         {nom: 'Jours', v: nj, u: 'j'}
       ],
-      source: 'Les paiements exceptionnels (voiture, santé, cadeaux) ne gonflent pas ce rythme.'
+      source: 'Tout est compté, même les imprévus, comme pour ton rythme habituel. Tes projets et tes dettes sont à part.'
     };
   }
   F.depMois = (m) => {
@@ -598,7 +628,7 @@
     // l'addition refaite, en centimes
     if (n.op === '÷') {
       const q = n.L[0].v / n.L[1].v;
-      return {ok: Math.abs(q - n.v) < 0.00501, dit: nu(n.L[0].v) + ' ÷ ' + n.L[1].v + ' = ' + P(n.v)};
+      return {ok: Math.abs(q - n.v) < 0.00501, dit: nu(n.L[0].v) + ' ÷ ' + String(n.L[1].v).replace('.', ',') + ' = ' + P(n.v)};
     }
     if (n.op === 'milieu') {
       const R = n.rangs,

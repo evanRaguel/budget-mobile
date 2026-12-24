@@ -298,6 +298,16 @@
       0,
       'Le film'
     ],
+    [
+      'La traversée',
+      'jeu jouer simulateur avenir futur bateau saintoise yole mer voile bouee capitaine',
+      'y',
+      'Tes 8 prochaines années à la barre, une décision à chaque bouée.',
+      acte('traversee'),
+      'voir',
+      0,
+      'La traversée'
+    ],
     ['Ton histoire', 'recit story annee', 'g', 'Trois ans racontés, carte après carte.', acte('recit'), 'voir', 0, 'Histoire'],
     ['Comparer deux périodes', 'duel face', 'c', 'Deux mois, deux années, deux époques.', aller('explorer', 'duel'), 'voir', 0, 'Comparer'],
     [

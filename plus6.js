@@ -334,8 +334,16 @@
       v = window.MESURES && m >= M.cur ? (window.MESURES.trouver(M, 'smic') || {}).v : null;
     return v || (k ? B.n(k.v) : null);
   };
-  // minimum Syntec brut mensuel par position ETAM : la même grille que ta lettre RH (avenant en vigueur)
-  const MINI = {'2.2': 1905, '2.3': 2045, '3.1': 2185, '3.2': 2340};
+  // minimum Syntec brut mensuel par position (accord du 26 juin 2024, étendu) : la position 1.1 existe dans les deux grilles, seul le coefficient les sépare
+  const MINI = {
+    ETAM: {'1.1': 1815, '1.2': 1845, '2.1': 1875, '2.2': 1905, '2.3': 2045, '3.1': 2185, '3.2': 2340, '3.3': 2490},
+    IC: {'1.1': 2135, '1.2': 2240, '2.1': 2315, '2.2': 2850, '2.3': 3275}
+  };
+  const grillesDe = (f, pos) => {
+    const k = parseInt(f.coefficient, 10) || 0,
+      G = f.statut === 'IC' || (k && k < 240) ? ['IC'] : f.statut === 'ETAM' || k >= 240 ? ['ETAM'] : ['ETAM', 'IC'];
+    return G.filter((g) => MINI[g][pos]);
+  };
   function controlerFiche(M, f) {
     const C = [],
       add = (ok, t, d, g) => C.push({ok, t, d, gain: g || 0});
@@ -365,38 +373,47 @@
         );
       else add(null, 'Paye pas encore vue sur ton compte', 'net attendu : ' + B.eur(f.net));
     }
-    if (f.brut && f.mois && smicDe(M, f.mois)) {
+    // le salaire de base, avant les absences : c'est lui que la loi protège
+    const base = f.base != null ? f.base : f.brut;
+    if (base && f.mois && smicDe(M, f.mois)) {
       const tx = (() => {
           const r = (M.profil.revenus || []).find((x) => String(x.du) <= B.nextM(f.mois) && B.nextM(f.mois) <= String(x.au || '9999'));
           return r && /61 %/.test(r.base || '') ? 0.61 : 0.55;
         })(),
         mini = B.r2(smicDe(M, f.mois) * tx);
       add(
-        f.brut >= mini - 0.5,
-        f.brut >= mini - 0.5 ? 'Ton brut respecte le minimum du SMIC' : 'Ton brut est sous le minimum légal',
-        B.eur(f.brut) + ' brut, minimum ' + Math.round(tx * 100) + ' % du SMIC ' + B.deM(f.mois) + ' = ' + B.eur(mini),
-        Math.max(0, B.r2(mini - f.brut))
+        base >= mini - 0.5,
+        base >= mini - 0.5 ? 'Ton brut respecte le minimum du SMIC' : 'Ton brut est sous le minimum légal',
+        B.eur(base) + ' brut, minimum ' + Math.round(tx * 100) + ' % du SMIC ' + B.deM(f.mois) + ' = ' + B.eur(mini),
+        Math.max(0, B.r2(mini - base))
       );
     }
-    if (f.position && f.statut !== 'IC') {
-      const pos = f.position.split('.').slice(0, 2).join('.'),
+    if (f.position) {
+      const pos = String(f.position).split('.').slice(0, 2).join('.'),
         // la part écrite dans ton contrat, lue par la page
         tx = ((window.MESURES && window.MESURES.paye && window.MESURES.paye(M)) || {}).taux || 0.55,
-        m = MINI[pos];
-      if (!m && pos < '2.2')
+        G = grillesDe(f, pos),
+        m = G.length === 1 && MINI[G[0]][pos],
+        nom = (G.length === 1 ? G[0] + ' ' : '') + f.position;
+      if (G.length === 2) {
+        // rien ne dit de quelle grille il s'agit : les deux réponses, sans choisir
+        const c = B.r2(MINI.IC[pos] * tx),
+          x = B.r2(c - (base || 0));
         add(
-          true,
-          'Position ETAM ' + f.position + ' : le SMIC est plus favorable que le minimum Syntec',
-          'sous la position 2.2, ' + Math.round(tx * 100) + ' % du minimum conventionnel reste sous ton salaire actuel'
+          null,
+          'Position ' + f.position + ', sans coefficient : il faut le demander',
+          'Coefficient 240 ou 250 (ETAM) : le SMIC est au-dessus, rien ne change. Coefficient 95 ou 100 (cadre) : ton minimum serait ' +
+            B.eur(c) +
+            ' brut' +
+            (x > 0.5 ? ', soit ' + B.eur(x) + ' de plus par mois' : '') +
+            '. La lettre pour les RH pose la question.'
         );
-      else if (m) {
+      } else if (m) {
         const du = B.r2(m * tx),
-          ec = B.r2(du - (f.brut || 0));
+          ec = B.r2(du - (base || 0));
         add(
           ec <= 0.5,
-          ec > 0.5
-            ? 'Ta position ETAM ' + f.position + ' te donne droit à plus'
-            : 'Position ETAM ' + f.position + ' : ton salaire est au-dessus du minimum Syntec',
+          ec > 0.5 ? 'Ta position ' + nom + ' te donne droit à plus' : 'Position ' + nom + ' : ton salaire est au-dessus du minimum Syntec',
           Math.round(tx * 100) +
             ' % du minimum conventionnel (' +
             B.eur0(m) +
@@ -417,13 +434,33 @@
     add(
       f.mutuelle ? true : false,
       f.mutuelle ? "Mutuelle d'entreprise présente" : "Aucune mutuelle d'entreprise sur ta fiche",
-      f.mutuelle ? '' : 'ton employeur doit te la proposer et en payer au moins la moitié : question 6 de ta lettre RH'
+      f.mutuelle
+        ? f.mutuelle_employeur
+          ? 'payée par ton employeur : ' + B.eur(f.mutuelle_employeur) + " par mois. Demande ta carte si tu ne l'as pas"
+          : ''
+        : 'ton employeur doit te la proposer et en payer au moins la moitié : la question est dans ta lettre RH'
     );
+    (f.lignes || [])
+      .filter((l) => l.t === 'absence')
+      .forEach((l) => {
+        const un = !l.au || l.au === l.du;
+        add(
+          null,
+          'Absence' + (l.motif ? ' pour ' + l.motif : '') + (un ? ' le ' : ' du ') + B.fj(l.du) + (un ? '' : ' au ' + B.fj(l.au)),
+          B.eur(-B.n(l.v)) + " retirés. Tu travaillais ? C'est une erreur : demande aux RH de te les rendre"
+        );
+      });
+    if (f.titres)
+      add(
+        true,
+        'Carte resto : ' + f.titres.n + ' repas de ' + B.eur(f.titres.valeur),
+        'ta part retirée : ' + B.eur(f.titres.n * f.titres.part) + ', celle de ton employeur : ' + B.eur(f.titres.n * f.titres.employeur)
+      );
     if (f.conges && f.conges.solde != null)
       add(
         true,
-        'Congés : ' + B.dec(f.conges.solde) + ' jours restants',
-        f.conges.acquis != null ? B.dec(f.conges.acquis) + ' acquis, ' + B.dec(f.conges.pris || 0) + ' pris' : ''
+        'Congés : ' + jrs(f.conges.solde) + ' jours restants',
+        f.conges.acquis != null ? jrs(f.conges.acquis) + ' acquis, ' + jrs(f.conges.pris || 0) + ' pris' : ''
       );
     (f.primes || []).filter((p) => p.montant).forEach((p) => add(true, 'Prime lue : ' + p.libelle, B.eur(p.montant)));
     return C;
@@ -466,10 +503,20 @@
       '<button type="button" id="p6f-ok">Vérifier et enregistrer</button>'
     );
   }
+  const jrs = (v) => B.n(v).toLocaleString('fr-FR', {maximumFractionDigits: 2});
+  // celles que tu as ouvertes ici, complétées par celles que ton agent a lues
+  const ici = () => A.REG.get('fiches', []);
   function fiches() {
-    return A.REG.get('fiches', [])
-      .slice()
-      .sort((a, b) => String(b.mois).localeCompare(String(a.mois)));
+    const X = {};
+    ici()
+      .concat((CUR && CUR.profil && CUR.profil.fiches) || [])
+      .forEach((f) => {
+        X[f.mois] = Object.assign({}, X[f.mois], f);
+      });
+    return Object.keys(X)
+      .sort()
+      .reverse()
+      .map((m) => X[m]);
   }
   function renderFiches(M) {
     const el = A.card('conseil', 'p6-fiches', {wide: true, before: '#p-lettres'}),
@@ -504,9 +551,9 @@
             B.esc(c.d || '')
           )
         ).join('') +
-          '<button type="button" class="lnk" data-del="' +
-          B.esc(f.mois) +
-          '">Retirer cette fiche</button>',
+          (ici().some((x) => x.mois === f.mois)
+            ? '<button type="button" class="lnk" data-del="' + B.esc(f.mois) + '">Retirer cette fiche</button>'
+            : '<p class="mini">Lue par ton agent' + (f.lu_le ? ' le ' + B.fj(f.lu_le) : '') + '.</p>'),
         i === 0
       );
     });

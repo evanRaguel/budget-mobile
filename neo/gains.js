@@ -275,7 +275,12 @@
     // ton contrat : quand il finit, ce qui vient après
     if (
       ((M().profil || {}).contrat || {}).fin &&
-      T(/\b(?:contrat|alternance|apprentissage)\b/) &&
+      (T(/\b(?:contrat|alternance|apprentissage)\b/) ||
+        T(
+          / quand .* (?:embauche\w*|(?:commence|debute|demarre|entre|rentre|attaque)\w* (?:en |mon |le |ma )?(?:master|m1|m2)|(?:mon |le )(?:master|m1|m2) (?:commence|debute|demarre)\w*) /
+        ) ||
+        (T(/ (?:mon embauche|le debut de mon master|la rentree (?:du|de mon|en) master) /) &&
+          T(/ (?:quand|quelle date|quel jour|quel mois) /))) &&
       !T(/\b(?:assurance|telephone|forfait|bail|appartement|cherche\w*|trouver)\b/) &&
       !['operateur', 'assureur'].some((k) => prive(k) && s0.includes(' ' + prive(k) + ' ')) &&
       !(
@@ -283,10 +288,10 @@
         !T(/\b(?:combien de (?:temps|jours|mois|semaines)|quand)\b/)
       ) &&
       T(
-        /\b(?:fin|finir|finit|fini|expir\w*|termin\w*|arrete|jusqu\w*|quand|combien|rest\w*|commence\w*|debut|dates?|dure\w*|quels?|type|mon contrat)\b/
+        /\b(?:embauche\w*|master|m1|m2|fin|finir|finit|fini|expir\w*|termin\w*|arrete|jusqu\w*|quand|combien|rest\w*|commence\w*|debut|dates?|dure\w*|quels?|type|mon contrat)\b/
       )
     )
-      return K('contrat');
+      return K('contrat', {suite: T(/ embauche/) ? 'embauche' : T(/ (?:master|m1|m2) /) ? 'master' : null});
     // un fait que ta veille connaît
     const f = savoirDe(s0);
     if (f) return K('savoir', {savoir: f});
@@ -425,7 +430,8 @@
         L = [],
         noir = x.aveugle && z.a.slice(0, 7) <= x.cur;
       if (!noir)
-        for (let k = z.a.slice(0, 7); k <= z.b.slice(0, 7) && L.length < 13; k = b.nextM(k)) {
+        // une paye arrivée en avance n'est plus à venir
+        for (let k = z.a.slice(0, 7) < x.payMois ? x.payMois : z.a.slice(0, 7); k <= z.b.slice(0, 7) && L.length < 13; k = b.nextM(k)) {
           const d = x.payeLe(k);
           if (d > x.today && d >= z.a && d <= z.b) L.push([d, x.salaireMois(k)]);
         }
@@ -940,7 +946,33 @@
       s = L.find((x) => x.du > M().cur),
       a = L.find((x) => x.du > k.fin.slice(0, 7)),
       nom = k.type ? 'contrat ' + (/^[aeiouh]/i.test(k.type) ? "d'" : 'de ') + bas(k.type) : 'contrat',
-      an = (d) => b.fj(d) + ' ' + d.slice(0, 4);
+      an = (d) => b.fj(d) + ' ' + d.slice(0, 4),
+      // « quand je serai embauché ? », « mon master commence quand ? » : aucune date n'est signée, je dis celle de mes calculs
+      hy = c.suite === 'embauche' ? M().traj.hireM : c.suite === 'master' && a ? String(a.du).slice(0, 7) : null;
+    if (hy)
+      return {
+        gros: b.diffDays(t, hy + '-01'),
+        phrase:
+          '<b>Je compte sur ' +
+          b.fml(hy) +
+          '</b>, ' +
+          (c.suite === 'embauche' ? 'après ton master, à ' : 'pour ta première paye de master, environ ') +
+          TX(b.eur0(M().salaireMois(hy))) +
+          " net par mois. C'est une hypothèse : rien n'est signé.",
+        notes: [
+          j >= 0 ? 'Ton ' + e(nom) + ' actuel se termine le ' + an(k.fin) + ', dans ' + b.plural(j, 'jour') + '.' : '',
+          c.suite === 'embauche' ? 'Tu peux changer le salaire et la date dans « Futur » : tout se recalcule.' : ''
+        ].filter(Boolean),
+        act: ['Voir tes futurs', 'g-futur'],
+        suites: [
+          ["Combien viser à l'embauche ?", K2(c, 'negocier')],
+          ['Quand ça ira mieux ?', K2(c, 'mieux')]
+        ],
+        ops: [],
+        n: 0,
+        court: maj(b.fml(hy)),
+        source: 'Tes hypothèses de « Futur ».'
+      };
     return {
       gros: j,
       phrase:

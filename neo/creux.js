@@ -14,10 +14,19 @@
   // le creux d'un futur, jusqu'à un mois donné (rien : jusqu'au bout)
   function lire(f, jusque) {
     const c = NEO.futurs.calcul(f);
-    return B().creux(c.mois, c.V, jusque);
+    return B().creux(c.mois, c.V, jusque, B().nextM(NEO.M.cur));
   }
   const defaut = () => NEO.futurs.liste()[0];
-  const plusDe = (f, v) => ({S: Object.assign({}, f.S, {extra: (f.S.extra || 0) + v})});
+  // la somme entre dès le mois prochain, même si ce futur compte déjà un gain qui commence plus tard
+  const plusDe = (f, v) => {
+    const du = B().nextM(NEO.M.cur);
+    return {
+      S:
+        f.S.extra && f.S.extraDu > du
+          ? Object.assign({}, f.S, {plus: (f.S.plus || []).concat([{du, au: null, v}])})
+          : Object.assign({}, f.S, {extra: (f.S.extra || 0) + v})
+    };
+  };
 
   // d'aujourd'hui au point le plus bas : chaque somme, et le total retombe sur le chiffre affiché
   function compte(c, i) {

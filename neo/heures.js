@@ -201,6 +201,9 @@
   function agenda() {
     const Z = semaine(S.mois, paye().taux * S.k),
       T = TEINTE(),
+      // un nom ne s'écrit que s'il en tient au moins cinq lettres : « A… » ne dit rien, le toucher donne le nom entier
+      ag = $('hr-ag'),
+      place = Math.max(13, (58 / Math.max(120, ((ag && ag.clientWidth) || 260) - 46)) * 100),
       jours = Math.min(7, Math.max(5, Math.ceil(Math.max(Z.tot, Z.sem) / JOUR - 0.003))),
       h = [];
     if (!Z.L.some((x) => x.c === S.sel)) S.sel = null;
@@ -232,7 +235,7 @@
             ' par semaine"' +
             (tot && a >= x.de ? '' : ' tabindex="-1" aria-hidden="true"') +
             '>' +
-            (w > 13 ? '<span>' + esc(x.c) + '</span>' : '') +
+            (w > place ? '<span>' + esc(x.c) + '</span>' : '') +
             '</button>'
         );
       });
@@ -404,6 +407,7 @@
     );
   }
   function apres(s) {
+    tracer(); // la largeur des plages ne se mesure qu'une fois à l'écran : les noms qui tiennent en dépendent
     lire();
     convertisseur();
     const i = s.querySelector('#hr-prix');

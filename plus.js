@@ -490,7 +490,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       if (!P || !P.rows.length) return {t: 'Vie courante tenable', h: "<p>Pas de plan calculable aujourd'hui.</p>"};
       let cum = M.proj.base - 20,
         h =
-          "<p>Je pars de ce qu'il te restera à la paye au rythme actuel (" +
+          "<p>Je pars de ce qu'il te restera à la paye si tu tiens tes enveloppes (" +
           B.eur(M.proj.base) +
           "), je garde 20 € de sécurité, puis j'ajoute chaque mois ton salaire et j'enlève charges fixes, échéances et dettes. Le montant tenable est le plus petit « disponible par mois » cumulé : c'est le mois le plus dur qui décide.</p>";
       h +=
@@ -2047,7 +2047,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     h:
       '<p>Chaque mois : ton salaire prévu (ta fiche), moins tes prélèvements habituels, tes échéances et dettes datées, moins ta vie courante si tu tiens tes enveloppes (' +
       B.eur0(M.proj.budVar) +
-      '). Le premier mois part de ce qu\'il te restera le jour de ta prochaine paye, au rythme actuel.</p><p>Sous chaque mois, je n\'écris que ce qui apparaît ou change ; « chaque mois » veut dire que ça revient tous les mois suivants du tableau.</p><p class="note">« Sorties » = charges, échéances, dettes et vie courante. Même moteur que ta trajectoire 2034.</p>'
+      '). Le premier mois part de ce qu\'il te restera le jour de ta prochaine paye, enveloppes tenues.</p><p>Sous chaque mois, je n\'écris que ce qui apparaît ou change ; « chaque mois » veut dire que ça revient tous les mois suivants du tableau.</p><p class="note">« Sorties » = charges, échéances, dettes et vie courante. Même moteur que ta trajectoire 2034.</p>'
   });
 
   /* ================= 14. jumeau financier : scénarios en un geste ================= */
@@ -3036,12 +3036,29 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       },
       {
         id: 'avantages',
-        titre: 'RH : participation, primes, carburant, titres-restaurant, mutuelle, heures supplémentaires',
+        titre:
+          'RH : participation, primes, carburant, ' + (pf.carte_resto ? '' : 'titres-restaurant, ') + 'mutuelle, heures supplémentaires',
         objet: 'Questions sur les avantages des salariés et des apprentis',
         corps:
           'Bonjour,\n\nPourriez-vous me dire si ces dispositifs existent' +
           (B.PERSO.employeur ? ' chez ' + B.PERSO.employeur : " dans l'entreprise") +
-          ", et s'ils s'appliquent aussi aux apprentis :\n1. un accord de participation ou d'intéressement, et un plan d'épargne entreprise avec abondement ;\n2. une prime de partage de la valeur ;\n3. une prise en charge des frais de carburant pour les trajets entre mon domicile et le travail, que je fais en voiture ;\n4. des titres-restaurant ou une prime de panier ;\n5. la prime de vacances prévue par la convention Syntec, et le mois où elle est versée ;\n6. la complémentaire santé (mutuelle) d'entreprise : je ne vois aucune cotisation de mutuelle sur ma fiche de paie. Suis-je couvert, ou une dispense a-t-elle été enregistrée pour moi ? Si je peux y adhérer, quel serait le montant de ma part ;\n7. des heures supplémentaires : sont-elles possibles dans mon équipe, et comment sont-elles payées ;\n8. une prime de cooptation si je recommande une personne qui est ensuite embauchée.\n\nMerci d'avance.\n\n[Ton prénom et ton nom]",
+          ", et s'ils s'appliquent aussi aux apprentis :\n" +
+          [
+            "un accord de participation ou d'intéressement, et un plan d'épargne entreprise avec abondement",
+            'une prime de partage de la valeur',
+            'une prise en charge des frais de carburant pour les trajets entre mon domicile et le travail, que je fais en voiture',
+            pf.carte_resto ? '' : 'des titres-restaurant ou une prime de panier',
+            'la prime de vacances prévue par la convention Syntec, et le mois où elle est versée',
+            pf.mutuelle
+              ? "la complémentaire santé (mutuelle) : ma fiche de paie montre que l'entreprise la paie. Pourriez-vous m'envoyer ma carte et m'expliquer comment me faire rembourser"
+              : "la complémentaire santé (mutuelle) d'entreprise : je ne vois aucune cotisation de mutuelle sur ma fiche de paie. Suis-je couvert, ou une dispense a-t-elle été enregistrée pour moi ? Si je peux y adhérer, quel serait le montant de ma part",
+            'des heures supplémentaires : sont-elles possibles dans mon équipe, et comment sont-elles payées',
+            'une prime de cooptation si je recommande une personne qui est ensuite embauchée'
+          ]
+            .filter(Boolean)
+            .map((x, i, L) => i + 1 + '. ' + x + (i < L.length - 1 ? ' ;' : '.'))
+            .join('\n') +
+          "\n\nMerci d'avance.\n\n[Ton prénom et ton nom]",
         src: ['particip', 'carbu', 'mutuelle', 'mutuelleDisp', 'hsup']
       }
     ];

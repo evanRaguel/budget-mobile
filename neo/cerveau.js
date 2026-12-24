@@ -8,6 +8,35 @@
     B = () => window.BUDGET,
     plat = NEO.plat;
   const NMOIS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'],
+    // « à la fin du mois de janvier », « au début du mois de mars » : fin janvier, début mars
+    BOUT_DU_MOIS = new RegExp(
+      '( jusqu a| d ici a)? (?:(?:au|a la|a|la|le) )?(fin|debut|milieu) (?:(?:du|de) )?(?:mois )?(?:de |d )?(' + NMOIS.join('|') + ')(?= )',
+      'g'
+    ),
+    // « de début octobre à fin novembre » : une seule période, pas deux à comparer
+    DE_BOUT_A_BOUT = new RegExp(
+      ' (?:de|du|depuis|entre) (?:la )?(debut|mi|fin) (' +
+        NMOIS.join('|') +
+        ')( 20\\d\\d)?(?: (?:a|au|et|jusqu|jusqu a))?(?: la)? (debut|mi|fin) (' +
+        NMOIS.join('|') +
+        ')( 20\\d\\d)?(?= )',
+      'g'
+    ),
+    deBoutABout = (m, x, m1, y1, z, m2, y2) =>
+      x === 'debut' && z === 'fin'
+        ? m1 === m2
+          ? ' en ' + m1 + (y1 || y2 || '')
+          : ' de ' + m1 + (y1 || '') + ' a ' + m2 + (y2 || '')
+        : ' du ' +
+          {debut: '1er', mi: 11, fin: 21}[x] +
+          ' ' +
+          m1 +
+          (y1 || '') +
+          ' au ' +
+          {debut: 10, mi: 20, fin: [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][NMOIS.indexOf(m2)]}[z] +
+          ' ' +
+          m2 +
+          (y2 || ''),
     ABR = {janv: 0, jan: 0, fevr: 1, fev: 1, avr: 3, juil: 6, sept: 8, sep: 8, oct: 9, nov: 10, dec: 11},
     NJ = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
   const RM =
@@ -195,6 +224,8 @@
     );
     // « 20 centimes », « 2 euros et 50 centimes » : des centimes, pas des euros
     return (' ' + W.join(' ') + ' ')
+      .replace(BOUT_DU_MOIS, (m, a, x, mo) => (a || '') + ' ' + (x === 'milieu' ? 'mi' : x) + ' ' + mo)
+      .replace(DE_BOUT_A_BOUT, (...x) => (/ (?:difference|ecart|compar[a-z]*) /.test(x[x.length - 1]) ? x[0] : deBoutABout(...x)))
       .replace(/ euros centimes?(?= )/g, ' euros')
       .replace(/ (\d+) euros (?:et )?(\d{1,2}) (?:centimes?|cts?|cents?)(?= )/g, (m, a, c) => ' ' + a + '.' + p2(+c) + ' euros')
       .replace(/ (\d{1,3}) (?:centimes?|cts?|cents?)(?= )/g, (m, c) => ' ' + +c / 100 + ' euros');
@@ -205,8 +236,16 @@
     const b = B(),
       auj = M.today,
       cur = M.cur,
-      P = [],
-      fin = (m) => m + '-' + p2(b.dim(m)),
+      P = [];
+    // « début du mois prochain », « à la fin du mois dernier » : le bout de ce mois-là, pas le mois entier
+    s = s.replace(
+      / (?:(?:au|a la|la|le) )?(debut|milieu|mi|fin) (?:du|de) mois (prochain|qui vient|suivant|d apres|dernier|passe|precedent|d avant)(?= )/g,
+      (m, x, y) => {
+        const k = /^(?:prochain|qui|suivant|d apres)/.test(y) ? b.nextM(cur) : b.prevM(cur);
+        return ' ' + (x === 'milieu' ? 'mi' : x) + ' ' + NMOIS[+k.slice(5) - 1] + ' ' + k.slice(0, 4);
+      }
+    );
+    const fin = (m) => m + '-' + p2(b.dim(m)),
       plusM = (m, k) => {
         let x = m;
         for (let i = 0; i < Math.abs(k); i++) x = k > 0 ? b.nextM(x) : b.prevM(x);
@@ -1320,7 +1359,7 @@
   );
   ['orange', 'apple', 'free'].forEach((x) => AMBIGU.delete(x));
   const VIDES = new Set(
-    'rappelle rappelles rappeler redis redire vis vit vivre vivres vivais survivre bouge bouges bouger bougent stagne dehors vont vais devrait devraient risque risquent explosent explosion exploses explosee explosees depasse depasses depassee depassees depasser restera resteront resterait je tu il elle on nous vous ils j t m s l d n c qu y en le la les un une des du de au aux a et ou ouu mais donc car ni or que qui quoi dont quand comment combien pourquoi quel quelle quels quelles est es suis sont etait etais ete etre sera serait serai ai as avais avait avons ont aurai aurais aura avoir eu ce cet cette ces ca cela ceci mon ma mes ton ta tes son sa ses leur leurs moi toi lui me te se si ne pas plus moins tres trop peu bien mal tout toute tous toutes chaque autre autres meme memes encore deja jamais toujours souvent parfois environ peu pres presque seulement juste dans sur sous avec sans pour par chez vers entre depuis pendant avant apres jusque jusqu contre comme alors aussi ainsi puis ensuite enfin voila voici oui non ok stp svp merci salut bonjour coucou hey dis dit dire donne donner donnes montre montrer montres affiche afficher voir vois regarde veux voudrais peux peut puis pouvoir pourrais savoir sais fais fait faire faut falloir mets mettre met prend prendre prends vais va aller allez passe passer passent parti partis part parts argent sous thune thunes fric ble pognon euros euro montant montants somme sommes total totaux chiffre chiffres depense depenses depenser depensais depensee depensees coute coutent couter coutes cout couts coutait paye payes payer payee paie paies achat achats achete acheter achetes acheteee claque claquer crame cramer sorti gaspille gaspiller lache lacher utilise recu recus recoit recois recevoir touche touches toucher gagne gagner gagnes entre rentre rentrer revenu revenus salaire salaires solde soldes compte comptes banque bancaire reste rester restent restant disponible budget budgets enveloppe enveloppes fois nombre nb operation operations transaction transactions paiement paiements mouvement mouvements ligne lignes liste moyenne moyen moyennes general habitude habituel habituellement normal normalement typique mois jour jours semaine semaines an ans annee annees date dates periode heure heures matin soir nuit premier premiere premiers premieres dernier derniere derniers dernieres prochain prochaine prochains prochaines plusieurs gros grosse grosses grand grande grands petit petite petits cher chere chers cheres max maximum min minimum record top pire meilleur meilleure mieux bas haut eleve eleves pic compare comparer comparaison comparatif rapport difference versus vs evolution evolue evoluer evolution courbe tendance graphique historique detail details repartition poste postes categorie categories classement marchand marchands magasin magasins enseigne enseignes boutique boutiques endroit endroits lieu lieux ville villes quelle augmente augmentes augmenter baisse baisser explose exploser autant beaucoup truc trucs chose choses question reponse calcule calculer estime estimer resume resumer bilan recap recapitulatif raconte explique expliquer dette dettes dois devoir doit doivent rembourser rembourse rendre rends rendu abonnement abonnements abo abos prelevement prelevements automatique automatiques mensuel mensuels mensuelle echeance echeances prevu prevue prevus venir tomber tombe tombent passera decouvert negatif rouge zero epargne epargner economise economiser economies economie cote garder garde possible envie besoin projet projets combien ouvre ouvrir page ecran onglet aide aider maintenant aujourd hui hier demain actuel actuellement cours temps suite fin debut milieu moitie quart facture factures ticket tickets carte cartes virement virements vire virer envoye envoyer envoie envoyes ligne internet magasinage quelqu personne gens effectue effectuer realise realiser enregistre faites notamment surtout concernant niveau cadre type genre sorte vraiment exactement precisement genre pris prise prix valeur vaut tarif arrive atteindre atteint avoir faudra faudrait dessus dessous superieur superieure superieurs superieures inferieur inferieure inferieurs inferieures moins minimale ailleurs partout nulle part lequel laquelle lesquels laquelles autour jusqu aurait auront seras serais seront plutot rien aucun aucune personne note noter ferme es ier eme ieme er alle allee alles venu venue mis mise retire retires retirer eu bu mange manges joue joues commande commandes commander prends regarder trouve trouver cherche chercher truc bidule combien deja vu oublie oublier bon alors est ce quoi c weekend week end joursemaine tenir tiens fini finir finis vient sortir boucler manquer salut bonsoir pourcent pourcentage taux proportion parait semble permet permettre offrir payerai achete quotidiennement hebdomadaire annuel annuelle annuels par bientot prochainement tantot imminent imminente imminents imminentes incessamment arriver arrivent arrivera arriveront partir partira partiront sortira sortiront sortant preleve prelever preleves prelevee prelevees debite debiter debites debitee attend attends attendre attendu attendus attendue attendues suivant suivante suivants suivantes futur future futurs devra devrai devrais devront durera durer finirai tiendra tiendrai pourra pourras pourront instant moment moments journee journees matinee regler regle regles reglee reglees globalement generalement ordinaire ordinairement regulierement recemment lendemain surlendemain synthese apercu vue correct serein please objectif objectifs cible pense penses penser penserais avis opinion trouves logique raisonnable abuse exagere inquietant inquietante anormal anormale grave augmentent augmentee augmentees baissent baissee baissees diminue diminuent diminuer diminues double doublent doubler triple grimpe grimpent grimper monte montent monter gonfle gonflent chute chutent recule reculent tellement enormement tant excessif excessive excessives davantage analyse analyser juge juges juger commente bizarre'.split(
+    'rappelle rappelles rappeler redis redire vis vit vivre vivres vivais survivre bouge bouges bouger bougent stagne dehors vont vais devrait devraient risque risquent explosent explosion exploses explosee explosees depasse depasses depassee depassees depasser restera resteront resterait je tu il elle on nous vous ils j t m s l d n c qu y en le la les un une des du de au aux a et ou ouu mais donc car ni or que qui quoi dont quand comment combien pourquoi quel quelle quels quelles est es suis sont etait etais ete etre sera serait serai ai as avais avait avons ont aurai aurais aura avoir eu ce cet cette ces ca cela ceci mon ma mes ton ta tes son sa ses leur leurs moi toi lui me te se si ne pas plus moins tres trop peu bien mal tout toute tous toutes chaque autre autres meme memes encore deja jamais toujours souvent parfois environ peu pres presque seulement juste dans sur sous avec sans pour par chez vers entre depuis pendant avant apres jusque jusqu contre comme alors aussi ainsi puis ensuite enfin voila voici oui non ok stp svp merci salut bonjour coucou hey dis dit dire donne donner donnes montre montrer montres affiche afficher voir vois regarde veux voudrais peux peut puis pouvoir pourrais savoir sais fais fait faire faut falloir mets mettre met prend prendre prends vais va aller allez passe passer passent parti partis part parts argent sous thune thunes fric ble pognon euros euro montant montants somme sommes total totaux chiffre chiffres depense depenses depenser depensais depensee depensees coute coutent couter coutes cout couts coutait paye payes payer payee paie paies achat achats achete acheter achetes acheteee claque claquer crame cramer sorti gaspille gaspiller lache lacher utilise recu recus recoit recois recevoir touche touches toucher gagne gagner gagnes entre rentre rentrer revenu revenus salaire salaires solde soldes compte comptes banque bancaire reste rester restent restant disponible budget budgets enveloppe enveloppes fois nombre nb operation operations transaction transactions paiement paiements mouvement mouvements ligne lignes liste moyenne moyen moyennes general habitude habituel habituellement normal normalement typique mois jour jours semaine semaines an ans annee annees date dates periode heure heures matin soir nuit premier premiere premiers premieres dernier derniere derniers dernieres prochain prochaine prochains prochaines plusieurs gros grosse grosses grand grande grands petit petite petits cher chere chers cheres max maximum min minimum record top pire meilleur meilleure mieux bas haut eleve eleves pic compare comparer comparaison comparatif rapport difference versus vs evolution evolue evoluer evolution courbe tendance graphique historique detail details repartition poste postes categorie categories classement marchand marchands magasin magasins enseigne enseignes boutique boutiques endroit endroits lieu lieux ville villes quelle augmente augmentes augmenter baisse baisser explose exploser autant beaucoup truc trucs chose choses question reponse calcule calculer estime estimer resume resumer bilan recap recapitulatif raconte explique expliquer dette dettes dois devoir doit doivent rembourser rembourse rendre rends rendu abonnement abonnements abo abos prelevement prelevements automatique automatiques mensuel mensuels mensuelle echeance echeances prevu prevue prevus venir tomber tombe tombent passera decouvert negatif rouge zero epargne epargner economise economiser economies economie cote garder garde possible envie besoin projet projets combien ouvre ouvrir page ecran onglet aide aider maintenant aujourd hui hier demain actuel actuellement cours temps suite fin debut milieu moitie quart facture factures ticket tickets carte cartes virement virements vire virer envoye envoyer envoie envoyes ligne internet magasinage quelqu personne gens effectue effectuer realise realiser enregistre faites notamment surtout concernant niveau cadre type genre sorte vraiment exactement precisement genre pris prise prix valeur vaut tarif arrive atteindre atteint avoir faudra faudrait dessus dessous superieur superieure superieurs superieures inferieur inferieure inferieurs inferieures moins minimale ailleurs partout nulle part lequel laquelle lesquels laquelles autour jusqu aurait auront seras serais seront plutot rien aucun aucune personne note noter ferme es ier eme ieme er alle allee alles venu venue mis mise retire retires retirer eu bu mange manges joue joues commande commandes commander prends regarder trouve trouver cherche chercher truc bidule combien deja vu oublie oublier bon alors est ce quoi c weekend week end joursemaine tenir tiens fini finir finis vient sortir boucler manquer salut bonsoir pourcent pourcentage taux proportion parait semble permet permettre offrir payerai achete quotidiennement hebdomadaire annuel annuelle annuels par bientot prochainement tantot imminent imminente imminents imminentes incessamment arriver arrivent arrivera arriveront partir partira partiront sortira sortiront sortant preleve prelever preleves prelevee prelevees debite debiter debites debitee restait restaient restais pourrai change changes changer changent attend attends attendre attendu attendus attendue attendues suivant suivante suivants suivantes futur future futurs devra devrai devrais devront durera durer finirai tiendra tiendrai pourra pourras pourront instant moment moments journee journees matinee regler regle regles reglee reglees globalement generalement ordinaire ordinairement regulierement recemment lendemain surlendemain synthese apercu vue correct serein please objectif objectifs cible pense penses penser penserais avis opinion trouves logique raisonnable abuse exagere inquietant inquietante anormal anormale grave augmentent augmentee augmentees baissent baissee baissees diminue diminuent diminuer diminues double doublent doubler triple grimpe grimpent grimper monte montent monter gonfle gonflent chute chutent recule reculent tellement enormement tant excessif excessive excessives davantage analyse analyser juge juges juger commente bizarre'.split(
       ' '
     )
   );
@@ -1567,7 +1606,7 @@
     ['ma banque|banque en direct', 'dossier', 'agent', 'p6-banque'],
     ['aujourd hui en detail|accueil', 'dossier', 'accueil'],
     ['explorer', 'espace', 'explorer'],
-    ['futur|le futur|mon futur', 'espace', 'futur'],
+    ['futur|le futur|mon futur|avenir|mon avenir|c est quoi mon (?:futur|avenir)', 'espace', 'futur'],
     ['gagner|opportunites|carte au tresor|pistes', 'espace', 'gagner'],
     ['plan d attaque', 'gagner', 'attaque'],
     ['simulateur d appel|simulateur', 'gagner', 'appel'],
@@ -1590,6 +1629,11 @@
       'Depuis ta dernière visite'
     ],
     [/(?:le |mon |un )?film(?: de ma vie)?/, 'film', 'Le film de ta vie'],
+    [
+      /(?:a |au |faire |(?:re)?joue[rz]? (?:a |au )?|commence(?:r)? |continue(?:r)? |reprend(?:s|re) )?(?:(?:la |ma |une )?traversee(?: en (?:bateau|mer))?|(?:le |un )?(?:petit )?jeu(?: du bateau| de la mer| de mon avenir)?|(?:le |un )?simulateur(?: de vie)?)/,
+      'traversee',
+      'La traversée'
+    ],
     [/(?:ma vie(?: en points?)?|mon histoire(?: en points?)?|l histoire de (?:ma vie|mon compte))/, 'recit', 'Ta vie en points'],
     [
       /(?:le |un |mon )?(?:point(?: du jour| de la journee)?|briefing(?: du (?:jour|matin))?|resume (?:du jour|de la journee))/,
@@ -1756,6 +1800,18 @@
         c.ecran = ['', 'acte', x[1], m[1] ? {k: String(Math.max(0, +m[1] - 1))} : {}, x[2]];
         return 'ouvrir';
       }
+    }
+    // « comment on joue à la traversée ? », « c'est quoi la traversée ? » : le port l'explique ; un billet de bateau garde sa réponse
+    if (
+      / (?:la|ma|cette) traversee /.test(c.s0 || s) &&
+      !/ (?:coute\w*|cout|prix|tarif|cher|chere|billet|pour (?:aller|les|la|marie)|vers|achete\w*|paye\w*|depense\w*|euros?|¤) /.test(
+        c.s0 || s
+      ) &&
+      NEO.ACTES &&
+      NEO.ACTES.traversee
+    ) {
+      c.ecran = ['', 'acte', 'traversee', {}, 'La traversée'];
+      return 'ouvrir';
     }
     const son = NEO.son && NEO.M && NEO.son.lire(c.s0 || s);
     if (son) {
@@ -2327,6 +2383,15 @@
     }
     return L;
   }
+  // la paye attendue dans cette période, et déjà arrivée en avance
+  function enAvance(per) {
+    return (NEO.fiche ? NEO.fiche.payes() : []).filter((x) => {
+      const d = x.tot ? NEO.M.payeLe(x.tour) : '';
+      return d && d > NEO.M.today && d >= per.a && (!per.b || d <= per.b);
+    })[0];
+  }
+  const avance = (x) =>
+    'celle de début ' + B().MOISL[+x.tour.slice(5) - 1] + ' est arrivée en avance, le ' + B().fj(x.d) + ' (' + P(x.v) + ').';
   /* « combien je vais toucher avant ma paye ? », « quand est-ce que je vais recevoir de l'argent ? » : ce qui doit rentrer.
      « Rien de prévu » n'est pas « rien reçu ». La phrase entière doit parler de ça, sinon elle demande autre chose */
   // « j'ai gagné », « on m'a donné », « c'est rentré » : c'est fait, la paye qui vient n'est pas la réponse
@@ -2504,6 +2569,7 @@
             [gagne ? P(gagne) : '', R.prets ? P(R.prets) + ' prêtés, à rendre' : ''].filter(Boolean).join(' et ') +
             '.'
           : '',
+        ((x) => (x ? maj(avance(x)) : ''))(enAvance(per)),
         "Je ne connais que ta paye. Un remboursement ou un virement de quelqu'un, je le verrai quand il arrivera."
       ].filter(Boolean),
       ops: L.slice().reverse(),
@@ -2650,13 +2716,22 @@
                 .some((w) => w.length > 2 && mot.includes(' ' + w + ' '))
           )
           .map((z) => ({nom: z.e.beneficiaire, date: z.d, v: z.v}));
-      const quoi = K.concat(D).sort((p, q1) => (p.date < q1.date ? -1 : 1))[0];
+      // un voyage déjà payé : plus rien à verser, mais il a un jour
+      const V = NEO.contrats
+          .evenements()
+          .filter((z) => z.date >= auj && mot.split(' ').some((w) => w && z.mots.has(w)))
+          .map((z) => ({nom: z.nom, date: z.date, v: 0})),
+        quoi = K.concat(D).sort((p, q1) => (p.date < q1.date ? -1 : 1))[0] || V[0];
       return quoi ? {quoi, avant: y[1] !== 'apres', nom: quoi.nom} : null;
     }
     const le = r.le,
       mot = (x[1] || '').trim(),
       nu = le.nom.replace(/^d'ici /, ''),
-      avant = /\bavant\b/.test(mot) || (le.fete && / avant /.test(n)),
+      suit = le.nom.match(/^dans les \d+ jours (après .+)$/);
+    // « avant mon assurance », « après le 5 » : la date a emporté son petit mot
+    if (/^avant /.test(le.nom)) return {a: auj, b: le.b, nom: le.nom};
+    if (suit) return {apres: true, a: le.a, b: null, nom: suit[1]};
+    const avant = /\bavant\b/.test(mot) || (le.fete && / avant /.test(n)),
       apres = /\bapres\b/.test(mot);
     // tout un mois ou plus : c'est « combien je vais toucher en janvier ? »
     if (!avant && !apres && b.diffDays(le.a, le.b) > 10) return null;
@@ -2923,7 +2998,11 @@
       c &&
       (c.m === 'bienpaye' ||
         c.m === 'repete' ||
+        c.m === 'allure' ||
+        c.m === 'viser' ||
+        c.m === 'mieux' ||
         (c.m === 'conseil' && c.ton) ||
+        (c.m === 'contrats' && c.jourj) ||
         (c.m === 'suppose' && c.sup && (c.sup.t === 'logis' || c.sup.le)))
     )
       return c;
@@ -3304,6 +3383,40 @@
     if (PAYE_MOI.test(n) && c && c.m === 'depense' && p0 && p0.b < M.today && / 20\d\d /.test(n))
       return Object.assign(
         avec(c, {m: 'recu', sens: 'recu', ents: [{t: 'cat', v: ['Revenus', 'Salaire'], nom: 'de salaire', salaire: true}], mots: []}),
+        {q, s0: s, ignores: []}
+      );
+    // « combien je suis payé en moyenne ? » : la moyenne de tes payes, pas la prochaine
+    if (c && c.m === 'paye' && !c.per.length && !Z.P.length && / (?:moyenne|moyen) /.test(n)) {
+      const y = comprendre0('mon salaire moyen', null, {});
+      if (y && y.m === 'moyenne') return Object.assign(y, {q, s0: s});
+    }
+    // « ma paye en janvier », et aucune n'y est attendue : quand elle vient, pas « rien reçu » l'an d'avant
+    if (
+      p1 &&
+      p1.a > M.today &&
+      !(c && c.arrivee) &&
+      !DEJA_RENTRE.test(n) &&
+      !M.aveugle &&
+      !M.payAttendue &&
+      !M.payPerdue &&
+      !payesDans(p1).length &&
+      !/paye/.test(p1.nom) &&
+      (PAYE_MOI.test(n) ||
+        (c && (c.m === 'paye' || (c.ents.length && c.ents.every((x) => x.salaire) && /^(?:recu|prochain|depense)$/.test(c.m)))))
+    )
+      return Object.assign(
+        avec(c || {s0: s}, {
+          m: 'paye',
+          pile: {a: p1.a, b: p1.b, nom: p1.nom, aucune: 1},
+          per: [],
+          ents: [],
+          mots: [],
+          sens: null,
+          qui: null,
+          arrivee: false,
+          type: null,
+          wd: null
+        }),
         {q, s0: s, ignores: []}
       );
     if (
@@ -3786,6 +3899,17 @@
       extreme: {pourquoi: ROUGE.pourquoi},
       progres: {pourquoi: 'où passe mon argent ?'},
       riche: {pourquoi: 'où passe mon argent ?'},
+      mieux: {
+        pourquoi: 'pourquoi je suis souvent à sec ?',
+        moins: ARRETER,
+        normal: 1,
+        grave: 1,
+        avis: 1,
+        trop: 1,
+        evolution: 1,
+        derniere: 1
+      },
+      viser: {pourquoi: 1, normal: 1, trop: 1, avis: 1, moins: ARRETER, evolution: 1},
       mesure: {hausse: 1, baisse: 1, evolution: 1},
       prochain: {gros: 1, nombre: 1, ou: 1, qui: 1},
       contrats: {nombre: 1, ou: 1, qui: 1},
@@ -3796,6 +3920,9 @@
       .replace(/^ (?:(?:et|mais|alors|ok|oui|non|ah|bon|donc|du coup|d accord) )+/, ' ')
       .replace(/ (?:(?:stp|svp|exactement|en fait|au juste|alors|du coup|s il te plait) )+$/, ' ');
     if (t.length < 4 || t.trim().split(' ').length > 9) return undefined;
+    // « et par semaine ? », « et pour 1000 € ? » après une épargne à faire : le même compte, un détail changé
+    const vs = prec.m === 'viser' && NEO.viser && NEO.viser.lire(norm(q), q, prec);
+    if (vs) return Object.assign(vs, {suite: true, suivi: 1});
     if (!repAvant || repAvant.c !== prec || repAvant.M !== NEO.M)
       repAvant = {c: prec, M: NEO.M, R: prec.m === 'ouvrir' ? null : repondre(Object.assign({}, prec))};
     const R0 = repAvant.R,
@@ -4040,6 +4167,8 @@
       k = prec && !(o || {}).neuf ? courte(q, prec) : undefined,
       c = k !== undefined ? k : precis(comprendre1(q, prec, o), q);
     if (c && l && c.prix != null) c.fois = {n: l.n, u: l.u, par: l.par || null};
+    // une question sur l'avenir n'a jamais « la dernière fois » pour réponse : elle part à l'agent
+    if (c && c.m === 'dernier' && DEMAIN_DIT.test(norm(q0))) return null;
     // « quand je pourrai m'acheter une télé à 400 € ? » : c'est une date qui est demandée
     if (
       c &&
@@ -4068,7 +4197,17 @@
   // « il me donne combien ? », sans avoir nommé personne : je ne sais pas de qui tu parles
   const DE_QUI =
     / (?:il|elle|ils|elles) (?:me|m|nous) (?:a |ont )?(?:donne|verse|envoie|envoye|file|vire|passe|prete|rend|rendu|rembourse|doit|doivent|paye|paie)(?:nt|ent|s)? |(?=.* quand ) on me (?:rend|rendra|rembourse|remboursera) /;
+  // « quand je pourrai aller au resto ? » demande demain, pas la dernière fois
+  const POURRAI = /^ (?:et |alors |mais )?quand (?:est ce que |c est que )?(?:je|j) (?:pourrai|pourrais|vais pouvoir) /;
+  const DEMAIN_DIT =
+    / quand (?:est ce que |c est que |que )?(?:(?:je|j|on|il|elle|ca|ce|c) |(?:mon|ma|mes|le|la|les|l) \w+ )(?:ne |m |me |y |n )?(?:\w+(?:rai|ras|ra|rons|ront)|vais|va|vont) /;
   function comprendre1(q, prec, o) {
+    const s1 = norm(q);
+    if (!prec && POURRAI.test(s1)) {
+      const r = comprendre1('je peux ' + s1.replace(POURRAI, '').trim(), null, o);
+      if (r && /^(?:envie|capacite|acheter|dettes|payer|suppose|plustard|contrats)$/.test(r.m))
+        return Object.assign(r, {q, s0: s1}, r.m === 'acheter' && !r.le ? {quand: 1} : {});
+    }
     if (!prec && DE_QUI.test(norm(q)) && !entites(lue(q), NEO.M, false).E.length && !(NEO.etsi && NEO.etsi.alEndroit(norm(q)))) return null;
     const rv = NEO.contrats && NEO.contrats.rdv(norm(q), q);
     if (rv) return rv;
@@ -4220,6 +4359,25 @@
       [
         / (?:c est )?quand (?:est ce que |c est que |que )?(je|on) (?:pourrai|pourrais|pourra|pourrait|peux|peut|vais pouvoir|va pouvoir) ((?:m |me |nous )?(?:acheter|offrir|payer|prendre|commander|permettre) (?:un|une|des|le|la|les|du|de) )(?!.*\d)/,
         ' je peux $2'
+      ],
+      // « avec 200 € de plus par mois, ça donne quoi ? » : de l'argent en plus, pas un achat
+      [
+        /^ (?:(?:et|mais|alors|ou) )*(?:si )?avec (\d+(?:\.\d+)?) euros de plus (par|chaque|tous les|toutes les) (mois|semaine|jour|an)s?(?= )/,
+        ' et si j ai $1 euros de plus $2 $3'
+      ],
+      // « je peux me faire plaisir ? » : un achat dont le prix n'est pas dit
+      [
+        / (je|on) (peux|peut|pourrai|pourrais|pourra|pourrait|vais pouvoir|va pouvoir) (?:me |nous |se )?faire (?:un |des )?(?:petits? |gros )?plaisirs?(?= (?:$|en |ce |cette |aujourd|demain|avant |apres |quand ))/,
+        ' $1 $2 m acheter un truc'
+      ],
+      // « quand je serai libéré de mes dettes ? », « quand est-ce que je gagnerai plus ? »
+      [
+        / (?:suis|serai|sera|etre) (?:enfin )?(?:libre|liberee?|debarrassee?|quitte|sortie?) (?:de |d )(?:toutes )?(?:mes |ces |les )?dettes(?= )/,
+        ' aurai fini de rembourser mes dettes'
+      ],
+      [
+        / quand (?:est ce que |c est que )?(?:je|j) (?:toucherai|gagnerai|serai paye|vais (?:toucher|gagner|etre paye)) (?:plus|mieux|davantage)(?= $)/,
+        ' quand je serai augmente'
       ],
       // « je peux tout rembourser ? », « rendre tout ce que je dois » : tes dettes ; « tout payer » : ce qui doit tomber
       [
@@ -4418,6 +4576,12 @@
   }
   const DIS_MOI_SI =
     /^(?: \w+){0,3} (?:dis(?: moi)?|dire|sais|savoir|voir|verifie\w*|regarde\w*|cherche\w*) si ((?:\w+ ){0,4}?(?:m a|m ont|j ai|a ete|ont ete|est (?:deja |bien )?(?:arrive|tombe|passe|parti|venu)\w*|sont (?:deja |bien )?(?:arrive|tombe|passe|parti)\w*) .*)$/;
+  // « une mission à 80 € », « je travaille le samedi à 90 € » : de l'argent gagné par un travail, jamais un achat
+  const TRAVAIL =
+      / (?:missions?|petits? (?:boulots?|jobs?)|extras?|heures? sup\w*|interim|baby sitting|freelance|(?:je|j) (?:re)?(?:travaill|boss)\w*|travailler|bosser|(?:samedis|dimanches|week ends|weekends|heures) (?:de (?:travail|boulot) )?(?:a|pour) \d\S*) /,
+    CONSOMME =
+      / (?:mang|boi[sre]|buv|fum|achet|offr|cout|depens|command|dejeun|reserv)\w* | (?:cafes?|restos?|repas|sandwichs?|kebabs?) | (?:je|on) (?:me |nous )?pa[iy]e\w* /,
+    gagneDe = (h) => TRAVAIL.test(h) && !CONSOMME.test(h) && / \d+(?:\.\d+)? euros /.test(h);
   function comprendre0(q, prec, o) {
     const M = NEO.M,
       s0 = lue(q),
@@ -4460,16 +4624,34 @@
       if (k && k.m === 'suppose' && k.sup.W) return Object.assign(k, {q, s0});
       // « combien il me reste sans le tabac ? » : ce que ça change d'arrêter
       const w = "et si j'arrête " + hx.mots + (sansLui ? ' ' + hx.q.trim() : ''),
-        y = r && (/^(?:reste|tenir)$/.test(r.m) || (sansLui && r.m === 'solde')) && NEO.etsi && NEO.etsi.lire(norm(w), w, null);
+        y = r && (/^(?:reste|tenir|allure)$/.test(r.m) || (sansLui && r.m === 'solde')) && NEO.etsi && NEO.etsi.lire(norm(w), w, null);
       // sans date à venir, « sans le tabac, il me resterait combien aujourd'hui ? » rejoue ton passé, plus loin
       if (y && y.m === 'si' && (r.m !== 'solde' || y.si.le || y.si.m)) return Object.assign(y, {q, s0});
     }
     const ry = rendreParMois(s0, q);
     if (ry) return ry;
+    const mc = NEO.viser && NEO.viser.lire(s0, q, prec); // mettre de côté pour avoir une somme
+    if (mc) return mc;
+    const al = NEO.allure && NEO.allure.lire(s0, q, prec); // tes rythmes, et ce qu'ils laissent à ta paye
+    if (al) return al;
+    // « je peux faire une mission à 80 € ? » : ce qu'elle rapporterait
+    const ga =
+      NEO.etsi && !/ si /.test(s0) && gagneDe(s0) && /^ (?:est ce que )?(?:je|on) (?:peux|peut|pourrais|vais|veux|voudrais|fais) /.test(s0);
+    if (ga) {
+      const r = NEO.etsi.lire(' et si' + s0, q, null);
+      if (r && r.m === 'si') return r;
+    }
     const cd = NEO.suppose && NEO.suppose.lire(s0, q, prec); // « et si je ne paie pas… », « ma voiture est en panne » : les coups durs
     if (cd) return cd;
+    const fi = NEO.fiche && NEO.fiche.lire(s0, q, prec); // ta fiche de paie, ta carte resto, ta mutuelle
+    if (fi) return fi;
     const pt = NEO.plusTard && NEO.plusTard.lire(s0, q, prec); // un achat, mais pas aujourd'hui
     if (pt) return pt;
+    // « et si le gazole augmente de 10 %, j'aurais combien en 2030 ? » : ton solde ce jour-là, pas le prix du litre ;
+    // « et si je prends un café à 2 € par jour, j'aurais combien fin juin ? » : ton solde aussi, pas ce que le café coûte
+    const lj =
+      / si /.test(s0) && / (?:j aurais?|aurais? je|il me rester\w+|je serais? a) /.test(s0) && NEO.etsi && NEO.etsi.lire(s0, q, prec);
+    if (lj && lj.m === 'si' && (lj.si.le || lj.si.m)) return lj;
     const et = NEO.etat && NEO.etat.lire(s0, q, prec); // les questions toutes simples ensuite : chacune est reconnue en entier
     if (et) return et;
     const mt = NEO.mots && NEO.mots.lire(norm(q), q);
@@ -4482,10 +4664,6 @@
     if (rv) return rv;
     const ct = NEO.contrats && NEO.contrats.lire(s0, q, prec);
     if (ct) return ct;
-    // « et si le gazole augmente de 10 %, j'aurais combien en 2030 ? » : ton solde ce jour-là, pas le prix du litre
-    const lj =
-      / si /.test(s0) && / (?:j aurais?|aurais? je|il me rester\w+|je serais? a) /.test(s0) && NEO.etsi && NEO.etsi.lire(s0, q, prec);
-    if (lj && lj.m === 'si' && (lj.si.le || lj.si.m)) return lj;
     const dh = NEO.dehors && NEO.dehors.lire(s0, q, prec);
     if (dh) return dh;
     const si = NEO.etsi && NEO.etsi.lire(s0, q, prec);
@@ -5019,13 +5197,15 @@
                 ? NEO.autrefois
                 : c.m === 'contrats'
                   ? NEO.contrats
-                  : c.m === 'si'
-                    ? NEO.etsi
-                    : NEO.gains && NEO.gains.sait(c)
-                      ? NEO.gains
-                      : NEO.dehors && NEO.dehors.sait(c)
-                        ? NEO.dehors
-                        : null; // les « et si… » et les pistes savent se nommer elles-mêmes
+                  : c.m === 'fiche' || c.m === 'allure' || c.m === 'viser' || c.m === 'mieux'
+                    ? NEO[c.m]
+                    : c.m === 'si'
+                      ? NEO.etsi
+                      : NEO.gains && NEO.gains.sait(c)
+                        ? NEO.gains
+                        : NEO.dehors && NEO.dehors.sait(c)
+                          ? NEO.dehors
+                          : null; // les « et si… » et les pistes savent se nommer elles-mêmes
   const nommer = (c) => {
       const x = ailleurs(c);
       return x ? x.nom(c) : SEUL.test(c.m) ? nomSeul(c) : nommer0(c);
@@ -5918,6 +6098,21 @@
       const y = +M.cur.slice(0, 4) - k;
       if (!(per.an && per.a.slice(0, 4) === String(y))) suites.push(['En ' + y, avec(c, {per: [aPer(y)], sens: 'recu'})]);
     });
+    // deux payes le même mois : celle du mois suivant est arrivée en avance
+    const tot =
+      !pers && NEO.fiche && b.diffDays(per.a, per.b) < 62
+        ? NEO.fiche.payes().filter((x) => x.tot && per.a <= x.d && x.d <= per.b && L.some((y) => y.o === x.o))
+        : [];
+    if (tot.length)
+      notes.unshift(
+        'Dedans, ta paye du ' +
+          b.fj(tot[0].d) +
+          ' (' +
+          P(tot[0].v) +
+          ') est arrivée en avance. Sans elle : ' +
+          P(b.r2(v - b.sum(tot, (x) => x.v))) +
+          '.'
+      );
     return {gros: v, phrase, notes, cles, graph: graphMois(c, per, true), ops: montrables(c, L, true), suites, n: L.length};
   };
   REP.nombre = (c) => {
@@ -6038,7 +6233,10 @@
       M = NEO.M,
       per = c.per[0],
       L = filtrer(avec(c, {sens: 'recu'}), per).filter((x) => x.v > 0 && x.k === 'revenu'),
-      ms = Array.from(new Set(L.map((x) => x.mois)));
+      // une paye arrivée en avance compte pour le mois suivant : deux payes en décembre restent deux payes
+      TOUR = new Map((NEO.fiche ? NEO.fiche.payes() : []).map((x) => [x.o, x.tour])),
+      tour = (x) => TOUR.get(x.o) || x.mois,
+      ms = Array.from(new Set(L.map(tour)));
     if (c.per.length > 1) return null;
     // aucune paye dans cette période : pas de moyenne à zéro
     if (!L.length)
@@ -6053,15 +6251,10 @@
             suites: [['Ma prochaine paye', avec(c, {m: 'paye', ents: [], per: [], sens: null})]]
           };
     const t = b.r2(b.sum(L, (x) => x.v)),
-      V = ms.map((m) => ({
-        m,
-        v: b.r2(
-          b.sum(
-            L.filter((x) => x.mois === m),
-            (x) => x.v
-          )
-        )
-      })),
+      V = ms.map((k) => {
+        const Y = L.filter((x) => tour(x) === k);
+        return {m: Y[0].mois, v: b.r2(b.sum(Y, (x) => x.v))};
+      }),
       mx = V.slice().sort((x, y) => y.v - x.v)[0],
       debut = String(((M.profil || {}).contrat || {}).debut || '').slice(0, 10),
       d0 = L[0].date,
@@ -6141,8 +6334,13 @@
       const R = uneFois(c);
       if (R) return R;
     }
-    if (!c.per.length && (c.par || 'mois') === 'mois' && c.ents.length === 1 && c.ents[0].salaire && !c.mots.length && REP.gagne)
-      return REP.gagne(avec(c, {m: 'gagne', ents: [], per: []}));
+    if (!c.per.length && (c.par || 'mois') === 'mois' && c.ents.length === 1 && c.ents[0].salaire && !c.mots.length && REP.gagne) {
+      // « mon salaire moyen » : les payes de ton contrat, pas celles d'un ancien travail
+      const d = String(((NEO.M.profil || {}).contrat || {}).debut || '').slice(0, 10),
+        x = d && NEO.fiche ? NEO.fiche.payes().filter((y) => y.d >= d) : [],
+        R = x.length > 1 ? payeMoyenne(avec(c, {per: [{a: d, b: NEO.M.today, nom: 'depuis le début de ton contrat'}]})) : null;
+      return R || REP.gagne(avec(c, {m: 'gagne', ents: [], per: []}));
+    }
     if (c.per.length && (c.par || 'mois') === 'mois' && c.ents.length === 1 && c.ents[0].salaire && !c.mots.length) {
       const R = payeMoyenne(c);
       if (R) return R;
@@ -6611,11 +6809,22 @@
       ),
       par = c.par || 'cat',
       bas = c.moins && c.tri !== 'nb',
+      hebdo = par === 'jsem' && vide(c),
       surPlace = c.tri === 'nb' && !c.enLigne && /^(march|ville|jsem)$/.test(par),
       L0 = filtrer(c, per),
       L = L0.filter((x) => !(surPlace && x.enLigne && L0.some((y) => !y.enLigne && y.v < 0))).filter((x) =>
-        recu ? x.v > 0 : x.k === 'depense' || x.k === 'rembachat' || x.k === 'projet' || (!vide(c) && x.k === 'dette')
+        recu ? x.v > 0 : x.k === 'depense' || x.k === 'rembachat' || (x.k === 'projet' && !hebdo) || (!vide(c) && x.k === 'dette')
       ),
+      // un projet se paie une fois : il ne fait pas du mardi un jour cher ; ailleurs, sa part est dite
+      proj =
+        recu || !vide(c) || par === 'cat'
+          ? 0
+          : b.r2(
+              -b.sum(
+                L0.filter((x) => x.k === 'projet'),
+                (x) => x.v
+              )
+            ),
       F =
         {
           cat: (x) => x.cat,
@@ -6749,6 +6958,11 @@
             ' sans ville connue (virements, prélèvements) ' +
             (sansV > 1 ? 'ne sont' : "n'est") +
             ' pas dans ce classement.'
+          : '',
+        proj > 0.5 && !parNb && (hebdo || !bas)
+          ? hebdo
+            ? 'Sans ' + P0(proj) + ' de projets, qui ne reviennent pas chaque semaine.'
+            : 'Dont ' + P0(proj) + ' de projets.'
           : '',
         surPlace && L0.length > L.length && L0.some((x) => x.enLigne) && !L.some((x) => x.enLigne)
           ? "Les achats en ligne ne comptent pas ici : tu n'y vas pas."
@@ -7949,9 +8163,24 @@
   }
   // « mon salaire a augmenté ? », « je gagne plus qu'avant ? » : la paye vraiment versée, et ce qui est attendu ensuite
   function payeBouge(c) {
+    // les fiches de paie lues disent aussi pourquoi
+    const F =
+      NEO.fiche &&
+      !/ (?:quand|va|vont|sera|serait|bientot|prochaine?s?|gagne\w*|revenus?|avant|annees?|ans?) /.test(c.s0 || '') &&
+      NEO.fiche.bouge(c);
+    if (F) return F;
     const b = B(),
       M = NEO.M,
-      S = M.months.filter((m) => m <= VUM() && M.stat[m] && M.stat[m].salaire > 0.5).map((m) => ({m, v: b.r2(M.stat[m].salaire)}));
+      // une paye arrivée en avance compte dans le mois où je l'attendais
+      tot = NEO.fiche ? NEO.fiche.payes().filter((x) => x.tot) : [],
+      S = M.months
+        .concat(tot.map((x) => x.tour).filter((m) => m > M.cur))
+        .filter((m) => (m <= VUM() && M.stat[m] && M.stat[m].salaire > 0.5) || tot.some((x) => x.tour === m))
+        .map((m) => ({
+          m,
+          v: b.r2((M.stat[m] ? M.stat[m].salaire : 0) + b.sum(tot, (x) => (x.tour === m ? x.v : 0) - (x.d.slice(0, 7) === m ? x.v : 0)))
+        }))
+        .filter((x) => x.v > 0.5);
     if (!S.length) return REP.recu(avec(c, {m: 'recu', sens: 'recu'}));
     const d = S[S.length - 1];
     let k = S.length - 1;
@@ -7972,19 +8201,24 @@
       egales = S.slice(k),
       memes = egales.every((y) => Math.abs(y.v - d.v) < 0.5),
       quand = / quand /.test(c.s0 || ''),
+      // ce que ton contrat donne en ce moment, si ta dernière paye était à part (une absence)
+      act = (M.profil.revenus || []).find((r) => r.du <= d.m && d.m <= (r.au || '9999')),
+      ref = act && b.n(act.net) > 0 && Math.abs(b.n(act.net) - d.v) >= d.v * 0.025 ? b.n(act.net) : d.v,
       futur = suite.length && (quand || / (?:va|vont|sera|bientot|prochaine\w*) /.test(c.s0 || '')),
       // ta première paye, d'un mois commencé en route
       part = pr && deb0 && b.prevM(pr.m) === deb0 && pr.v < d.v * 0.85 && String(M.profil.contrat.debut).slice(8) > '05' ? pr : null,
-      plusHaut = suite.length ? b.r2(b.n(suite[0].net) - d.v) : 0,
+      plusHaut = suite.length ? b.r2(b.n(suite[0].net) - ref) : 0,
       baisse = / (?:baiss\w*|diminu\w*|moins) /.test(c.s0 || ''), // la question attend l'inverse
-      tr = (m) => M.stat[m].salaire + (M.stat[m].aides || 0) + (M.stat[m].extra || 0),
+      tr = (m) => (S.find((y) => y.m === m) || {v: 0}).v + ((M.stat[m] || {}).aides || 0) + ((M.stat[m] || {}).extra || 0),
       // « je gagne plus qu'avant ? » : tout ce qui rentre, depuis tes payes complètes, en face des six mois d'avant ton contrat
       Av =
         / (?:gagne|revenus?) /.test(c.s0 || '') && deb0 && deb0 > reculM(d.m, 12) && deb0 < deb.m
           ? lesMois(reculM(deb0, 6), b.prevM(deb0)).filter((m) => M.stat[m])
           : [],
       rA = Av.length ? b.r2(b.sum(Av, tr) / Av.length) : 0,
-      rB = b.r2(b.sum(egales, (y) => tr(y.m)) / egales.length);
+      // tes payes complètes depuis ton contrat : la première ne l'est pas quand il commence en cours de mois
+      pleines = Av.length ? S.filter((y) => y.m > (String(M.profil.contrat.debut).slice(8) > '05' ? b.nextM(deb0) : deb0)) : [],
+      rB = pleines.length ? b.r2(b.sum(pleines, (y) => tr(y.m)) / pleines.length) : 0;
     return {
       gros: futur ? b.n(suite[0].net) : d.v,
       phrase: futur
@@ -8004,18 +8238,18 @@
           ".</b> J'attends <b>" +
           P0(b.n(suite[0].net)) +
           '</b> par mois, contre ' +
-          P(d.v) +
+          P(ref) +
           " aujourd'hui (" +
           (plusHaut > 0 ? '+' : '−') +
           P0(Math.abs(plusHaut)) +
           ').'
-        : rA > 0.5
+        : rA > 0.5 && rB > 0.5
           ? '<b>' +
             (Math.abs(rB - rA) < rA * 0.05 ? 'À peu près pareil.' : rB > rA === !baisse ? 'Oui.' : "Non, c'est l'inverse.") +
             '</b> Il rentre <b>' +
             P0(rB) +
             '</b> par mois depuis ' +
-            mo(deb.m) +
+            mo(pleines[0].m) +
             ', contre ' +
             P0(rA) +
             ' en moyenne sur les ' +
@@ -8140,7 +8374,8 @@
       haut = Fa && Fa.sens > 0 ? Fa : null, // ce n'est pas ce mois-ci qui a grimpé, c'est le dernier
       F = haut || F1,
       pal0 = haut || moins ? null : palier(c, F.m0),
-      pal = pal0 && F.v >= pal0.v * 0.5 && F.v <= pal0.v * 1.6 ? pal0 : null,
+      pal = pal0 && F.v >= pal0.v * 0.5 ? pal0 : null,
+      fort = !!pal && F.v > pal.v * 1.6, // au-dessus même de ce rythme-là
       env = enveloppeDe(c),
       cat = c.ents.length === 1 && c.ents[0].t === 'cat' && c.ents[0].v.length === 1 ? c.ents[0].v[0] : null,
       quoi = sujet(c),
@@ -8171,7 +8406,7 @@
       MOT = {
         normal: () =>
           pal
-            ? g("C'est ton rythme depuis " + mo(pal.m) + '.')
+            ? g(fort ? "Non, c'est plus que ton rythme depuis " + mo(pal.m) + '.' : "C'est ton rythme depuis " + mo(pal.m) + '.')
             : haut
               ? g((M.vieux ? 'Pas en ' + mo(m1) : 'Pas ce mois-ci') + ', mais ' + mo(F.m0) + ' était haut.')
               : peu && F.sens > 0
@@ -8196,7 +8431,11 @@
             : sur || va > env * 1.05
               ? MOT.avis()
               : pal
-                ? g("Pas vraiment : c'est ton rythme depuis " + mo(pal.m) + '.')
+                ? g(
+                    fort
+                      ? "À surveiller : c'est plus que ton rythme depuis " + mo(pal.m) + '.'
+                      : "Pas vraiment : c'est ton rythme depuis " + mo(pal.m) + '.'
+                  )
                 : F.sens > 0
                   ? g("À surveiller : c'est plus que d'habitude.")
                   : g(F.sens < 0 ? "Non, c'est même moins que d'habitude." : "Non, c'est comme d'habitude."),
@@ -8285,7 +8524,7 @@
               ? 'rien.'
               : "rien pour l'instant.")
       );
-    const pq = pal ? '' : ecartDe(F);
+    const pq = !pal ? ecartDe(F) : fort ? ((t) => (/un seul paiement/i.test(t) ? t : ''))(ecartDe(F)) : '';
     if (pq) notes.push(pq);
     if (pal) {
       // trois mois de suite qui montent : la pente compte autant que le chiffre
@@ -8918,14 +9157,19 @@
     if (M.aveugle && i <= T.auj + 100) return sansVue(c);
     const x = T.A[i],
       y = T.Bas[i],
+      pres = Math.abs(x - y) < 5,
       loin = i > T.auj + 190;
     return {
       gros: x,
       bas: Math.min(x, y),
-      court: P0(Math.min(x, y)) + ' à ' + P0(Math.max(x, y)),
-      phrase: dit + ', tu devrais avoir entre <b>' + P0(Math.min(x, y)) + '</b> et <b>' + P0(Math.max(x, y)) + '</b> sur ton compte.',
+      court: pres ? P0(x) : P0(Math.min(x, y)) + ' à ' + P0(Math.max(x, y)),
+      phrase:
+        dit +
+        ', tu devrais avoir ' +
+        (pres ? 'environ <b>' + P0(x) + '</b>' : 'entre <b>' + P0(Math.min(x, y)) + '</b> et <b>' + P0(Math.max(x, y)) + '</b>') +
+        ' sur ton compte.',
       notes: [
-        Math.abs(x - y) < 1 ? '' : NEO.etat.outils.allures(x, y).note,
+        pres ? 'Enveloppes tenues ou rythme actuel : à cette date, ça ne change presque rien.' : NEO.etat.outils.allures(x, y).note,
         y < 0 ? 'À ton rythme actuel, tu passes sous zéro.' : x < 0 ? 'Si tu dépenses toutes tes enveloppes, tu passes sous zéro.' : '',
         loin ? "Au-delà de six mois, tout dépend de tes contrats et de tes hypothèses : c'est un ordre de grandeur." : ''
       ].filter(Boolean),
@@ -9216,7 +9460,9 @@
         '. ' +
         (r == null ? '' : maj(b.risqueDit(M, r, 1)) + '. ') +
         'La veille, tu aurais ' +
-        L.map((x) => '<b>' + P(x.soldePaye) + '</b> ' + e(x.nom)).join(', ') +
+        L.slice(0, 3)
+          .map((x) => '<b>' + P(x.soldePaye) + '</b> ' + e(x.nom))
+          .join(', ') +
         '.',
       notes: [
         'À ' +
@@ -9645,7 +9891,15 @@
                           b.fj(V[0].m === M.payMois ? M.payPrevue : V[0].d) +
                           (V[0].m === M.payMois ? '' : ' au plus tard') +
                           '.'
-                        : '')(payesDans(per))
+                        : per.a > M.today && !M.aveugle && !/paye/.test(per.nom) && enAvance(per)
+                          ? 'Aucune paye ' +
+                            nomPer(per) +
+                            ' : ' +
+                            avance(enAvance(per)) +
+                            ' La prochaine : le ' +
+                            b.fjj(M.payDate) +
+                            ' au plus tard.'
+                          : '')(payesDans(per))
                 : ''
             ]
           : ['Dans les 60 jours qui viennent : ' + b.plural(R.length, 'paiement') + ', ' + P(tot) + ' en tout.'],
@@ -10306,17 +10560,31 @@
         arrive = 'Ta paye de <b>' + P(y.v) + '</b> arrive ' + entre,
         dans = ' (' + NEO.dansJ(b.diffDays(M.today, y.tot)) + (un ? '' : ' au plus tôt') + ').';
       let T1;
-      if (quoi) {
+      const tot = X.aucune ? enAvance(X) : null;
+      if (X.aucune)
+        T1 = [
+          'aucune',
+          '<b>Aucune paye ' +
+            e(X.nom) +
+            '.</b> ' +
+            (tot ? maj(avance(tot)) + ' ' : '') +
+            'La prochaine : <b>' +
+            P(S[0].v) +
+            '</b>, ' +
+            entre +
+            dans
+        ];
+      else if (quoi) {
         const part =
             ' ' +
             e(quoi.nom) +
             ' : ' +
-            P(quoi.v) +
+            (quoi.v ? P(quoi.v) : '') +
             (quoi.retard
               ? ', prévu le ' +
                 b.fjj(quoi.date) +
                 (M.vieux ? ". Ta banque n'a rien envoyé depuis : je ne sais pas si c'est passé." : ', pas encore passé.')
-              : ' le ' + b.fjj(quoi.date) + '.'),
+              : (quoi.v ? ' ' : '') + 'le ' + b.fjj(quoi.date) + '.'),
           k = y.tard < quoi.date ? 'avant' : y.tot > quoi.date ? 'apres' : 'pile';
         T1 =
           k === 'pile'
@@ -10365,7 +10633,7 @@
             ? 'Celle du ' + b.fj(M.payeLe(M.payPerdue)) + " : je ne l'ai pas vue passer" + (M.aveugle ? ', ta banque se tait.' : '.')
             : '',
           'Tes dernières sont arrivées ' + M.payQuand + ". Le week-end et les jours fériés bancaires, aucun virement n'arrive.",
-          d && T1[0] !== 'déjà reçue' ? 'La dernière : ' + P(d.v) + ' le ' + b.fj(d.date) + '.' : ''
+          d && T1[0] !== 'déjà reçue' && !tot ? 'La dernière : ' + P(d.v) + ' le ' + b.fj(d.date) + '.' : ''
         ].filter(Boolean),
         ops: L.slice().reverse(),
         jour: y.tard,
@@ -10424,7 +10692,7 @@
   // « à Untel », « au garage », « pour la console » : ce que la question nomme et qu'aucune dette ne porte. L'objet du prêt compte aussi
   function aQuiDois(c) {
     const s = c.s0 || '',
-      juste = (w) => new RegExp(' (?:a|au|aux|pour|envers) (?:mon |ma |mes |l |le |la |les |un |une )?' + w + ' ').test(s),
+      juste = (w) => new RegExp(' (?:a|au|aux|pour|envers|payer|solder) (?:mon |ma |mes |l |le |la |les |un |une )?' + w + ' ').test(s),
       W = c.mots.filter((w) => juste(NEO.plat(w))),
       N = c.ents.filter((x) => x.mot && juste(x.mot)),
       ex = !W.length && !N.length && / (?:a|envers) mon ex /.test(s);
@@ -11709,10 +11977,12 @@
         // un petit achat se juge aujourd'hui ; un gros, dans le temps
         dj
           ? ['Combien par jour ?', avec(c, {m: 'reste', prix: null, mots: [], ents: [], per: []})]
-          : [
-              lui === 'ça' ? 'Et dans un an ?' : "Et si je l'achète dans un an ?",
-              avec(c, {m: 'si', prix: null, mots: [], ents: [], per: [], si: {dits: [{k: 'achat', v, m: M.traj.months[11]}]}})
-            ],
+          : !ok && lui !== 'ça' && NEO.plusTard && !c.quand
+            ? ['Quand je pourrai ?', avec(c, {quand: 1})]
+            : [
+                lui === 'ça' ? 'Et dans un an ?' : "Et si je l'achète dans un an ?",
+                avec(c, {m: 'si', prix: null, mots: [], ents: [], per: [], si: {dits: [{k: 'achat', v, m: M.traj.months[11]}]}})
+              ],
         dj
           ? ['Est-ce que je vais tenir ?', avec(c, {m: 'tenir', prix: null, mots: [], ents: [], per: []})]
           : ["Quand j'aurai " + b.eur0(v) + ' ?', avec(c, {m: 'atteindre'})]
@@ -12402,6 +12672,8 @@
     sansVue,
     nomAchat,
     usuel,
+    gagneDe,
+    CONSOMME,
     // ce que tu peux dépenser chaque mois sans jamais passer sous zéro, sur les mois du plan
     tenable: () => tenableJusque(NEO.M.plan.rows[NEO.M.plan.rows.length - 1].m),
     quoiA,

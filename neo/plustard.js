@@ -177,6 +177,7 @@
   const RENDRE = / (?:rembours\w*|rends|rend|rendre|rendais) /,
     PEUX = / (?:puis je|je peux|peux je|on peut|je peut|je pourrais?|c est possible|possible|ca passe\w*|raisonnable) /;
   let dedans = false; // la phrase sans sa date est relue par le cerveau : elle ne repasse pas ici
+  const ECART = / euros (?:de |en )?(?:moins|plus)(?= )| (?:vi[st]|viv\w+|survi\w*) (?:avec|sur) (?:que |seulement |juste )?\d/;
   function lire(s0, q, prec) {
     if (dedans || !NEO.T || !M()) return null;
     const n = C.norm(q);
@@ -187,7 +188,8 @@
       return r && SUITE.test(r.s) ? avec(prec, {q, le: r.le, per: []}) : null;
     }
     const L = n.match(/ \d+(?:\.\d+)? euros(?= )/g) || [];
-    if (L.length !== 1) return null;
+    // « dépenser 100 € de moins en février », « vivre avec 300 € de janvier à mars » : une façon de vivre, pas un achat
+    if (L.length !== 1 || ECART.test(n) || C.gagneDe(n)) return null;
     const prix = +L[0].match(/\d+(?:\.\d+)?/)[0],
       dit = (t) => {
         dedans = true;
@@ -280,6 +282,15 @@
     },
     entre = O.entre,
     du = (d) => 'du ' + B().fj(d) + (d.slice(0, 4) !== M().today.slice(0, 4) && B().diffDays(M().today, d) > 90 ? ' ' + d.slice(0, 4) : '');
+  // le mois de la première vraie paye après ce jour : celle qui est arrivée en avance n'est plus à attendre
+  const payeApres = (d) => {
+    const m = M();
+    let k = m.payMois;
+    while (m.payeLe(k) <= d) k = B().nextM(k);
+    return k;
+  };
+  // « à 0 € » pour −0,20 € ferait croire que ça passe
+  const bas = (x) => (x < 0 && Math.round(x) === 0 ? 'juste sous zéro' : 'à ' + P0(x));
   // acheté ce jour-là : le plus bas de ton compte jusqu'à la paye suivante, à tes deux allures
   const essai = (d, mp, v) => {
     const T = NEO.T,
@@ -292,6 +303,26 @@
       lo = Math.min(lo, T.Bas[j]);
     }
     return {d, mp, z, hi, lo, al: O.allures(hi - v, lo - v), mieux: Math.max(hi, lo)};
+  };
+  // ton budget n'a pas de marge avant longtemps : un peu de côté chaque jour, pris sur ce que tu dépenses, et le jour où tu l'as.
+  // Ton compte n'en sort pas plus bas : l'achat est payé par ce que tu n'as pas dépensé
+  const deCote = (v) => {
+    const b = B(),
+      m = M(),
+      F = m.fdm;
+    if (m.vieux || m.aveugle || m.payAttendue || !F || !(F.parJour > 0) || !F.scen[0]) return null;
+    const pj = Math.min(F.scen[0].parJour, F.parJour),
+      S = [1, 2, 3, 4, 5, 6, 8, 10, 15, 20].filter((x) => x <= pj * 0.35),
+      s = S.find((x) => v / x <= 45) || S[S.length - 1],
+      n = s ? Math.ceil(v / s - 1e-9) : 0;
+    return n && n <= 365 ? {s, n, pj, d: b.addDays(m.today, n)} : null;
+  };
+  // le premier jour sous zéro d'ici là, enveloppes tenues
+  const trou = (d) => {
+    const T = NEO.T,
+      fin = Math.min(T.N - 1, T.idx(d));
+    for (let i = T.auj + 1; i <= fin; i++) if (T.A[i] < -0.005) return [T.date(i)];
+    return [];
   };
   // après ta paye, quand c'est ton rythme qui te mène sous zéro et pas cet achat : ce qu'il te resterait en tenant tes enveloppes
   const tenu = (X, v) => {
@@ -316,11 +347,14 @@
         L.find((y) => tenu(y, c.prix) != null) ||
         L.find((y) => y.risque <= mini + 0.05),
       reste = tenu(x, c.prix),
-      S = b.suites(m);
+      S = b.suites(m),
+      // avant ta prochaine paye, c'est ton budget du jour qui juge : « juste » dès maintenant vaut aussi pour une période qui va plus loin
+      juste = !c.le.fete && x.verdict === 'juste' && reste == null && x.t < S.payes[0] && S.payes[0] - A >= 7;
     // la fin de la période n'est pas encore visible, et rien ne passe avant : mieux vaut regarder le mois entier
     // (« en 2027 » : un ou deux mois visibles ne suffisent pas pour dire non à l'année)
     if (
       x.verdict !== 'oui' &&
+      !juste &&
       Z > S.clair &&
       (c.le.fete || (x.verdict === 'non' && reste == null && Z > S.clair + 45) || !S.payes.some((p) => p >= A && p <= S.clair))
     )
@@ -503,7 +537,7 @@
       // « à Noël », dans des mois : le jour de Noël, pas le chemin d'ici là
       le = c.le.fete ? Object.assign({}, c.le, {a: c.le.b}) : c.le,
       mo = le.a.slice(0, 7),
-      p = m.payeLe(mo),
+      p = mo < m.payMois ? le.a : m.payeLe(mo), // une paye arrivée en avance laisse son mois sans paye
       d0 = le.a === le.b ? le.a : p < le.a || p > le.b ? le.a : p,
       nom = nomDe(c),
       quoi = C.quoiA(c, nom);
@@ -516,17 +550,19 @@
         suites: suites(c),
         n: 0
       };
-    const L = [essai(d0, b.nextM(d0 >= p ? mo : b.prevM(mo)), v)];
+    // la période commence avant ta prochaine paye : ton budget du jour a déjà dit non jusque-là, j'essaie après chaque paye
+    const avant = le.a !== le.b && !m.payAttendue && d0 < m.payDate && m.payeLe(m.payMois) <= le.b,
+      L = avant ? [] : [essai(d0, payeApres(d0), v)];
     // « au printemps », « en 2028 » : juste après chaque paye de la période, pas seulement après la première
     if (le.a !== le.b)
-      for (let k = L[0].mp; L.length < 14 && m.payeLe(k) <= le.b && T.idx(m.payeLe(k)) < T.N - 1; k = b.nextM(k))
+      for (let k = avant ? m.payMois : L[0].mp; L.length < 14 && m.payeLe(k) <= le.b && T.idx(m.payeLe(k)) < T.N - 1; k = b.nextM(k))
         L.push(essai(m.payeLe(k), b.nextM(k), v));
     const x = L.find((y) => y.al.oui || y.al.si) || L.reduce((a, y) => (y.mieux > a.mieux ? y : a)),
       large = !x.al.oui && x.al.si && L.find((y) => y.al.oui), // le premier mois où ça passe aux deux allures
       {d, mp, z, hi, lo, al, mieux} = x,
       oui = al.oui,
       si = al.si,
-      tard = x !== L[0],
+      tard = avant || x !== L[0],
       quand = tard ? 'en ' + b.fml(d.slice(0, 7)) : le.nom,
       allure = hi >= lo ? 'en tenant tes enveloppes' : 'en gardant ton rythme actuel',
       sur = (Z) => {
@@ -540,7 +576,8 @@
         return k;
       },
       k = sur(m.traj.A),
-      fin = 'juste avant la paye ' + du(m.payeLe(mp));
+      fin = 'juste avant la paye ' + du(m.payeLe(mp)),
+      pl = oui || si ? null : deCote(v);
     return {
       gros: v,
       verdict: oui ? 'oui' : si ? 'juste' : 'non',
@@ -568,8 +605,8 @@
                 b.fml(d.slice(0, 7)) +
                 ') et ' +
                 allure +
-                ', ton compte descendrait déjà à ' +
-                P0(mieux) +
+                ', ton compte descendrait déjà ' +
+                bas(mieux) +
                 ' ' +
                 fin +
                 '.'
@@ -579,15 +616,22 @@
                 b.fml(d.slice(0, 7)) +
                 ') et ' +
                 allure +
-                ', ton compte descendrait à ' +
-                P0(mieux - v) +
+                ', ton compte descendrait ' +
+                bas(mieux - v) +
                 ' ' +
                 fin +
                 '.'
             : mieux < 0
-              ? 'Même sans rien acheter et ' + allure + ', ton compte descendrait déjà à ' + P0(mieux) + ' ' + fin + '.'
-              : maj(quoi) + P(v) + ", c'est trop : même " + allure + ', ton compte descendrait à ' + P0(mieux - v) + ' ' + fin + '.'),
+              ? 'Même sans rien acheter et ' + allure + ', ton compte descendrait déjà ' + bas(mieux) + ' ' + fin + '.'
+              : maj(quoi) + P(v) + ", c'est trop : même " + allure + ', ton compte descendrait ' + bas(mieux - v) + ' ' + fin + '.'),
       notes: [
+        pl && pl.d <= le.b
+          ? 'Sauf en mettant ' +
+            P0(pl.s) +
+            " de côté par jour dès maintenant : tu l'as le " +
+            b.fjj(pl.d) +
+            ', sans que ton compte en sorte plus bas.'
+          : '',
         k >= 0
           ? 'Sans jamais repasser sous zéro ensuite : à partir ' + b.deM(m.traj.months[k]) + ', en tenant tes enveloppes.'
           : 'Même en tenant tes enveloppes, pas sans repasser sous zéro avant fin 2034.',
@@ -624,7 +668,7 @@
       a = L.find((y) => y.verdict === 'oui');
     let si = null,
       oui = null;
-    for (let k = m.cur; !oui && T.idx(m.payeLe(k)) < T.N - 1; k = b.nextM(k)) {
+    for (let k = m.payMois; !oui && T.idx(m.payeLe(k)) < T.N - 1; k = b.nextM(k)) {
       const d = m.payeLe(k);
       if (d <= m.today) continue;
       const x = essai(d, b.nextM(k), v);
@@ -640,6 +684,45 @@
             '.',
       quoi = C.quoiA(c, nomDe(c)),
       ce = (quoi ? maj(quoi) : '') + P(v) + ' : ';
+    // « en octobre 2029 » pour un casque à 80 € : vrai si rien ne change, mais ce n'est pas une réponse
+    const pl = !a && (!x || b.diffDays(m.today, x.d) > 92) ? deCote(v) : null;
+    if (pl && R.verdict === 'juste')
+      return Object.assign(R, {
+        court: 'dès maintenant, mais juste',
+        phrase: R.phrase.replace(/^<b>Juste<\/b> :/, "<b>Dès maintenant, mais c'est juste</b> :"),
+        notes: ['Plus tranquille : ' + P0(pl.s) + " de côté par jour, et tu l'as " + le(pl.d) + '.'].concat(R.notes || [])
+      });
+    if (pl)
+      return Object.assign(R, {
+        court: le(pl.d),
+        verdict: 'juste',
+        phrase:
+          '<b>' +
+          maj(le(pl.d)) +
+          ', en mettant ' +
+          P0(pl.s) +
+          ' de côté par jour.</b> ' +
+          (quoi ? maj(quoi) + P(v) + ' : ' : '') +
+          'tu dépenserais ' +
+          P(b.r2(pl.pj - pl.s)) +
+          ' par jour au lieu de ' +
+          P(pl.pj) +
+          ", et ton compte n'en sortirait pas plus bas. Sans rien changer, " +
+          (x ? 'pas avant ' + b.fml(x.d.slice(0, 7)) : 'pas avant fin 2034') +
+          " : ton budget n'a pas de marge d'ici là. " +
+          auj,
+        notes: trou(pl.d)
+          .map(
+            (d) =>
+              'Achat ou pas, ton compte passe sous zéro ' +
+              le(d) +
+              ', même en tenant tes enveloppes : ces ' +
+              P0(pl.s) +
+              " par jour serviraient d'abord à ça."
+          )
+          .concat((R.notes || []).filter((t) => !/^(?:Le premier jour où|À la paye, tu|Pour que ça passe)/.test(t))),
+        act: R.act
+      });
     return Object.assign(R, {
       court: a ? le(a.date) : x ? le(x.d) + (si ? ', ' + si.al.si : '') : 'pas avant fin 2034',
       verdict: a || oui || si ? 'juste' : 'non',

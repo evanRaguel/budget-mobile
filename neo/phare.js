@@ -1227,14 +1227,5 @@
         NEO.svg(ICO.phare, 22) +
         '</button>'
     );
-  if (NEO.touches)
-    NEO.touches.push({
-      k: 'z',
-      n: 'Mode phare',
-      court: 'Phare',
-      d: "L'écran devient une rade : tes paiements arrivent en bateau.",
-      f: () => ouvrir(),
-      g: 'voir'
-    });
   NEO.phare = {ouvrir, etat: P, avancer, nouvelles, flotte, annoncer, genreDe, feuDe, FEUX, suivre, fixe, actif: () => P.on, ICO, oisif};
 })();
