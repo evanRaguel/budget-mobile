@@ -170,16 +170,7 @@
           '</em><span class="n-l"><b>' +
           NEO.texte(x.s.t) +
           '</b><small>' +
-          esc(x.p.nom) +
-          (x.k > 1 ? ', ' + x.k + 'e fois' : '') +
-          (x.avec.length
-            ? ', et ' +
-              x.avec
-                .slice(0, 2)
-                .map((p) => esc(p.nom))
-                .join(', ') +
-              (x.avec.length > 2 ? '…' : '')
-            : '') +
+          B().etListe([esc(x.p.nom) + (x.k > 1 ? ' (' + x.k + 'e fois)' : '')].concat(x.avec.map((p) => esc(p.nom))), 3) +
           '</small></span><span class="n-d">' +
           (x.s.min ? TR.TEMPS(x.s.min) : '') +
           '</span></button>'
@@ -273,7 +264,7 @@
           esc(c.p.nom) +
           (c.L.length > 1 ? ', puis ' + b.plural(c.L.length - 1, 'autre étape', 'autres étapes') : '') +
           (x.avec.length ? ', compte aussi pour ' + x.avec.map((y) => esc(y.p.nom)).join(', ') : '') +
-          (c.urgent ? '<u>avant le ' + b.fj(c.lim) + '</u>' : '') +
+          (c.urgent ? "<u>jusqu'au " + b.fj(c.lim) + '</u>' : '') +
           '</small></span><strong>' +
           (c.p.inconnu ? '?' : P0(c.p.gain)) +
           '<small>' +
@@ -725,7 +716,7 @@
           (p.inconnu ? '?' : P0(p.gain)) +
           '</span><small>' +
           (o === L.length ? 'Papiers prêts' : o + ' sur ' + b.plural(L.length, 'papier')) +
-          (p.fin ? ', avant le ' + b.fj(p.fin) : '') +
+          (PT().limite(p) ? ", jusqu'au " + b.fj(PT().limite(p)) : '') +
           '</small>' +
           jauge(
             L.map((c) => !!c.pret).sort((x, y) => y - x),

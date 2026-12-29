@@ -71,7 +71,7 @@
   }
   const hm = (iso) => {
     const d = new Date(iso);
-    return isNaN(d) ? '?' : d.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit', timeZone: B.TZ}).replace(':', ' h ');
+    return isNaN(d) ? '?' : B.quelleHeure(d);
   };
 
   // le même choix que le widget : les chiffres déposés par cette page tant qu'ils s'appuient sur la dernière publication de ton agent,
@@ -99,14 +99,6 @@
         B.esc(B.fj(String(R.genere).slice(0, 10))) +
         " : ton agent ne l'a pas refait depuis. Le widget l'affiche avec un ⚠︎.</p>"
       );
-    if (V.agent && R.genere !== M.D.generated_at)
-      return (
-        '<p class="note">Le résumé du widget (' +
-        hm(R.genere) +
-        ') et cette page (' +
-        hm(M.D.generated_at) +
-        ') ne viennent pas de la même mise à jour : recharge la page pour comparer.</p>'
-      );
     const J = V.J,
       F = M.fdm,
       s0 = (J.rythme && F.scen.find((s) => s.id === J.rythme.id)) || null,
@@ -122,6 +114,9 @@
         hm(V.le) +
         ').</p>'
       );
+    // pas les mêmes chiffres, et pas la même publication : dire laquelle est la plus vieille, et ce qui la mettra à jour
+    const vieux = V.agent ? Date.parse(R.genere) - Date.parse(M.D.generated_at) : 0;
+    if (vieux > 0) return '<p class="note">Le résumé du widget est plus récent que cette page : recharge-la pour comparer.</p>';
     // tu viens de changer quelque chose : la page le dépose pour le widget dans les secondes qui suivent
     if ((M.D.events || []).length)
       return (
@@ -135,6 +130,17 @@
         B.eur(F.parJour) +
         ' par jour.</p>'
       );
+    if (vieux < 0) {
+      const le = B.fdt(R.genere),
+        ici = B.fj(M.today) + ' à ';
+      return (
+        '<p class="note">Le widget montre encore ' +
+        B.eur(J.reste) +
+        ', le chiffre ' +
+        (le.indexOf(ici) === 0 ? 'de ' + le.slice(ici.length) : 'du ' + le) +
+        '. Tes données ont changé depuis : ton agent refait le résumé du widget à sa prochaine mise à jour.</p>'
+      );
+    }
     return (
       '<p class="ko5"><b>Écart entre le widget et la page</b> : widget ' +
       B.eur(J.reste) +

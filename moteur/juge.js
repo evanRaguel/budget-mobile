@@ -1031,6 +1031,20 @@
       while (k > C.mois[m].dernier || C.ferme[k]) k--;
       return k;
     };
+    // celles qui ont commencé sans que le passé les montre assez souvent : annoncées, donc comptées
+    L.neuves = fixes
+      .filter((f) => f.des <= C.mois[cur].nom && f.c > 0)
+      .map((f) => {
+        const i = auTravail(cur, f.jour),
+          vue = L.lignes.some((x) => x.cat === f.cat && x.c < 0 && -2 * x.c >= f.c && C.jours[x.vrai].m === cur),
+          notee = toutes.some((e) => !e.sans && !e.dette && e.date.slice(0, 7) === C.mois[cur].nom && Math.abs(e.c - f.c) < 100);
+        return {
+          cat: f.cat,
+          c: f.c,
+          jour: f.jour,
+          statut: vue ? 'payé' : !notee && L.lue - i > 7 ? 'pas vu' : i <= L.auj ? 'imminent' : 'attendu'
+        };
+      });
     for (let i = C.mois[cur].premier; i < C.jours.length; i++) {
       const {m} = C.jours[i],
         M = C.mois[m];
@@ -1349,8 +1363,11 @@
     // l'avenir
     f = famille('abos', 'Tes prélèvements', 'combien, quel jour, déjà passé ou pas', 'ciel');
     const tri = (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1] || a[2] - b[2]),
-      R1 = M.rec.map((r) => [r.cat, Math.round(r.montant * 100), r.jour, r.statut]).sort(tri),
-      R2 = L.abos.map((r) => [r.cat, r.c, r.jour, r.statut]).sort(tri);
+      R1 = M.fixes.map((r) => [r.cat, Math.round(r.montant * 100), r.jour, r.statut]).sort(tri),
+      R2 = L.abos
+        .concat(L.neuves)
+        .map((r) => [r.cat, r.c, r.jour, r.statut])
+        .sort(tri);
     for (let k = 0; k < Math.max(R1.length, R2.length); k++) {
       const a = R1[k] || [],
         b = R2[k] || [],
@@ -1662,7 +1679,7 @@
           ? T.slice(0, 3)
               .map((x) => x.nom + ' (' + GENRES[x.genre] + ')')
               .join(', ') +
-            (T.length > 3 ? '…' : '') +
+            (T.length > 3 ? ' et ' + (T.length - 3) + ' autre' + (T.length > 4 ? 's' : '') : '') +
             '.'
           : 'Rien ne tombe ce jour-là.'
       };

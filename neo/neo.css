@@ -2048,11 +2048,12 @@ button.n-ligne:active {
   --c1: #3dacff;
   --c2: #ff8a72;
   --c3: var(--accent);
-  --c4: #ffd36a;
+  --c4: #3fe0c4;
   --c5: #d65ca0;
   --c6: #9be15d;
   --c7: #8f66ef;
   --c8: #ff6a55;
+  --c0: #6f6a92;
   --grid: #2c2750;
   color-scheme: dark;
 }
@@ -2080,7 +2081,7 @@ button.n-ligne:active {
   top: 0;
   z-index: 12;
   padding: calc(var(--haut) + 8px) 12px 8px;
-  background: rgba(14, 11, 31, 0.97);
+  background: #0e0b1f;
   border-bottom: 1px solid var(--line);
   font-family: var(--texte);
 }
@@ -5111,7 +5112,7 @@ html.n-fige .n-depuis {
   height: 52px;
   padding: 0 8px 0 6px;
   border-radius: 26px;
-  background: rgba(28, 23, 65, 0.97);
+  background: #1c1741;
   border: 1px solid var(--trait);
   box-shadow: 0 10px 34px rgba(3, 3, 8, 0.5);
   overflow-x: auto;

@@ -1029,7 +1029,13 @@
         r
           ? "Vu dans l'appli " +
             leJour(r.date) +
-            (r.heure ? ' à ' + r.heure.replace(':', ' h ').replace(/ h 00$/, ' h') : '') +
+            (r.heure
+              ? ' à ' +
+                r.heure
+                  .replace(/^0(?=\d)/, '')
+                  .replace(':', ' h ')
+                  .replace(/ h 00$/, ' h')
+              : '') +
             ". Je ne peux pas l'ouvrir moi-même."
           : '',
         depuis.length

@@ -243,7 +243,7 @@
             sous: p < M.months[0] || clos(p) ? 'export de ta banque' : 'refait depuis tes opérations'
           },
           {
-            nom: L.length ? nbo(L.length) + ' du 1er au ' + +d.slice(8) : 'Aucune opération',
+            nom: L.length ? nbo(L.length) + (+d.slice(8) === 1 ? ' le 1er' : ' du 1er au ' + +d.slice(8)) : 'Aucune opération',
             v: s,
             sous: 'entrées et sorties',
             f: L.length ? () => parPoste(L, nbo(L.length) + ' en ' + mois(m)) : null
@@ -514,7 +514,7 @@
       d = T.date(i),
       L = jusque(i, (o) => o.k === 'depense' || o.k === 'rembachat');
     return envers(
-      parPoste(L, 'Dépensé du 1er au ' + date(d) + ' ' + d.slice(0, 4)),
+      parPoste(L, 'Dépensé ' + B().duAu(d.slice(0, 8) + '01', d) + ' ' + d.slice(0, 4)),
       'Sans les projets ni les dettes rendues, qui sont comptés à part.'
     );
   };
@@ -532,7 +532,7 @@
       d = T.date(i),
       L = jusque(i, (o) => o.k === 'revenu');
     return L.length
-      ? parPoste(L, 'Gagné du 1er au ' + date(d) + ' ' + d.slice(0, 4), {
+      ? parPoste(L, 'Gagné ' + B().duAu(d.slice(0, 8) + '01', d) + ' ' + d.slice(0, 4), {
           source: "Salaire, aides et chèques encaissés. L'argent prêté et les virements entre tes comptes n'en font pas partie."
         })
       : null;

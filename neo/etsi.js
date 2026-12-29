@@ -950,7 +950,7 @@
   // tous les prélèvements réguliers d'un coup : leur prix d'aujourd'hui
   function tousAbos(x) {
     const b = B(),
-      L = NEO.M.rec;
+      L = NEO.M.fixes;
     return Object.assign(part([{t: 'cat', v: Array.from(new Set(L.map((r) => r.cat))), nom: 'en abonnements'}], x), {
       r: 0,
       n: 0,

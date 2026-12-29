@@ -514,7 +514,7 @@
         w: 5
       })
     );
-    M.rec.forEach((r) =>
+    M.fixes.forEach((r) =>
       plus('abo', r.libelle, 'Abonnement, ' + b.quandRec(r, 1), () => NEO.ficheAbonnement(r), {
         m: 'abonnement ' + r.cat,
         v: () => P(r.montant),
@@ -545,7 +545,7 @@
             NEO.choseCourte(a.texte)[0].replace(/^./, (x) => x.toUpperCase()),
             90
           ),
-          'À faire' + (a.echeance ? ' avant le ' + b.fj(String(a.echeance).slice(0, 10)) : ''),
+          'À faire' + (a.echeance ? ' au plus tard le ' + b.fj(String(a.echeance).slice(0, 10)) : ''),
           () => NEO.dossier('accueil', 'actions'),
           {m: 'demarche', d: a.texte, w: 2}
         );

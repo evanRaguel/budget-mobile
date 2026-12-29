@@ -399,7 +399,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
           B.eur(M.soldeBanque) +
           ' : la différence (' +
           B.eur(M.soldeBanque - M.solde) +
-          ') est déjà engagée par carte et sera débitée dans les jours qui viennent.</p>';
+          ') est déjà dépensée et sera débitée dans les jours qui viennent.</p>';
       h +=
         "<p class=\"note\">Ton agent relit les alertes de ta banque toutes les heures, de 7 h 13 à 23 h 13, et remet ta page à jour 14 minutes après s'il y a du nouveau. Ta banque n'envoie pas d'alerte pour chaque paiement par carte : un paiement peut n'apparaître ici que quelques jours plus tard, quand elle le débite. Note-le dans Maintenant (« 12,60 tabac »), il compte tout de suite.</p>";
       return {t: "D'où vient ton solde", h};
@@ -584,7 +584,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     moments(M) {
       return {
         t: 'Comment je repère tes moments à risque',
-        h: '<p>Je prends tes dépenses de vie courante et de plaisir des 12 derniers mois, jour par jour, et je les range selon le moment : la semaine qui suit ta paye, la dernière semaine avant la paye, le reste du mois, et le week-end (vendredi, samedi, dimanche) contre la semaine.</p><p class="note">Tes relevés ne donnent pas l\'heure des paiements : je ne peux pas analyser les heures.</p>'
+        h: '<p>Je prends tes dépenses de vie courante et de plaisir des 12 derniers mois, jour par jour. Les mois où tu as reçu une paye, je range chaque jour selon le moment : la semaine qui suit ta paye, la dernière semaine avant la suivante, et le milieu. Les mois sans paye ne servent pas à cette comparaison. À part, je compare le week-end (samedi et dimanche) à la semaine, sur les 12 derniers mois : tous tes achats, sans tes charges fixes, qui tombent le jour choisi par la banque.</p><p class="note">Tes relevés ne donnent pas l\'heure des paiements : je ne peux pas analyser les heures.</p>'
       };
     }
   };
@@ -637,11 +637,10 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       );
     let g = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'].map((j) => '<div class="h">' + j + '</div>').join('');
     for (let i = 0; i < lead; i++) g += '<button type="button" class="vide" tabindex="-1" aria-hidden="true"></button>';
-    let depM = 0,
-      sansDep = 0,
-      joursPasses = 0,
+    let joursPasses = 0,
       maxJ = null,
       prevu = 0;
+    const JS = B.joursSans(M, first, last);
     for (let k = 1; k <= nd; k++) {
       const d = B.mdate(m, k),
         passe = d <= M.today;
@@ -653,8 +652,6 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
           e = entree(d);
         const su = !M.vieux || d <= M.connuLe; // un jour que ta banque n'a pas montré n'est pas un jour sans dépense
         if (su) joursPasses++;
-        depM += o;
-        if (o < 0.005 && su) sansDep++;
         if (!maxJ || o > maxJ.v) maxJ = {d, v: o};
         if (o > 0.005) {
           inner += '<i>−' + kc(o) + '</i>';
@@ -686,39 +683,62 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     }
     let resume = '';
     if (m <= M.cur) {
-      const S = B.decoupe([].concat(...Object.keys(byD).map((d) => byD[d]))),
-        vie = B.r2(S.vie - S.rendus),
+      // un achat fait les derniers jours d'un mois est débité au début du suivant : il compte dans le mois où ta banque le retire, et le calendrier dit pourquoi
+      const S = B.sorti(M, m),
         dep = B.r2((M.stat[m] || {dep: 0}).dep),
-        ecart = B.r2(dep - vie),
-        ailleurs = M.ops.filter((o) => o.mois === m && String(o.date).slice(0, 7) !== m && o.k === 'depense');
+        nomM = B.MOISL[+m.slice(5, 7) - 1],
+        sortie = (o) => B.estSortie(o.montant, o.cat),
+        jourOp = (o) => String(o.date).slice(0, 7),
+        avant = M.ops.filter((o) => o.mois === m && jourOp(o) !== m && sortie(o)),
+        apres = M.ops.filter((o) => o.mois !== m && jourOp(o) === m && sortie(o)),
+        combien = (L) => B.eur(-B.sum(L, (o) => o.montant)),
+        quand = (L) =>
+          new Set(L.map((o) => o.date)).size === 1 ? 'le ' + B.fj(L[0].date) : 'fin ' + B.MOISL[+jourOp(L[0]).slice(5, 7) - 1];
       resume +=
         B.row(
           'Sorti de ton compte ' + (m === M.cur ? 'depuis le 1er' : 'ce mois-là'),
-          joursPasses || depM ? B.eur(depM) : '?',
+          joursPasses || S.tot ? B.eur(S.tot) : '?',
           !joursPasses
             ? "ta banque n'a encore rien montré " + B.deMois(m)
-            : (S.projets + S.dettes > 0.004 ? B.esc(S.dit) + '. ' : '') +
-                B.plural(sansDep, 'jour') +
-                ' sans aucune dépense sur ' +
-                joursPasses +
-                (M.vieux && m === M.cur ? ' connus' : '') +
-                (maxJ && maxJ.v > 0 ? ', plus gros jour : ' + B.fjj(maxJ.d) + ' (' + B.eur(maxJ.v) + ')' : '')
+            : [
+                S.projets + S.dettes > 0.004 && B.esc(S.dit) + '.',
+                avant.length && 'Avec ' + combien(avant) + ' payés ' + quand(avant) + ' et débités en ' + nomM + '.',
+                apres.length &&
+                  combien(apres) +
+                    ' payés ' +
+                    quand(apres) +
+                    ' ne sont débités ' +
+                    B.deMois(apres[0].mois).replace(/^de |^d'/, "qu'en ") +
+                    '.'
+              ]
+                .filter(Boolean)
+                .join(' ')
         ) +
-        (Math.abs(depM - dep) > 0.004
+        (Math.abs(S.tot - dep) > 0.004
           ? B.row(
-              'Dépensé en ' + B.MOISL[+m.slice(5, 7) - 1] + ', vie et charges',
+              'Dépensé en ' + nomM + ', vie et charges',
               B.eur(dep),
-              Math.abs(ecart) < 0.005
-                ? 'sans les projets payés à part ni les dettes rendues' + (S.rendus > 0.004 ? ', remboursements déduits' : '')
-                : ailleurs.length === 1 && Math.abs(B.r2(-ailleurs[0].montant) - ecart) < 0.005
-                  ? 'avec ' +
-                    B.eur(ecart) +
-                    ' payés le ' +
-                    B.fj(ailleurs[0].date) +
-                    ' (' +
-                    B.esc(ailleurs[0].libelle) +
-                    '), comptés sur ce mois'
-                  : 'certains paiements des premiers et derniers jours comptent sur le mois voisin'
+              [
+                S.projets > 0.004 && 'sans les projets payés à part',
+                S.dettes > 0.004 && 'sans les dettes rendues',
+                S.rendus > 0.004 && B.eur(S.rendus) + ' de remboursements déduits'
+              ]
+                .filter(Boolean)
+                .join(', ')
+            )
+          : '') +
+        (JS.sur
+          ? B.row(
+              'Jours sans aucune dépense',
+              JS.n + ' / ' + JS.sur,
+              [
+                M.vieux && m === M.cur
+                  ? 'sur les jours que ta banque a montrés'
+                  : JS.encours && "aujourd'hui n'est pas fini, il n'est pas encore compté",
+                maxJ && maxJ.v > 0 && 'ton plus gros jour : ' + B.fjj(maxJ.d) + ', ' + B.eur(maxJ.v)
+              ]
+                .filter(Boolean)
+                .join(' · ')
             )
           : '');
     }
@@ -904,7 +924,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     }
     el.hidden = false;
     const cut = B.mdate(ly, M.jourVu),
-      dep = (o) => o.k === 'depense' && o.montant < 0;
+      dep = (o) => o.k === 'depense' || o.k === 'rembachat'; // un achat remboursé ne t'a rien coûté : la même règle que le total du mois
     const now = {},
       per = {},
       full = {};
@@ -916,16 +936,40 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       if (o.date <= cut) per[o.cat] = (per[o.cat] || 0) - o.montant;
     });
     const cats = Array.from(new Set(Object.keys(now).concat(Object.keys(per))))
-      .filter((c) => (now[c] || 0) >= 1 || (per[c] || 0) >= 1)
+      .filter((c) => Math.abs(now[c] || 0) >= 1 || Math.abs(per[c] || 0) >= 1)
       .sort((a, b) => Math.max(now[b] || 0, per[b] || 0) - Math.max(now[a] || 0, per[a] || 0));
-    const tN = B.sum(cats, (c) => now[c] || 0),
-      tP = B.sum(cats, (c) => per[c] || 0),
-      tF = B.sum(Object.keys(full), (c) => full[c]);
-    const ev = (a, b) => {
-      const d = a - b;
-      return '<span class="' + (d > 5 ? 'neg' : d < -5 ? 'pos' : '') + '">' + (d > 0 ? '+' : '') + B.eur0(d) + '</span>';
-    };
-    const nom = B.MOISL[+M.cur.slice(5, 7) - 1];
+    const total = (T) => B.r2(B.sum(Object.keys(T), (c) => T[c])),
+      tN = total(now),
+      tP = total(per),
+      tF = total(full);
+    const ecart = (d, dire) => '<span class="' + (d > 5 ? 'neg' : d < -5 ? 'pos' : '') + '">' + (d > 0 ? '+' : '') + dire(d) + '</span>',
+      ev = (a, b) => ecart(Math.round(a) - Math.round(b), B.eur0);
+    const nom = B.MOISL[+M.cur.slice(5, 7) - 1],
+      // payés à la fin du mois d'avant, débités ce mois-ci : ils sont dans ce total, pas dans « du 1er au 29 »
+      deAvant = (s, m) =>
+        B.r2(
+          -B.sum(
+            s.ops.filter((o) => dep(o) && o.date < m + '-01'),
+            (o) => o.montant
+          )
+        ),
+      bN = deAvant(sNow, M.cur),
+      bP = deAvant(sLy, ly),
+      bord =
+        bN > 0.5 || bP > 0.5
+          ? ' Un achat compte dans le mois où ta banque le débite : ' +
+            [
+              bN > 0.5 &&
+                B.eur(bN) + ' payés fin ' + B.MOISL[+B.prevM(M.cur).slice(5) - 1] + ' sont comptés ici' + (bP > 0.5 ? '' : ' cette année'),
+              bP > 0.5 &&
+                (bN > 0.5
+                  ? B.eur(bP) + " l'an dernier"
+                  : B.eur(bP) + ' payés fin ' + B.MOISL[+B.prevM(ly).slice(5) - 1] + " sont comptés ici l'an dernier")
+            ]
+              .filter(Boolean)
+              .join(', et ') +
+            '.'
+          : '';
     let h =
       '<h2>' +
       nom.charAt(0).toUpperCase() +
@@ -936,13 +980,15 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       B.MOISL[+ly.slice(5, 7) - 1] +
       ' ' +
       ly.slice(0, 4) +
-      '</h2><p class="note">À date égale : du 1er au ' +
-      M.jourVu +
-      ' de chaque mois, dépenses seulement (sans les projets ni les dettes). La dernière colonne donne ' +
+      '</h2><p class="note">À date égale : ' +
+      (M.jourVu === 1 ? 'le 1er' : 'du 1er au ' + M.jourVu) +
+      ' de chaque mois, ce que tu as dépensé, remboursements déduits (sans les projets ni les dettes). La dernière colonne donne ' +
       B.MOISL[+ly.slice(5, 7) - 1] +
       ' ' +
       ly.slice(0, 4) +
-      ' en entier.</p>';
+      ' en entier.' +
+      bord +
+      '</p>';
     h +=
       '<div class="scroll"><table class="tbl"><thead><tr><th>Poste</th><th>Cette année</th><th>L\'an dernier</th><th>Écart</th><th class="hm">Mois entier</th></tr></thead><tbody>';
     cats.forEach((c) => {
@@ -961,13 +1007,13 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     });
     h +=
       '<tr><td><b>Total</b></td><td><b>' +
-      B.eur0(tN) +
+      B.eur(tN) +
       '</b></td><td><b>' +
-      B.eur0(tP) +
+      B.eur(tP) +
       '</b></td><td><b>' +
-      ev(tN, tP) +
+      ecart(B.r2(tN - tP), B.eur) +
       '</b></td><td class="hm"><b>' +
-      B.eur0(tF) +
+      B.eur(tF) +
       '</b></td></tr></tbody></table></div>';
     h += B.row('Salaire reçu ce mois-là', B.eur0(sNow.salaire) + ' / ' + B.eur0(sLy.salaire), "cette année / l'an dernier");
     const up = cats
@@ -987,24 +1033,31 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   function moments(M) {
     const P = payes(M);
     if (P.length < 2) return null;
-    const from = [B.addDays(M.today, -365), debutDonnees(M), P[0]].sort().pop(),
-      to = B.addDays(M.today, -1);
+    const from = [B.addDays(M.today, -365), debutDonnees(M)].sort().pop(),
+      to = [B.addDays(M.today, -1), M.connuLe].sort()[0]; // un jour en cours, ou que ta banque n'a pas montré, n'est pas un jour à zéro
     const S = serie(M, estPlaisir, from, to);
-    const cls = {apres: [], avant: [], milieu: [], we: [], sem: []};
+    const cls = {apres: [], avant: [], milieu: []},
+      ST = B.semaineType(M); // le même week-end et les mêmes achats que « Quels jours tu dépenses » et la boîte à questions
+    let depuis = '';
     S.forEach((x) => {
       const lp = P.filter((p) => p <= x.d).pop(),
         np = P.find((p) => p > x.d);
-      const k = lp && B.diffDays(lp, x.d) <= 6 ? 'apres' : np && B.diffDays(x.d, np) <= 7 ? 'avant' : 'milieu';
-      cls[k].push(x.v);
-      ([5, 6, 0].indexOf(B.wd(x.d)) >= 0 ? cls.we : cls.sem).push(x.v);
+      // un mois sans paye n'a ni « semaine d'après » ni « milieu » : il ne sert pas à comparer
+      if (!lp || B.diffDays(lp, x.d) > 40) return;
+      if (!depuis) depuis = lp;
+      cls[B.diffDays(lp, x.d) <= 6 ? 'apres' : np && B.diffDays(x.d, np) <= 7 ? 'avant' : 'milieu'].push(x.v);
     });
+    if (cls.apres.length < 7 || cls.milieu.length + cls.avant.length < 14) return null;
     const avg = (L) => (L.length ? B.sum(L) / L.length : 0);
     return {
       apres: avg(cls.apres),
       avant: avg(cls.avant),
       milieu: avg(cls.milieu),
-      we: avg(cls.we),
-      sem: avg(cls.sem),
+      reste: avg(cls.milieu.concat(cls.avant)), // chaque jour compte autant : pas la moyenne de deux moyennes
+      we: ST.we,
+      sem: ST.sem,
+      jours: cls.apres.length + cls.milieu.length + cls.avant.length,
+      depuis,
       n: S.length,
       from,
       lastPay: P[P.length - 1]
@@ -1012,12 +1065,12 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   }
   function renderMoments(M) {
     const R = memo(M, 'moments', () => moments(M)),
-      el = card('analyse', 'p-risk', {wide: true, before: '#soldechart'});
+      el = card('analyse', 'p-risk', {wide: true, before: '#c-solde'});
     if (!R) {
       el.innerHTML = '<h2>Tes moments à risque</h2><p class="note">Pas assez de payes dans l\'historique pour comparer.</p>';
       return R;
     }
-    const base = (R.milieu + R.avant) / 2 || 1,
+    const base = R.reste || 1,
       mx = Math.max(R.apres, R.avant, R.milieu, R.we, R.sem, 1);
     const bar = (l, v, c) =>
       '<div class="mbar"><span>' +
@@ -1033,24 +1086,28 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     el.innerHTML =
       '<h2>Tes moments à risque' +
       why('moments') +
-      '</h2><p class="note">Vie courante et plaisirs, par jour, sur ' +
-      B.plural(R.n, 'jour') +
-      ' depuis le ' +
-      B.fj(R.from) +
+      '</h2><p class="note">Vie courante et plaisirs, en moyenne par jour. Autour de ta paye : ' +
+      B.plural(R.jours, 'jour') +
+      ' depuis celle du ' +
+      B.fj(R.depuis) +
       ' ' +
-      R.from.slice(0, 4) +
+      R.depuis.slice(0, 4) +
       '.</p>' +
       bar('Semaine après la paye', R.apres, 'var(--bad)') +
       bar('Milieu du mois', R.milieu, 'var(--c1)') +
       bar('Dernière semaine', R.avant, 'var(--c3)') +
-      '<div style="height:8px"></div>' +
-      bar('Week-end (ven.-dim.)', R.we, 'var(--c2)') +
-      bar('Lundi-jeudi', R.sem, 'var(--c7)') +
+      '<p class="note" style="margin:10px 0 0">Week-end ou semaine : tous tes achats des 12 derniers mois, sans tes charges fixes.</p>' +
+      bar('Samedi et dimanche', R.we, 'var(--c2)') +
+      bar('Du lundi au vendredi', R.sem, 'var(--c7)') +
       '<p style="margin:10px 0 0">' +
       (hausse > 10
         ? 'La semaine qui suit ta paye, tu dépenses <b>' +
           hausse +
-          " % de plus</b> par jour que le reste du mois. C'est là que se joue ta fin de mois."
+          ' % de plus</b> par jour que le reste du mois (' +
+          B.eur(R.apres) +
+          ' contre ' +
+          B.eur(R.reste) +
+          "). C'est là que se joue ta fin de mois."
         : hausse < -10
           ? "Tu ne t'emballes pas après la paye : ta semaine de paye coûte même moins que le reste du mois."
           : "Ta semaine de paye ressemble au reste du mois : pas d'emballement après la paye.") +
@@ -1066,7 +1123,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     let msg = '';
     if (R) {
       const apresPaye = R.lastPay && B.diffDays(R.lastPay, M.today) >= 0 && B.diffDays(R.lastPay, M.today) <= 6;
-      const base = (R.milieu + R.avant) / 2;
+      const base = R.reste;
       if (apresPaye && R.apres > base * 1.1)
         msg =
           "Ta paye vient d'arriver : d'habitude, cette semaine-là, tu dépenses " +
@@ -1076,7 +1133,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
           " le reste du mois. Ton budget pour tenir jusqu'à la prochaine : <b>" +
           B.eur(M.fdm.parJour) +
           ' par jour</b>.';
-      else if ([5, 6].indexOf(B.wd(M.today)) >= 0 && R.we > R.sem * 1.2)
+      else if ([6, 0].indexOf(B.wd(M.today)) >= 0 && R.we > R.sem * 1.2)
         msg =
           "C'est le week-end : d'habitude " +
           B.eur(R.we) +
@@ -1300,7 +1357,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       s = $('opmois');
     if (!q || q.dataset.plus) return;
     q.dataset.plus = '1';
-    q.placeholder = "Chercher dans 3 ans d'opérations (ex. pharmacie, essence, resto)";
+    q.placeholder = "Chercher dans 3 ans d'opérations" + (innerWidth < 700 ? '' : ' (ex. pharmacie, essence, resto)');
     let auto = false;
     s.addEventListener('change', () => {
       if (!s.dataset.auto) auto = false;
@@ -1756,12 +1813,15 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     } else {
       let k = 0,
         total = 0;
-      for (let x = d0; x <= fin; x = B.addDays(x, 1)) {
+      const J = new Set(M.ops.filter((o) => B.estSortie(o.montant, o.cat) && B.groupOf(o.cat).nom !== 'Charges fixes').map((o) => o.date)),
+        su = fin < M.connuLe ? fin : M.connuLe;
+      for (let x = d0; x <= su; x = B.addDays(x, 1)) {
+        if (x === M.today && !J.has(x)) break; // la journée n'est pas finie
         total++;
-        if (!ops.some((o) => o.date === x && B.groupOf(o.cat).nom !== 'Charges fixes')) k++;
+        if (!J.has(x)) k++;
       }
       ok = k >= 3;
-      txt = B.plural(k, 'jour') + ' sans dépense sur ' + total;
+      txt = total ? B.plural(k, 'jour') + ' sans dépense sur ' + total : 'la semaine commence';
     }
     return {ok, txt, finie, enCours: !finie};
   }
@@ -1841,7 +1901,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   }
   WHY.defis = () => ({
     t: 'Comment je compte tes défis',
-    h: '<p>Je regarde tes dépenses du lundi au dimanche dans tes opérations (alertes de ta banque, relevés et ce que tu saisis sur la page). Un jour « sans dépense » = aucune dépense hors prélèvements fixes.</p><p class="note">Le gain affiché est la médiane de ce que ce poste t\'a coûté sur tes 12 dernières semaines : c\'est ce que tu gardes si le défi est tenu.</p>'
+    h: "<p>Je regarde tes dépenses du lundi au dimanche dans tes opérations (alertes de ta banque, relevés et ce que tu saisis sur la page). Un jour « sans dépense » = rien ne sort de ton compte, prélèvements automatiques mis à part. La journée en cours ne compte qu'une fois finie.</p><p class=\"note\">Le gain affiché est la médiane de ce que ce poste t'a coûté sur tes 12 dernières semaines (pour les jours sans dépense : trois fois ce que tu dépenses un jour ordinaire). C'est ce que tu gardes si le défi est tenu.</p>"
   });
 
   /* ================= 12. coût complet de la voiture ================= */
@@ -2920,7 +2980,9 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         gainAn: p.gain,
         cert: p.cert,
         effort: p.effort,
-        fin: p.fin,
+        fin: window.PISTES.commencee(p) ? null : p.fin, // commencée à temps : la fin de l'offre ne compte plus
+        // la date à ne pas laisser passer : la fin de l'offre, ou la limite de la prochaine étape si elle tombe plus tôt (la même règle que Gagner)
+        limite: window.PISTES.limite(p),
         inconnu: p.inconnu,
         plusTard: p.plusTard,
         uneFois: !p.mois, // une aide ou une prime versée une seule fois n'est pas « par an »
@@ -2935,7 +2997,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       inc = L.filter((x) => x.inconnu && !x.plusTard),
       tard = L.filter((x) => x.plusTard);
     const tot = B.sum(ok, (x) => x.attendu),
-      urg = ok.filter((x) => x.fin && B.diffDays(M.today, x.fin) <= 31);
+      urg = ok.filter((x) => x.limite && B.diffDays(M.today, x.limite) <= 31);
     let h =
       "<h2>L'argent à aller chercher, classé" +
       why('opps') +
@@ -2948,7 +3010,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       '</div><small>en tenant compte des chances</small></div><div class="kpi"><span>À faire d’ici un mois</span><div class="num">' +
       urg.length +
       '</div><small>' +
-      (urg.length ? 'avec une date limite, la première le ' + B.fj(urg.map((x) => x.fin).sort()[0]) : 'aucune date limite proche') +
+      (urg.length ? 'avec une date limite, la première le ' + B.fj(urg.map((x) => x.limite).sort()[0]) : 'aucune date limite proche') +
       '</small></div></div>';
     h += '<div class="m12">';
     ok.forEach((x, i) => {
@@ -2965,7 +3027,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         (window.NEO && window.NEO.tresor ? window.NEO.tresor.chances(x.cert) : Math.round(x.cert * 10) + ' sur 10') +
         ' · ' +
         (x.effort >= 600 ? Math.round(x.effort / 60) + ' h par an' : x.effort + ' min') +
-        (x.fin ? ' · <b>avant le ' + B.fj(x.fin) + '</b>' : '') +
+        (x.limite ? " · <b>jusqu'au " + B.fj(x.limite) + '</b>' : '') +
         '</div>' +
         (x.action ? '<div>' + B.esc(x.action) + '</div>' : '') +
         (x.lien ? '<div><a href="' + B.esc(x.lien) + '" target="_blank" rel="noopener">Source</a></div>' : '') +
@@ -2981,9 +3043,13 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
               '<div class="r" style="grid-template-columns:1fr auto"><span class="m" style="white-space:normal">' +
               B.esc(x.titre) +
               '</span><b>' +
-              B.eur0(x.gainAn) +
-              (x.uneFois ? ' une fois' : '/an') +
+              B.eur0(x.attendu) +
               '</b><div class="ev"><div>' +
+              B.eur0(x.gainAn) +
+              (x.uneFois ? ' une seule fois' : ' par an') +
+              ' si ça marche · ' +
+              (window.NEO && window.NEO.tresor ? window.NEO.tresor.chances(x.cert) : Math.round(x.cert * 10) + ' sur 10') +
+              '</div><div>' +
               B.esc(x.action || x.plusTard) +
               '</div></div></div>'
           )

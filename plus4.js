@@ -65,12 +65,18 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     if (isNaN(d)) return B.esc(String(iso || ''));
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return B.fj(String(iso)) + ' ' + String(iso).slice(0, 4);
     return (
-      d.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric', timeZone: B.TZ}) +
+      d.toLocaleDateString('fr-FR', {day: 'numeric', month: 'long', year: 'numeric', timeZone: B.TZ}).replace(/^1 /, '1er ') +
       ' à ' +
-      d.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit', timeZone: B.TZ}).replace(':', ' h ')
+      B.quelleHeure(d)
     );
   };
 
+  // ce qui est parti et que ta banque n'a pas encore débité : une carte paie, un virement s'envoie
+  const partis = (L) => {
+    const s = L.length > 1 ? 's' : '',
+      v = L.filter((t) => /wero|virement|^vir\b/i.test(t.libelle || '')).length;
+    return (!v ? 'payé' + s + ' par carte' : v === L.length ? 'envoyé' + s : 'payés ou envoyés') + ' et pas encore débité' + s;
+  };
   const srcB = (x) =>
     B.esc(
       String(x || '')
@@ -333,7 +339,8 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         B.eur(Math.abs(au.ecart)) +
         ' : ' +
         au.attente.map((t) => B.esc(t.libelle) + ' (' + B.eur(B.n(t.montant)) + ', ' + B.fj(String(t.date)) + ')').join(', ') +
-        (au.attente.length > 1 ? ', payés par carte et pas encore débités' : ', payé par carte et pas encore débité') +
+        ', ' +
+        partis(au.attente) +
         '. Ton vrai disponible est donc ' +
         B.eur(au.calcule) +
         (au.provisoire ? ', moins ' + B.eur(au.provisoire) + ' saisis sur la page' : '') +
@@ -539,7 +546,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     }
   }
   function renderReleve(M) {
-    const el = card('ops', 'p4-releve', {after: '#verifcard'});
+    const el = card('ops', 'p4-releve', {col: 1});
     if (el.dataset.ok) {
       if (RELEVE) afficherReleve(M);
       return;
@@ -794,9 +801,10 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
           : o.cat === 'Frais bancaires'
             ? 'c:Cotisation du compte'
             : 'm:' + B.merchant(o.libelle);
-      const G = {};
+      const G = {},
+        tous = {};
       M.ops.forEach((o) => {
-        if (o.montant >= 0 || o.date < lim || o.k === 'interne' || o.k === 'dette' || o.reconnue === 'reste') return;
+        if (o.montant >= 0 || o.k === 'interne' || o.k === 'dette' || o.reconnue === 'reste') return;
         if (
           PAS_ABO.indexOf(o.cat) >= 0 ||
           B.PROJETS.indexOf(o.cat) >= 0 ||
@@ -806,26 +814,45 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         )
           return;
         if (o.cat === 'Frais bancaires' && !estCotis(o)) return;
-        (G[key(o)] = G[key(o)] || []).push(o);
+        (tous[key(o)] = tous[key(o)] || []).push(o);
+        if (o.date >= lim) (G[key(o)] = G[key(o)] || []).push(o);
       });
+      const enDollars = (L) => L.some((o) => /USD|\$/.test(o.libelle || '')),
+        // le même montant, à peu près : 6 % d'écart, 12 % pour ce qui est payé en dollars
+        proche = (usd) => (a, b) => Math.abs(a - b) <= Math.max(0.3, (usd ? 0.12 : 0.06) * Math.max(Math.abs(a), Math.abs(b))),
+        parPrix = (L, tol) => {
+          const S = [];
+          L.forEach((o) => {
+            const v = -o.montant,
+              s = S.find((x) => tol(x.ref, v));
+            if (s) {
+              s.ops.push(o);
+              s.ref = v;
+            } else S.push({ref: v, ops: [o]});
+          });
+          return S;
+        },
+        // son vrai début : le même prix, sans trou de plus de 75 jours, même avant les quatorze mois où je cherche
+        debutDe = (k, o, tol) => {
+          let d = o.date;
+          tous[k]
+            .filter((x) => x.date < d && tol(-x.montant, -o.montant))
+            .sort((x, y) => y.date.localeCompare(x.date))
+            .every((x) => B.diffDays(x.date, d) <= 75 && !!(d = x.date));
+          return d;
+        },
+        ecarts = (s) => s.ops.slice(1).map((o, i) => B.diffDays(s.ops[i].date, o.date)),
+        annuelle = (s) => s.ops.length >= 2 && ecarts(s).every((g) => g >= 330 && g <= 400);
       const actifs = [],
         arretes = [],
         alertes = [],
         annuels = [];
       Object.keys(G).forEach((k) => {
         const L = G[k].sort((a, b) => a.date.localeCompare(b.date));
-        const usd = L.some((o) => /USD|\$/.test(o.libelle || ''));
-        const tol = (a, b) => Math.abs(a - b) <= Math.max(0.3, (usd ? 0.12 : 0.06) * Math.max(Math.abs(a), Math.abs(b)));
-        const slots = [];
-        L.forEach((o) => {
-          const v = -o.montant;
-          const s = slots.find((x) => tol(x.ref, v));
-          if (s) {
-            s.ops.push(o);
-            s.ref = v;
-          } else slots.push({ref: v, ops: [o]});
-        });
-        const nom = k.slice(2);
+        const usd = enDollars(L),
+          tol = proche(usd),
+          slots = parPrix(L, tol),
+          nom = k.slice(2);
         // changement de prix : un ancien montant s'arrête, un nouveau prend la suite dans les 45 jours
         const S = slots.slice().sort((a, b) => a.ops[0].date.localeCompare(b.ops[0].date));
         for (let i = 0; i < S.length; i++)
@@ -864,39 +891,30 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
           const ms = Array.from(new Set(s.ops.map((o) => o.mois))).sort(),
             last = s.ops[s.ops.length - 1],
             first = s.ops[0];
-          const gaps = [];
-          for (let i = 1; i < s.ops.length; i++) gaps.push(B.diffDays(s.ops[i - 1].date, s.ops[i].date));
-          const annuel = s.ops.length >= 2 && gaps.every((g) => g >= 330 && g <= 400);
+          const gaps = ecarts(s);
           const span = [];
           for (let m = ms[0]; m <= ms[ms.length - 1]; m = B.nextM(m)) span.push(m);
           const fen = span.slice(-12),
             couv = fen.filter((m) => ms.indexOf(m) >= 0).length / fen.length;
-          const mensuel = !annuel && ms.length >= 3 && (couv >= 0.7 || (couv >= 0.6 && s.ops.length >= 4));
-          if (!annuel && !mensuel) return;
+          const mensuel = !annuelle(s) && ms.length >= 3 && (couv >= 0.7 || (couv >= 0.6 && s.ops.length >= 4));
+          if (!mensuel) return;
           // ceux que je suis un par un (M.rec) disent combien de fois par mois il revient ; sinon, ses six derniers mois
           const suivis = M.rec.filter((r) => r.cat === last.cat && tol(r.montant, -last.montant)).length;
-          const parMoisN = mensuel
-            ? suivis || Math.max(1, Math.round(B.median(ms.slice(-6).map((m) => s.ops.filter((o) => o.mois === m).length))))
-            : 0;
+          const parMoisN = suivis || Math.max(1, Math.round(B.median(ms.slice(-6).map((m) => s.ops.filter((o) => o.mois === m).length))));
           const x = {
             key: k,
             nom,
             cat: last.cat,
             montant: -last.montant,
             usd,
-            depuis: first.date,
+            depuis: debutDe(k, first, tol),
             dernier: last.date,
             nb: s.ops.length,
-            freq: annuel ? 'annuel' : 'mensuel',
-            parMois: annuel ? -last.montant / 12 : -last.montant * parMoisN,
+            freq: 'mensuel',
+            parMois: -last.montant * parMoisN,
             fois: parMoisN,
             ops: s.ops
           };
-          if (annuel) {
-            x.prochain = B.addDays(last.date, 365);
-            if (last.date >= B.addDays(vu, -400)) (ditArrete(M, last) ? arretes : annuels).push(x);
-            return;
-          }
           const actif = suivis > 0 || last.date >= B.addDays(vu, -45);
           if (actif) actifs.push(x);
           else if (last.date >= B.addDays(vu, -200) && !s.remplacePar) arretes.push(x);
@@ -934,12 +952,66 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
               ')'
           });
       });
+      // une fois par an, cherché dans tous tes relevés : en quatorze mois, un abonnement annuel s'oubliait deux mois après son renouvellement
+      const parAn = [];
+      Object.keys(tous).forEach((k) => {
+        const L = tous[k].sort((a, b) => a.date.localeCompare(b.date)),
+          usd = enDollars(L),
+          tol = proche(usd);
+        parPrix(L, tol)
+          .concat(parPrix(G[k] || [], tol))
+          .filter(annuelle)
+          .forEach((s) => {
+            const last = s.ops[s.ops.length - 1];
+            if (parAn.some((x) => x.ops.includes(last))) return;
+            const x = {
+              key: k,
+              nom: k.slice(2),
+              cat: last.cat,
+              montant: -last.montant,
+              usd,
+              depuis: s.ops[0].date,
+              dernier: last.date,
+              nb: s.ops.length,
+              freq: 'annuel',
+              parMois: -last.montant / 12,
+              fois: 0,
+              ops: s.ops,
+              prochain: B.addDays(last.date, 365)
+            };
+            parAn.push(x);
+            // attendu dans l'année ; sinon arrêté, ou pas renouvelé
+            if (last.date >= B.addDays(vu, -400)) (ditArrete(M, last) ? arretes : annuels).push(x);
+            else if (last.date >= B.addDays(vu, -560)) arretes.push(x);
+          });
+      });
+      // une charge que tu as annoncée et qui a commencé (une assurance, un loyer) compte dès son premier mois, sans attendre trois prélèvements
+      M.fixes.forEach((r) => {
+        if (!r.annonce || actifs.some((x) => x.cat === r.cat)) return;
+        const ops = M.ops.filter(
+          (o) => o.cat === r.cat && -o.montant >= r.montant / 2 && o.date.slice(0, 7) >= String(r.annonce.debut).slice(0, 7)
+        );
+        actifs.push({
+          key: 'c:' + r.cat,
+          nom: r.cat,
+          cat: r.cat,
+          montant: r.montant,
+          usd: false,
+          depuis: ops.length ? ops[0].date : r.expected,
+          dernier: ops.length ? ops[ops.length - 1].date : '',
+          nb: ops.length,
+          freq: 'mensuel',
+          parMois: r.montant,
+          fois: 1,
+          ops
+        });
+      });
       actifs.sort((a, b) => b.parMois - a.parMois);
       arretes.sort((a, b) => b.dernier.localeCompare(a.dernier));
       annuels.sort((a, b) => a.prochain.localeCompare(b.prochain));
       alertes.sort((a, b) => b.date.localeCompare(a.date));
       const totalMois = B.r2(B.sum(actifs, (x) => x.parMois) + B.sum(annuels, (x) => x.parMois));
-      return {actifs, arretes, annuels, alertes, totalMois};
+      return {actifs, arretes, annuels, alertes, totalMois, parAn};
     });
   }
   function renderAbos(M) {
@@ -948,7 +1020,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     let h =
       '<h2>Tes abonnements surveillés' +
       A.why('abos') +
-      '</h2><p class="note">Tout ce qui revient chaque mois ou chaque année sur ton compte, retrouvé dans 14 mois d\'opérations. Une hausse, un nouveau prélèvement ou un abonnement qui revient s\'affiche ici dès que ta banque le passe.</p>';
+      '</h2><p class="note">Tout ce qui revient chaque mois ou chaque année sur ton compte, retrouvé dans tes relevés. Une hausse, un nouveau prélèvement ou un abonnement qui revient s\'affiche ici dès que ta banque le passe.</p>';
     h +=
       '<div class="kpis"><div class="kpi"><span>Par mois</span><div class="num">' +
       B.eur0(R.totalMois) +
@@ -984,10 +1056,9 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
           B.row(
             B.esc(x.nom) + (x.fois > 1 ? ' (' + x.fois + ' × ' + B.eur(x.montant) + ')' : ''),
             B.eur(x.parMois) + '/mois',
-            'depuis ' +
-              B.fml(x.depuis.slice(0, 7)) +
-              ' · dernier le ' +
-              B.fj(x.dernier) +
+            (x.dernier
+              ? 'depuis ' + B.fml(x.depuis.slice(0, 7)) + ' · dernier le ' + B.fj(x.dernier)
+              : 'nouveau en ' + B.fml(x.depuis.slice(0, 7)) + ' · premier prélèvement prévu le ' + B.fj(x.depuis)) +
               (x.usd ? ' · en dollars, le montant en euros suit le taux de change' : '')
           )
         )
@@ -1394,7 +1465,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
           B.det(
             B.pill(x.type, x.type === 'Alerte' ? 'warn' : '') +
               ' ' +
-              B.esc(x.titre.length > 120 ? x.titre.slice(0, 117) + '…' : x.titre) +
+              B.esc(x.titre.length > 120 ? x.titre.slice(0, 117).replace(/[\s,;:.(«]+\S*$/, '') + '…' : x.titre) +
               '<br><small class="note">' +
               (x.date ? fdt(x.date).replace(/ à .*$/, '') : 'sans date') +
               '</small>',
@@ -1617,6 +1688,16 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
           catP[c] = (catP[c] || 0) + s.cat[c];
         })
       );
+      // une année en cours se compare au même jour de l'an dernier, comme dans la boîte à questions, jamais à l'année entière
+      const encours = String(y) === M.cur.slice(0, 4),
+        jour = M.connuLe.slice(0, 4) === String(y) ? M.connuLe.slice(5) : M.today.slice(5),
+        catJ = {};
+      if (encours)
+        M.ops.forEach((o) => {
+          if (o.mois.slice(0, 4) !== String(y - 1) || !(o.k === 'depense' || o.k === 'rembachat' || o.k === 'projet')) return;
+          if (o.date.slice(0, 4) === String(y - 1) && o.date.slice(5) > jour) return;
+          catJ[o.cat] = (catJ[o.cat] || 0) - o.montant;
+        });
       const ops = M.ops.filter((o) => o.mois.slice(0, 4) === String(y));
       const dep = ops.filter((o) => o.montant < 0 && (o.k === 'depense' || o.k === 'projet'));
       const parMarchand = {};
@@ -1631,10 +1712,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         .sort((a, b) => b.v - a.v)
         .slice(0, 6);
       const grosse = dep.slice().sort((a, b) => a.montant - b.montant)[0] || null;
-      const jours = new Set(dep.map((o) => o.date));
-      const fin = M.cur.slice(0, 4) === String(y) ? M.today : y + '-12-31',
-        debut = M.months.length && ms.length ? ms[0] + '-01' : y + '-01-01';
-      const nbJours = Math.max(1, B.diffDays(debut, fin) + 1);
+      const JS = B.joursSans(M, y + '-01-01', y + '-12-31'); // la même règle que ton mois et que la boîte à questions
       const pm = S.filter((s) => s.m < M.cur)
         .map((s) => ({m: s.m, dep: s.dep}))
         .sort((a, b) => b.dep - a.dep);
@@ -1665,16 +1743,21 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         epIn: t(S, (s) => s.epargneIn),
         epOut: t(S, (s) => s.epargneOut),
         cat: Object.keys(cat)
-          .map((c) => ({c, v: B.r2(cat[c]), p: B.r2(catP[c] || 0)}))
+          .map((c) => ({c, v: B.r2(cat[c]), p: B.r2(catP[c] || 0), pj: encours ? B.r2(catJ[c] || 0) : null}))
           .filter((x) => x.v > 0)
           .sort((a, b) => b.v - a.v),
         top,
         grosse,
         nbOps: dep.length,
-        joursSans: Math.max(0, nbJours - jours.size),
-        nbJours,
+        nbProjets: dep.filter((o) => o.k === 'projet').length,
+        joursSans: JS.n,
+        nbJours: JS.sur,
         pire: pm[0] || null,
         mieux: pm[pm.length - 1] || null,
+        // un mois à peine commencé ferait croire que tu dépenses deux fois moins : les mois finis seulement, dès qu'il y en a un
+        parMois: pm.length ? B.r2(B.sum(pm, (x) => x.dep) / pm.length) : null,
+        nbFinis: pm.length,
+        jour,
         frais,
         debutSolde,
         finSolde
@@ -1708,7 +1791,9 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       return;
     }
     el.hidden = false;
-    const moy = (v, k) => (k ? v / k : 0);
+    const moy = (v, k) => (k ? v / k : 0),
+      encours = M.cur.slice(0, 4) === String(y),
+      seul = encours && R.nbFinis === 1; // un seul mois fini : son nom, pas une moyenne
     let inner =
       '<div class="kpis"><div class="kpi"><span>Entré (salaire, aides, extras)</span><div class="num">' +
       B.eur0(R.salaire + R.aides + R.extra) +
@@ -1717,9 +1802,10 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       '</small></div><div class="kpi"><span>Dépensé</span><div class="num">' +
       B.eur0(R.dep) +
       '</div><small>' +
-      B.eur0(moy(R.dep, R.nbMois)) +
-      ' par mois' +
-      (R.nbMoisP ? ' · ' + B.eur0(moy(R.depP, R.nbMoisP)) + ' en ' + (y - 1) : '') +
+      (R.parMois == null
+        ? ''
+        : B.eur0(R.parMois) + (seul ? ' en ' + B.fml(R.pire.m).split(' ')[0] : encours ? ' par mois fini' : ' par mois')) +
+      (R.parMois != null && R.nbMoisP ? ' · ' + B.eur0(moy(R.depP, R.nbMoisP)) + (seul ? ' par mois' : '') + ' en ' + (y - 1) : '') +
       '</small></div><div class="kpi"><span>' +
       (M.cur.slice(0, 4) === String(y) ? 'Ce que tu as' : 'Au 31 décembre') +
       '</span><div class="num">' +
@@ -1727,8 +1813,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       '</div><small>' +
       (R.debutSolde != null ? 'au 1er janvier : ' + B.eur0(R.debutSolde) : '') +
       '</small></div></div>';
-    const C = compteAnnee(R),
-      encours = M.cur.slice(0, 4) === String(y);
+    const C = compteAnnee(R);
     if (C)
       inner +=
         '<h3>Du 1er janvier ' +
@@ -1751,33 +1836,57 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     else inner += B.row('Projets payés à part', B.eur(R.projets)) + B.row('Dettes remboursées', B.eur(R.dettes));
     inner +=
       B.row('Frais bancaires', B.eur(R.frais)) +
-      B.row('Opérations de dépense', String(R.nbOps), 'jours sans aucune dépense : ' + R.joursSans + ' sur ' + R.nbJours);
-    if (R.pire)
+      B.row(
+        'Opérations de dépense',
+        String(R.nbOps),
+        (R.nbProjets ? 'dont ' + R.nbProjets + ' pour tes projets · ' : '') +
+          'jours sans aucune dépense : ' +
+          R.joursSans +
+          ' sur ' +
+          R.nbJours +
+          (encours ? ' finis' : '')
+      );
+    // avec un seul mois fini, il n'est ni le plus cher ni le plus sobre
+    if (R.nbFinis > 1)
       inner +=
         B.row('Mois le plus cher', B.fml(R.pire.m), B.eur0(R.pire.dep)) +
         B.row('Mois le plus sobre', B.fml(R.mieux.m), B.eur0(R.mieux.dep));
     if (R.grosse) inner += B.row('Plus grosse dépense', B.eur(-R.grosse.montant), B.esc(R.grosse.libelle) + ' · ' + B.fj(R.grosse.date));
+    // l'an dernier : l'année entière quand celle-ci est finie, sinon jusqu'au même jour
+    const avantLui = (x) => (encours ? x.pj : x.p),
+      enAvant = 'en ' + (y - 1),
+      ecartAn = (v) => (Math.abs(v) < 0.5 ? ', pareil' : ' (' + (v > 0 ? '+' : '−') + B.eur0(Math.abs(v)) + ')');
     inner +=
       '<h3>Poste par poste</h3>' +
+      (encours && R.nbMoisP ? '<p class="note">Comparé à ' + (y - 1) + ' au même jour, le ' + B.fj(y - 1 + '-' + R.jour) + '.</p>' : '') +
       R.cat
         .slice(0, 12)
         .map((x) =>
           B.row(
             B.esc(x.c),
             B.eur0(x.v),
-            R.nbMoisP && x.p
-              ? 'en ' + (y - 1) + ' : ' + B.eur0(x.p) + ' (' + (x.v >= x.p ? '+' : '−') + B.eur0(Math.abs(x.v - x.p)) + ')'
+            R.nbMoisP && avantLui(x) > 0
+              ? enAvant + ' : ' + B.eur0(avantLui(x)) + ecartAn(x.v - avantLui(x))
               : R.nbMoisP
-                ? 'rien en ' + (y - 1)
+                ? 'rien ' + enAvant + (encours && x.p > 0 ? ' à cette date' : '')
                 : ''
           )
         )
         .join('');
-    inner += '<h3>Là où tu vas le plus</h3>' + R.top.map((x) => B.row(B.esc(x.nom), B.eur0(x.v), B.plural(x.n, 'passage'))).join('');
+    inner += "<h3>Où va le plus d'argent</h3>" + R.top.map((x) => B.row(B.esc(x.nom), B.eur0(x.v), B.plural(x.n, 'paiement'))).join('');
+    // une année finie n'attend plus son analyse : elle est écrite, ou elle ne l'est pas
+    const fini = M.cur.slice(0, 4) !== String(y),
+      ecrit = (M.D.bilans || []).find((b) => b.type === 'annuel' && String(b.date || b.id || '').indexOf(String(y)) >= 0);
     inner +=
       '<p class="note">' +
-      (M.cur.slice(0, 4) === String(y) ? "Année en cours, arrêtée à aujourd'hui. " : '') +
-      'Mêmes règles que le reste de ta page : dépensé = hors virements internes, remboursements et projets payés à part. Ton agent ajoute son analyse le 31 décembre dans « Mes bilans écrits ».</p>';
+      (fini ? '' : "Année en cours, arrêtée à aujourd'hui. ") +
+      'Mêmes règles que le reste de ta page : dépensé = hors virements internes, remboursements et projets payés à part. ' +
+      (ecrit
+        ? "L'analyse de ton agent est dans « Mes bilans écrits » : « " + B.esc(ecrit.titre || 'Ton année ' + y) + ' ».'
+        : fini
+          ? "Ton agent n'a pas encore écrit son analyse de cette année-là."
+          : 'Ton agent ajoute son analyse le 31 décembre dans « Mes bilans écrits ».') +
+      '</p>';
     el.innerHTML =
       '<h2>Ton année ' + y + ' en chiffres' + A.why('annee') + '</h2>' + (avant ? inner : B.det('Voir ton année ' + y, '', inner));
   }
@@ -2311,10 +2420,8 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
             B.eur(Math.abs(au.ecart)) +
             ', ce sont ' +
             au.attente.map((t) => B.esc(t.libelle) + ' (' + B.eur(B.n(t.montant)) + ', ' + B.fj(String(t.date)) + ')').join(', ') +
-            ', déjà payé' +
-            (au.attente.length > 1 ? 's' : '') +
-            ' par carte et pas encore débité' +
-            (au.attente.length > 1 ? 's' : '') +
+            ', ' +
+            partis(au.attente) +
             ". Cet argent n'est déjà plus à toi.</p>";
         if (au.provisoire)
           h +=
@@ -2347,7 +2454,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       return {
         t: 'Comment je trouve tes abonnements',
         h:
-          "<p>Je regroupe tes paiements par commerçant (ou par charge fixe), puis par montant (6 % d'écart au plus, 12 % pour ce qui est payé en dollars). Un même montant présent au moins 3 mois, avec 7 mois sur 10 couverts, est un abonnement mensuel ; un paiement qui revient tous les 11 à 13 mois est annuel.</p><p>Hausse : un montant s'arrête et un autre prend la suite le mois d'après. Retour : un abonnement revient après plus de 2 mois sans prélèvement. Nouveau : un commerçant jamais vu avant, déjà prélevé 2 fois.</p><p class=\"note\">Total actuel : " +
+          "<p>Je regroupe tes paiements par commerçant (ou par charge fixe), puis par montant (6 % d'écart au plus, 12 % pour ce qui est payé en dollars). Un même montant présent au moins 3 mois, avec 7 mois sur 10 couverts, est un abonnement mensuel ; un paiement qui revient tous les 11 à 13 mois est annuel. Une charge que tu m'as annoncée (une assurance, un loyer) compte dès son premier mois.</p><p>Hausse : un montant s'arrête et un autre prend la suite le mois d'après. Retour : un abonnement revient après plus de 2 mois sans prélèvement. Nouveau : un commerçant jamais vu avant, déjà prélevé 2 fois.</p><p class=\"note\">Total actuel : " +
           B.eur(R.totalMois) +
           " par mois. Les courses, le tabac, l'essence et les sorties ne sont pas comptés ici.</p>"
       };
@@ -2366,7 +2473,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     });
     W.annee = () => ({
       t: 'Comment je compte ton année',
-      h: "<p>Les mêmes chiffres que « Mon mois », additionnés mois par mois : salaire, aides et revenus en plus ; dépensé hors virements internes, remboursements de dettes et projets payés à part. Les commerçants sont regroupés par nom. L'année précédente sert de comparaison quand elle existe.</p>"
+      h: "<p>Les mêmes chiffres que « Mon mois », additionnés mois par mois : salaire, aides et revenus en plus ; dépensé hors virements internes, remboursements de dettes et projets payés à part. Les commerçants sont regroupés par nom. L'année précédente sert de comparaison quand elle existe. Tant que l'année n'est pas finie, la moyenne par mois ne prend que les mois finis, et l'an dernier s'arrête au même jour.</p>"
     });
   }
 

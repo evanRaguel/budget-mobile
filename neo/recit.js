@@ -371,7 +371,7 @@
         apres = J[i - 1] + 1;
       }
     const iso = window.TEMPS.iso,
-      sans = T.d0 + T.vu - L[0].j + 1 - J.length;
+      sans = b.joursSans(M, L[0].date, M.today).n;
     ajouter(
       trou < 4
         ? null
@@ -386,7 +386,7 @@
               an(iso(apres + trou - 1)) +
               ', ta plus longue pause. En tout, ' +
               nb(sans) +
-              ' jours sans aucun achat.',
+              " jours où rien n'est sorti de ton compte.",
             L: L.filter((x) => x.j >= apres - 4 && x.j <= apres + trou + 3),
             ranger: () => calendrier(apres, trou)
           }

@@ -91,7 +91,9 @@
           (a.length > 1 ? 's' : '') +
           ' : ' +
           P(som) +
-          '. Ton solde ici les compte déjà.</p>'
+          '. Ton solde ici ' +
+          (a.length > 1 ? 'les' : 'le') +
+          ' compte déjà.</p>'
         : '') +
       '<div class="d-boutons">' +
       (T.length > L.length ? '<button type="button" class="d-bt" data-act="dr-plus">Voir plus ancien</button>' : '') +

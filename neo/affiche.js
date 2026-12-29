@@ -125,6 +125,7 @@
       O = [];
     L.forEach((x) => {
       const j = J[b.diffDays(d0, x.date)];
+      if (j && b.estSortie(x.v, x.cat)) j.plein = 1; // projet ou dette rendue compris : ce jour-là, tu as payé
       if (j && x.k === 'depense' && x.v < 0) {
         j.v -= x.v;
         j.n++;
@@ -160,12 +161,13 @@
     const b = B(),
       nf = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f'),
       F = [],
-      vides = J.filter((j) => !j.n).length;
+      passe = J.filter((j) => j.d >= NEO.M.ops[0].date && (j.plein || j.d < NEO.M.today)), // ni avant ton historique, ni la journée en cours
+      vides = passe.filter((j) => !j.plein).length;
     F.push({id: 'ops', n: nf(O.length), t: 'opérations'});
     let c = 0,
       pause = 0;
-    J.forEach((j) => {
-      c = j.n ? 0 : c + 1;
+    passe.forEach((j) => {
+      c = j.plein ? 0 : c + 1;
       pause = max(pause, c);
     });
     if (pause > 1) F.push({id: 'pause', n: pause + ' jours', t: "d'affilée sans rien payer"});
@@ -184,7 +186,7 @@
     if (E > 1) F.push({id: 'enseignes', n: nf(E), t: 'endroits différents'});
     const pleins = mois.filter((m) => m.J.length === m.long);
     if (pleins.length > 2) {
-      const s = pleins.map((m) => m.J.filter((j) => !j.n).length),
+      const s = pleins.map((m) => m.J.filter((j) => !j.plein).length),
         i = s.indexOf(max(...s));
       F.push({
         id: 'sage',
@@ -857,7 +859,11 @@
             '. <button type="button" class="n-lien" data-act="jour" data-j="' +
             j.d +
             '">Ce jour</button>'
-          : 'rien payé.');
+          : j.plein
+            ? 'un projet ou une dette, à part de cette affiche. <button type="button" class="n-lien" data-act="jour" data-j="' +
+              j.d +
+              '">Ce jour</button>'
+            : 'rien payé.');
   }
   // montre l'affiche dans la page (en la dessinant sous ses yeux la première fois), puis prépare la vraie image
   function montrer(anime) {

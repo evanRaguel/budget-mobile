@@ -192,7 +192,10 @@
       c.pris = true;
       R.push({nom: r.libelle, cat: r.cat, L: c.L, rec: k, jour: r.jour, vit: true, an: false});
     });
-    C.filter((c) => !c.pris).forEach((c) => {
+    // celles que tu as annoncées et qui ont commencé : elles tournent aussi, même vues une seule fois
+    const neuves = M.fixes.filter((r) => r.annonce),
+      deNeuve = (x) => neuves.some((r) => r.cat === x.cat && x.mois >= String(r.annonce.debut).slice(0, 7));
+    C.filter((c) => !c.pris && !deNeuve(c.L[c.L.length - 1])).forEach((c) => {
       const d = c.L[c.L.length - 1],
         brut = d.o.libelle || '';
       R.push({
@@ -227,7 +230,7 @@
       }
     });
     const Ab = A4.abonnements(M),
-      parAn = Ab.annuels.map((a) => [a, true]).concat(Ab.arretes.filter((a) => a.freq === 'annuel').map((a) => [a, false]));
+      parAn = Ab.parAn.map((a) => [a, Ab.annuels.includes(a)]); // tous, même arrêtés depuis longtemps : une année finie garde son total
     parAn.forEach(([a, vit]) => {
       const L = a.ops.map((o) => X.L.find((x) => x.o === o || (x.date === o.date && x.v === o.montant))).filter(Boolean);
       if (!L.length) return;
@@ -239,19 +242,16 @@
     });
     // ceux qui arrivent : une charge fixe avec une date de début et un jour de prélèvement
     (M.D.enveloppes || []).forEach((v) => {
-      if (v.type !== 'fixe' || !v.debut || !v.jour || v.debut <= M.cur) return;
-      R.push({
-        nom: v.categorie,
-        cat: v.categorie,
-        L: [],
-        rec: -1,
-        jour: v.jour,
-        env: v,
-        vit: true,
-        an: false,
-        futur: num(b.dateEnv(v, v.debut)),
-        prixF: b.n(v.budget)
-      });
+      const neuve = neuves.find((r) => r.annonce === v);
+      if (v.type !== 'fixe' || !v.debut || !v.jour || (v.debut <= M.cur && !neuve)) return;
+      const L = neuve ? X.L.filter((x) => x.v < 0 && deNeuve(x) && x.cat === v.categorie && -x.v >= b.n(v.budget) / 2) : [];
+      R.push(
+        Object.assign(
+          {nom: v.categorie, cat: v.categorie, L, rec: -1, jour: v.jour, env: v, vit: true, an: false},
+          // rien de passé encore : elle arrive, au plus tôt demain
+          L.length ? {} : {futur: neuve ? Math.max(auj + 1, num(neuve.expected)) : num(b.dateEnv(v, v.debut)), prixF: b.n(v.budget)}
+        )
+      );
     });
     R.forEach((s) => {
       s.ja = s.futur || s.L[0].j;
@@ -303,6 +303,8 @@
     if (s.env) return num(b.dateEnv(s.env, m));
     return num(m + '-' + String(Math.min(s.jour, b.dim(m))).padStart(2, '0'));
   };
+  // ce que je sais de lui ce mois-ci : suivi sur tes relevés, ou annoncé et commencé
+  const recDe = (s) => (s.rec >= 0 ? NEO.M.rec[s.rec] : (s.env && NEO.M.fixes.find((r) => r.annonce === s.env)) || null);
   const leJourDe = (s) => (s.rec >= 0 ? B().quandRec(NEO.M.rec[s.rec], 1) : 'le ' + (s.jour === 1 ? '1er' : s.jour) + ' du mois');
   const prochain = (s, j) => {
     if (s.futur && j < s.futur) return s.futur; // le premier prélèvement après le jour j : celui de ta banque s'il est connu, sinon sa date prévue du mois suivant
@@ -724,7 +726,7 @@
       mo = NEO.M.months.length;
     const quandP = (s) => {
       // attendu ce mois-ci et pas encore vu : je le dis, au lieu de sauter au mois suivant
-      const r = s.rec >= 0 && NEO.M.rec[s.rec];
+      const r = recDe(s);
       if (r && !r.paid && r.expected <= NEO.M.today)
         return r.expected === NEO.M.today
           ? "attendu aujourd'hui"
@@ -823,8 +825,9 @@
     const s = D.R[k],
       b = B();
     if (!s || s.futur) return;
-    if (s.rec >= 0 && NEO.ficheAbonnement) {
-      NEO.ficheAbonnement(NEO.M.rec[s.rec]);
+    const suivi = recDe(s);
+    if (suivi && NEO.ficheAbonnement) {
+      NEO.ficheAbonnement(suivi);
       return;
     }
     const par = {};

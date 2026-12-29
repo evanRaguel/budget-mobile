@@ -584,7 +584,7 @@
       s = A.leverCoucher(n, ou.lat, ou.lon, 4 * 36e5),
       lu = A.lune(n, ou.lat, ou.lon);
     if (s) {
-      const h = (t) => heure(t).replace(':', ' h ');
+      const h = B().quelleHeure;
       dire(
         'ciel',
         'Le ciel',
@@ -685,7 +685,7 @@
       h = heure(n);
     if (h === dite) return false;
     dite = h;
-    $('fa-h').textContent = 'Il est ' + h.replace(':', ' h ');
+    $('fa-h').textContent = 'Il est ' + b.quelleHeure(n);
     $('fa-d').textContent = b.fjj(NEO.M.today).replace(/^./, (c) => c.toUpperCase());
     const m = HO().S.meteo;
     $('fa-t').textContent = m

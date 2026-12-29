@@ -74,6 +74,11 @@
       ', heure de Guadeloupe</p>'
     );
   }
+  // l'étape dont part un délai qui ne court pas encore
+  const laquelle = (p, s) => {
+    const i = p.E.L.findIndex((x) => x.id === s.delaiSuit);
+    return i === p.E.L.indexOf(s) - 1 ? "l'étape d'avant" : i ? "l'étape " + (i + 1) : 'la première étape';
+  };
   function quand(p, s) {
     const b = B(),
       t = M().today;
@@ -88,7 +93,13 @@
     return (
       (s.min ? TEMPS(s.min) + ', ' : '') +
       (s.prevu > t ? 'à partir du ' + b.fj(s.prevu) : 'dès maintenant') +
-      (s.limite ? ', avant le ' + b.fj(s.limite) : s.tard ? '. Il fallait le faire avant le ' + b.fj(s.tard) + ' : essaie quand même' : '')
+      (s.limite
+        ? ", jusqu'au " + b.fj(s.limite)
+        : s.tard
+          ? '. Il fallait le faire au plus tard le ' + b.fj(s.tard) + ' : essaie quand même'
+          : s.delaiSuit
+            ? ', dans les ' + b.n(s.sous) + ' jours après ' + laquelle(p, s)
+            : '')
     );
   }
   const lien = (h, t, fort, ext) =>
@@ -796,7 +807,7 @@
     if (ici.suite) ici.suite(R);
     else if (F) redessiner();
     const act = R.filter((x) => x.action),
-      fait = texte + (autres.length ? ' Coché aussi pour ' + autres.slice(0, 3).join(', ') + (autres.length > 3 ? '…' : '') + '.' : '');
+      fait = texte + (autres.length ? ' Coché aussi pour ' + b.etListe(autres, 3) + '.' : '');
     b.toast(fait);
     act.forEach((x) => {
       const a = (M().D.actions || []).find((y) => y.id === x.action);

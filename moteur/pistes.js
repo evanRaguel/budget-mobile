@@ -384,9 +384,18 @@
     }
     return {n, du, au};
   }
+  // la fin d'une offre ferme la porte à qui n'est pas entré : une piste commencée à temps vaut toujours son gain, et n'a plus cette date à tenir
+  const commencee = (p) => Object.keys((p.etat || {}).e || {}).length > 0,
+    finOffre = (p) => (commencee(p) ? null : p.fin);
+  // la date à ne pas laisser passer : la fin de l'offre, ou la limite d'une étape qui reste à faire. Une seule règle pour toute la page
+  const limite = (p) =>
+    [finOffre(p)]
+      .concat(p.E.L.filter((s) => !s.fait).map((s) => s.limite))
+      .filter(Boolean)
+      .sort()[0] || null;
   function gain(M, p, d0) {
     const d = d0 || M.today;
-    if (p.fin && d > p.fin) return 0;
+    if (finOffre(p) && d > p.fin) return 0;
     const fin = B().addDays(M.today, AN),
       u = p.gainDu && !p.mois && p.gainDu >= fin ? 0 : p.unique,
       v = versements(M, p, d);
@@ -498,8 +507,10 @@
     const b = B(),
       fait = e.e || {},
       R = [],
-      dates = {};
+      dates = {},
+      faites = {};
     let av = null,
+      avant = null,
       fini = true,
       plein = null; // plein : le jour où l'argent arrive sur le nouveau compte
     const arret = !!p.ferme || p.etapes.some((s) => s.arret && s.arret.indexOf((e.c || {})[s.id]) >= 0);
@@ -538,13 +549,20 @@
         x.prevu = q;
         if (!x.auto) fini = false;
       }
-      x.limite = jourDe(s.avant) || (s.sous && (s.apres || av) ? b.addDays(base, b.n(s.sous)) : null);
+      // « dans les 30 jours » part du jour où l'étape d'avant est faite. Tant qu'elle ne l'est pas, aucune date ne court : la dire, ce serait l'inventer
+      const ref = s.apres || avant,
+        court = s.sous && ref ? b.addDays(base, b.n(s.sous)) : null;
+      x.limite = jourDe(s.avant) || (court && faites[ref] ? court : null);
+      x.butoir = x.limite || court; // la même, supposée : elle sert seulement à ranger les étapes dans le calendrier
+      x.delaiSuit = court && !x.limite ? ref : null;
       if (x.limite && x.limite < M.today && !x.fait) {
         // la date est passée sans que ce soit fait : elle ne presse plus, elle se dit
         x.tard = x.limite;
         x.limite = null;
       }
       dates[s.id] = x.prevu;
+      faites[s.id] = ok;
+      avant = s.id;
       if (s.mise) plein = x.prevu;
       av = s.rythme === 'mois' && !ok ? b.addDays(x.prevu, 30 * (fois - n - 1)) : x.prevu;
       R.push(x);
@@ -832,7 +850,7 @@
         }
         const min = Math.max(1, p.E.minutes),
           lim =
-            [p.fin]
+            [finOffre(p)]
               .concat(L.map((x) => x.limite))
               .filter(Boolean)
               .sort()[0] || null;
@@ -915,10 +933,10 @@
               .find((x) => !x.auto),
         f = av && (av.fait || fait[cl(p, av)]);
       const q = [s.prevu, f ? b.addDays(f, b.n(s.delai) || 0) : null, s.mise ? occ : null].filter(Boolean).sort().pop();
-      return s.mise && T ? fenetre(M, T, q, s.limite && s.limite > q ? s.limite : b.addDays(q, 60), b.n(s.mise), SEJOUR, MARGE).date : q;
+      return s.mise && T ? fenetre(M, T, q, s.butoir && s.butoir > q ? s.butoir : b.addDays(q, 60), b.n(s.mise), SEJOUR, MARGE).date : q;
     };
-    const limite = (p, s) =>
-        [p.statut === 'faire' && !p.E.L.some((x) => fait[cl(p, x)]) ? p.fin : null, s.limite].filter(Boolean).sort()[0] || null,
+    const tenir = (p, s) =>
+        [p.statut === 'faire' && !p.E.L.some((x) => fait[cl(p, x)]) ? p.fin : null, s.butoir].filter(Boolean).sort()[0] || null,
       ouvertLe = (s, d) => {
         if (!s.horaires) return !(s.type === 'appel' && chome(d));
         if (!s.horaires.plages) return false;
@@ -942,7 +960,7 @@
         const C = P.map((p) => {
           const s = reste(p)[0];
           if (!s || dispo(p, s) > d) return null;
-          const l = limite(p, s);
+          const l = tenir(p, s);
           if (l && l < d) {
             if (p.fin === l && rates.indexOf(p) < 0) rates.push(p);
             return p.fin === l ? null : {p, s, l: null, u: false};
@@ -1042,7 +1060,7 @@
       const D = [];
       L.forEach((p) => {
         const v0 = v;
-        if (p.fin && d0 > p.fin) return;
+        if (finOffre(p) && d0 > p.fin) return;
         const du = [p.gainDu, d0].filter(Boolean).sort().pop();
         if (p.mois) {
           const x = b.mdate(m, +du.slice(8, 10));
@@ -1093,6 +1111,8 @@
     GROUPES,
     liste,
     trouver,
+    commencee,
+    limite,
     gain,
     calcul,
     versements,

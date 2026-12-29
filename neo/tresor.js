@@ -375,14 +375,7 @@
     limite: ['Date limite proche', (p) => limiteDe(p) && B().diffDays(M().today, limiteDe(p)) <= PT().URGENT],
     inconnues: ['Gain à demander', (p) => p.inconnu]
   };
-  function limiteDe(p) {
-    return (
-      [p.fin]
-        .concat(p.E.L.filter((s) => !s.fait).map((s) => s.limite))
-        .filter(Boolean)
-        .sort()[0] || null
-    );
-  }
+  const limiteDe = (p) => PT().limite(p);
   const montrees = () =>
       PT()
         .liste(M())
@@ -1058,12 +1051,11 @@
           ? b.plural(t.coule.length, 'enseigne éteinte', 'enseignes éteintes') +
             ' : ' +
             b.esc(
-              t.coule
-                .slice(0, 3)
-                .map((p) => p.nom)
-                .join(', ')
-            ) +
-            (t.coule.length > 3 ? '…' : '')
+              b.etListe(
+                t.coule.map((p) => p.nom),
+                3
+              )
+            )
           : "Aucune enseigne ne s'est éteinte"
         : '<span>' +
           b.plural(t.n, 'enseigne chiffrée', 'enseignes chiffrées') +
@@ -1125,7 +1117,7 @@
     FIL = {x, y, V, j: (px) => bor(((px - g) / (L - 2 * g)) * JMAX, 0, JMAX)};
     const LI = {};
     montrees()
-      .filter((p) => p.active && gardee(p) && p.fin && !p.inconnu)
+      .filter((p) => p.statut === 'faire' && gardee(p) && p.fin && !p.inconnu)
       .forEach((p) => {
         const j = b.diffDays(M().today, p.fin);
         if (j >= 0 && j <= JMAX) LI[p.fin] = (LI[p.fin] || []).concat(p.nom);
@@ -1828,7 +1820,7 @@
             g[1]
               .map((p) =>
                 NEO.ligne('<b>' + b.esc(p.nom) + '</b>', p.inconnu ? '?' : P0(p.gain), {
-                  sous: TEMPS(p.effort) + ', ' + chances(p.cert) + (p.fin && p.active ? ', avant le ' + b.fj(p.fin) : ''),
+                  sous: TEMPS(p.effort) + ', ' + chances(p.cert) + (p.active && limiteDe(p) ? ", jusqu'au " + b.fj(limiteDe(p)) : ''),
                   dsous: p.inconnu ? '' : NEO.texte(b.eur0(p.parHeure) + ' par heure'),
                   act: 'tr-ile2',
                   data: ' data-id="' + p.id + '"'

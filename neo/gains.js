@@ -661,6 +661,9 @@
       const x = ici.find((y) => y.type === 'recu' && !y.fait && y.prevu);
       return x ? '<b>Vers ' + le(x.prevu) + '</b>, ' + (f ? 'si tu continues maintenant' : "si tu commences aujourd'hui") + '.' : null;
     }
+    // ouverte à temps : la fin de l'offre ne te concerne plus
+    if (c.angle === 'date' && p.fin && !l && PT().commencee(p))
+      return "<b>Plus aucune date à tenir</b> : tu as commencé avant la fin de l'offre, le " + b.fj(p.fin) + '.';
     // sans date de fin, la page le dit : la date de ton plan n'est pas celle de l'offre
     if (c.angle === 'date' && !p.fin)
       return (
@@ -935,7 +938,7 @@
                   .concat((x.avec || []).map((y) => y.p))
                   .map((p) => p.nom)
                   .join(', ')
-              ) + (x.s.limite ? ' · avant ' + le(x.s.limite) : ''),
+              ) + (x.s.limite ? " · jusqu'" + (/^\d/.test(jour(x.s.limite)) ? 'au ' : 'à ') + jour(x.s.limite) : ''),
             act: 'at-etape',
             data: ' data-id="' + e(x.p.id) + '" data-s="' + e(x.s.id) + '"'
           })

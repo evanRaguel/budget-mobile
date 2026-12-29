@@ -80,10 +80,8 @@
     'p-cal': (M) => (tu(M) ? '?' : P(B().sorti(M, M.cur).tot, {rond: 1}) + ' sortis'),
     flownote: (M) => 'solde ' + P(M.solde),
     fixes: (M, c) => combien(dans(c, '.row'), 'prélèvement'),
-    'p-an': (M) => {
-      const y = +M.cur.slice(0, 4) - 1 + M.cur.slice(4);
-      return M.stat[y] && !tu(M) ? P(M.stat[M.cur].dep, {rond: 1}) + ' contre ' + P(M.stat[y].dep, {rond: 1}) : '';
-    },
+    // le total de la carte, au même jour des deux côtés : jamais un mois en cours contre un mois entier
+    'p-an': (M, c) => (tu(M) ? '' : lu(c, /Total ([\d ,]+€) ([\d ,]+€)/, (m) => m[1] + ' contre ' + m[2])),
     env: (M, c) => combien(dans(c, 'details'), 'enveloppe'),
     donut: (M) => {
       const C = M.stat[M.cur].cat,

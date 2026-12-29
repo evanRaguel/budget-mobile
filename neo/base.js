@@ -349,18 +349,27 @@
 
   /* ---------- un « ? » ou un « : » ne commence jamais une ligne ----------
      L'espace devant ? ! : ; » € % et après « devient insécable, sur chaque texte qui arrive à l'écran, avant qu'il soit peint.
-     De même entre un nombre et son mois ou son unité : « le 11 » en bout de ligne et « janvier » à la suivante se lisent mal. */
+     De même entre un nombre et son mois ou son unité : « le 11 » en bout de ligne et « janvier » à la suivante se lisent mal. Un nombre ne se coupe pas
+     non plus à ses milliers (« 1 840 »), ni une heure à ses minutes ; « 06 h 47 », comme l'écrit un mail, se dit « 6 h 47 ». */
   const SEULE = / ([?!:;»€%])/g,
     UNITE =
       /(\d|1er) (janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|janv\.|févr\.|avr\.|juil\.|sept\.|oct\.|nov\.|déc\.|min|km|h)(?![a-zéèû])/g,
-    fine = (t) => t.replace(SEULE, '\u00a0$1').replace(/« /g, '«\u00a0').replace(UNITE, '$1\u00a0$2'),
+    HMIN = /(^|\D)0?(\d{1,2})[ \u00a0]h[ \u00a0](?=\d\d(?!\d))/g,
+    MILLE = /(\d) (?=\d{3}(?!\d))/g,
+    fine = (t) =>
+      t
+        .replace(SEULE, '\u00a0$1')
+        .replace(/« /g, '«\u00a0')
+        .replace(HMIN, '$1$2\u00a0h\u00a0')
+        .replace(UNITE, '$1\u00a0$2')
+        .replace(MILLE, '$1\u00a0'),
     ABRI = /^(SCRIPT|STYLE|TEXTAREA|OPTION)$/;
   function finir(n) {
     if (n.nodeType === 3) {
       const t = n.nodeValue;
       if (
         t.length > 1 &&
-        (/ [?!:;»€%]|[\dr] [jfmasondhk]/.test(t) || t.indexOf('« ') >= 0) &&
+        (/ [?!:;»€%]|[\dr] [jfmasondhk\d]/.test(t) || t.indexOf('« ') >= 0) &&
         !(n.parentNode && ABRI.test(n.parentNode.nodeName))
       ) {
         const f = fine(t);

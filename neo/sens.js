@@ -920,6 +920,7 @@
     // « 30 litres à 1,90 € » : les règles ont compté le prix, une question simple ne saurait pas
     const v0 = c0 && c0.dit && c0.dit.v;
     if (c0 && (c0.fois || (v0 > 0 && !(C.norm(q).match(/\d+(?:\.\d+)?/g) || []).some((y) => Math.abs(+y - v0) < 0.005)))) return true;
+    if (c0 && c0.we) return true; // un jour de week-end en face d'un jour de semaine : la règle a lu la phrase entière
     const x = reduire(q);
     // « combien de courses en 2025 ? », « combien de tabac ? » : des fois ou des euros, les règles le savent, les exemples
     // confondent. Et un seul mot inconnu, « combien de binouzes ? » : la page demande ce que c'est
@@ -981,6 +982,15 @@
     if (vide && c0.sup && !(L[0].p >= SEUL && MODES[L[0].id].length)) return garde;
     // une question pour ton agent
     if (L[0].p >= SEUL && !MODES[L[0].id].length) return achat ? garde : {c: null};
+    /* « quel jour je dépense le plus en tabac ? », « … en 2025 ? » : relue autrement, la question garde ce que tu as nommé.
+       Sans ça, la réponse parlerait de toutes tes dépenses, ou de toutes les années, sans le dire */
+    const garderNoms = (r, t) => {
+      if (!c || !/^(?:depense|top|record|moyenne|nombre|gros|dernier|premier|part|evolution|recu)$/.test(r.m || 'depense')) return t;
+      const P0 = ['ents', 'per'].filter((k) => (c[k] || []).length && !(r[k] || []).length && !(k === 'per' && c.per.some((p) => p.futur)));
+      if (!P0.length) return t;
+      P0.forEach((k) => (r[k] = c[k]));
+      return nu(C.nommer(r));
+    };
     const vu = new Set(),
       R = [],
       // deux façons de dire la même chose ne sont pas deux choix
@@ -995,7 +1005,7 @@
       vu.add(plat(t)).add(sens(r));
       R.push({id: y.id, p: y.p, t, c: r});
       if (dit && y === L[0] && y.p >= SEUL && !perdu(y.id))
-        return {c: Object.assign(r, {q}), relu: t, autre: c && accord > PROPOSE ? c : null};
+        return {relu: garderNoms(r, t), c: Object.assign(r, {q}), autre: c && accord > PROPOSE ? c : null};
     }
     if (c0 && (o || {}).enCours) return garde; // pendant que tu écris, rien ne s'interpose
     // ce que les règles avaient lu reste proposé, s'il a une petite chance
@@ -1010,7 +1020,8 @@
     if (!R.length && c && !vide && ici === tout) R.push({id: '', p: accord, t: nu(C.nommer(c)), c});
     if (!R.length) return (o || {}).enCours ? garde : {c: null};
     // une seule idée, et elle tient debout : la réponse, avec la question telle que je l'ai comprise
-    if (R.length === 1 && R[0].id && R[0].p >= SEULE && !perdu(R[0].id)) return {c: Object.assign(R[0].c, {q}), relu: R[0].t};
+    if (R.length === 1 && R[0].id && R[0].p >= SEULE && !perdu(R[0].id))
+      return {relu: garderNoms(R[0].c, R[0].t), c: Object.assign(R[0].c, {q})};
     return {c: {m: 'choix', q, s0: x.s0, L: R.slice(0, 3), ents: [], per: [], mots: [], ignores: []}};
   }
 

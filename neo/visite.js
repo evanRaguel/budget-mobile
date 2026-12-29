@@ -152,7 +152,7 @@
       M = NEO.M,
       d = new Date(at),
       j = d.toLocaleDateString('sv-SE', {timeZone: b.TZ}),
-      h = d.toLocaleTimeString('fr-FR', {hour: 'numeric', minute: '2-digit', timeZone: b.TZ}).replace(':', ' h '),
+      h = b.quelleHeure(d),
       n = num(M.today) - num(j);
     return {
       j,

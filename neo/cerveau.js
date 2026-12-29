@@ -999,7 +999,56 @@
       }
       return null;
     };
+    // « en novembre jusqu'au 15 », « en 2025 jusqu'au 29 décembre », « cette année après juin » : une période coupée à un jour,
+    // pas deux périodes à comparer. Un jour ou un mois qui n'est pas dedans n'est pas une coupe
+    const coupee = (s) => {
+      const m =
+          !fut &&
+          s.match(
+            new RegExp(
+              ' (?:(?:en|au mois de|du mois de|mois de|de|d|pour|sur|dans) )?(?:' +
+                RM +
+                '(?: ' +
+                RY +
+                ')?|(?:le |du |au |ce )?mois (dernier|passe|precedent|d avant)|(ce mois(?: ci)?)|(cette annee)|((?:l an|l annee) (?:derniere?|passee?))|(?:l annee )?' +
+                RY +
+                ') (jusqu|avant|apres|depuis|a partir)(?: (?:au|a|en|du|de|d))?(?: le| la fin de| fin| debut)?(?: (1er|\\d{1,2})(?: ' +
+                RM +
+                ')?| ' +
+                RM +
+                ')(?= (?!euros|fois|%|jours?|semaines?|mois|ans?|20\\d\\d))'
+            )
+          ),
+        ou = m && m[8],
+        jour = m && m[9] && parseInt(m[9], 10),
+        mois = m && (m[10] || m[11]);
+      if (!m) return null;
+      const an1 = m[5] ? cur.slice(0, 4) : m[6] ? String(+cur.slice(0, 4) - 1) : m[7],
+        x = an1 ? null : m[4] ? cur : m[3] ? b.prevM(cur) : an(im(m[1]), m[2]),
+        c0 = an1 ? mois && an1 + '-' + p2(im(mois) + 1) : x;
+      // une année se coupe à un mois ou à une date, un mois à l'un de ses jours
+      if (!c0 || (!an1 && (!jour || (mois && x.slice(5) !== p2(im(mois) + 1)))) || (jour && jour > b.dim(c0))) return null;
+      const da = jour ? c0 + '-' + p2(jour) : c0 + '-01',
+        db = jour ? da : fin(c0),
+        a0 = an1 ? an1 + '-01-01' : x + '-01',
+        z0 = [an1 ? an1 + '-12-31' : fin(x), auj].sort()[0],
+        a = ou === 'apres' ? b.addDays(db, 1) : ou === 'depuis' || ou === 'a partir' ? da : a0,
+        z = ou === 'jusqu' ? [db, auj].sort()[0] : ou === 'avant' ? b.addDays(da, -1) : z0;
+      if (a > z || a < a0) return null;
+      const pleins = an1 && !jour && a.slice(8) === '01' && z === fin(z.slice(0, 7)),
+        dit = (d) => b.fj(d).replace(/^1 /, '1er ');
+      return {
+        0: m[0] + ' ',
+        index: m.index,
+        p: pleins
+          ? mPm(a.slice(0, 7), z.slice(0, 7))
+          : a === z
+            ? mJour(a)
+            : mPl(a, z, 'du ' + (a.slice(0, 7) === z.slice(0, 7) ? dit(a).split(' ')[0] : dit(a)) + ' au ' + b.fj(z) + ' ' + z.slice(0, 4))
+      };
+    };
     const R = [
+      [coupee, (m) => m.p],
       // « d'ici juin », « d'ici la fin de l'année » : de demain jusqu'à cette date
       [
         new RegExp(
@@ -2671,7 +2720,7 @@
     if (T(/\b(abonnements?|abos?|contrats|prelevements? (?:mensuels?|automatiques?))\b/) && (!passe || (p.b > M.today && !p.mois))) {
       // « mes abonnements en février » : ceux qui partent ce mois-là
       if (p && !p.tout && !p.glisse && p.b > M.today && !c.ents.length && T(/ (?:abonnements?|abos?) /) && (M.rec || []).length) {
-        c.ents = [{t: 'cat', v: [...new Set(M.rec.map((r) => r.cat))], nom: 'en abonnements', abos: true}];
+        c.ents = [{t: 'cat', v: B().postesFixes(M, p.b.slice(0, 7)), nom: 'en abonnements', abos: true}];
         c.type = null;
         return 'prochain';
       }
@@ -3511,7 +3560,7 @@
     } else if (/ (?:reste|restent|restant) /.test(s))
       p = {a: B().addDays(M.today, 1), b: M.cur + '-' + p2(B().dim(M.cur)), nom: "d'ici la fin du mois", futur: true, dici: true};
     if (p && (p.a > M.today || (p.b > M.today && ABO_FUT.test(s) && !fait)))
-      return {m: 'prochain', per: [p], ents: [{t: 'cat', v: [...new Set(M.rec.map((r) => r.cat))], nom: 'en abonnements', abos: true}]};
+      return {m: 'prochain', per: [p], ents: [{t: 'cat', v: B().postesFixes(M, p.b.slice(0, 7)), nom: 'en abonnements', abos: true}]};
     return {m: 'abos', per: p ? [p] : [], ents: []};
   }
   // « combien j'ai déjà remboursé ? », « combien j'ai rendu à… en décembre ? », « combien on m'a prêté ? » : tes dettes, pas tous tes achats
@@ -5523,6 +5572,23 @@
           ? {a: y + '-10-01', b: y + '-12-31', mois: true, nom: p.nom + " (d'octobre à décembre)", futur: y + '-10' > M.cur, pos: p.pos}
           : p;
       });
+    // « je dépense plus après ma paye ? » : la semaine qui suit chaque paye en face des autres jours, jamais la semaine d'après la prochaine
+    if (
+      !fut &&
+      !c.ents.some((x) => !/^(?:Revenus|Salaire)$/.test((x.v || [])[0])) &&
+      / (?:depense|claque|crame|flambe)s? /.test(s0) &&
+      / (?:plus|moins|trop|autant) /.test(s0) &&
+      / (?:apres|(?:la|ma) semaine (?:de|d apres|qui suit)|quand je (?:recois|touche)) (?:la |ma |mon )?(?:paye|paie|salaire) /.test(s0) &&
+      !/ (?:j ai|je (?:vais|peux|dois)|derniere|prochaine) /.test(s0)
+    ) {
+      c.m = 'semainepaye';
+      c.sens = null;
+      c.ents = [];
+      c.per = [];
+      c.mots = [];
+    }
+    // ce qui n'a pas commencé ne se compare à rien : « contre rien » n'est pas une réponse
+    if (c.m === 'normal' && !fut) c.per = c.per.filter((p) => !p.futur);
     // « je dépense plus le week-end que la semaine ? » : un jour de l'un en face d'un jour de l'autre
     if (
       / week end /.test(s0) &&
@@ -5536,7 +5602,10 @@
       c.per = c.per.filter((p) => p.an || p.un || p.tout);
     }
     if (c.m === 'prouver') c.mots = []; // « d'où sort ce montant » : « sort » n'est pas un magasin
-    if (c.m === 'sans') c.ignores = c.ignores.filter((w) => !/^(?:longue?s?|series?|records?|affilee|suite|periode)$/.test(w));
+    if (c.m === 'sans')
+      ['ignores', 'mots'].forEach((k) => {
+        c[k] = (c[k] || []).filter((w) => !/^(?:longue?s?|series?|records?|affilee|suite|periode)$/.test(w));
+      });
     if (c.m === 'dernier' && / (?:derniers|dernieres) /.test(' ' + s0 + ' ')) c.plu = 1; // « mes dernières opérations » : la liste, pas une seule
     if (c.m === 'dernier' && c.sens !== 'recu' && / (?:depenses?|achats?|paiements?) /.test(' ' + s0 + ' ')) c.depSeul = 1;
     if (
@@ -5818,6 +5887,7 @@
     riche: 'Devenir riche',
     extreme: 'Solde extrême',
     sans: 'Jours sans dépense',
+    semainepaye: 'Ta semaine de paye',
     acheter: 'Achat',
     epargne: 'Mettre de côté',
     atteindre: 'Atteindre',
@@ -6119,7 +6189,14 @@
   }
   // le dernier jour que ta banque a montré, et le mois qu'elle n'a pas fini de montrer : aujourd'hui et ce mois-ci tant qu'elle parle
   const VU = () => NEO.M.connuLe || NEO.M.today,
-    VUM = () => (NEO.M.vieux ? VU().slice(0, 7) : NEO.M.cur);
+    VUM = () => (NEO.M.vieux ? VU().slice(0, 7) : NEO.M.cur),
+    // le dernier jour d'une durée quand je compte des jours : une durée en mois va au bout de son mois, et jamais après le dernier jour qui compte
+    boutPer = (per) => {
+      const m = per.b.slice(0, 7),
+        z = per.mois ? m + '-' + String(B().dim(m)).padStart(2, '0') : per.b,
+        c = B().jourCompte(NEO.M);
+      return z > c ? c : z;
+    };
   const reculM = (m, k) => {
       for (let i = 0; i < k; i++) m = B().prevM(m);
       return m;
@@ -6224,16 +6301,34 @@
       ) +
       (ms[ms.length - 1] === VUM() ? ", pour l'instant" : '') +
       '.' +
-      (x
-        ? ' Ta paye ' +
-          B().deMois(x.mois) +
-          ', arrivée le ' +
-          B().fj(x.o.date) +
-          ', est comptée en ' +
-          B().MOISL[+x.o.mois.slice(5) - 1] +
-          '.'
-        : '')
+      (x ? ' Ta paye arrivée en avance le ' + B().fj(x.o.date) + ' est comptée en ' + B().MOISL[+x.o.mois.slice(5) - 1] + '.' : '')
     );
+  }
+  /* « du 1er au 29 décembre » compte les jours où tu as payé ; « décembre » compte ce que ta banque a débité en décembre.
+     Un achat de fin novembre débité en décembre est dans l'un, pas dans l'autre : quand ça change la somme, je le dis */
+  function auBord(c, per) {
+    const b = B(),
+      m = per.a.slice(0, 7);
+    if (per.a.slice(8) !== '01' || per.b.slice(0, 7) !== m) return '';
+    const nomM = b.MOISL[+m.slice(5) - 1],
+      apres = b.MOISL[+b.nextM(m).slice(5) - 1],
+      avant = b.MOISL[+b.prevM(m).slice(5) - 1],
+      A = valeur(
+        c,
+        filtrer(c, mPer(m)).filter((x) => x.date < per.a)
+      ),
+      Z = valeur(
+        c,
+        filtrer(c, per).filter((x) => x.mois > m)
+      );
+    return [
+      Math.abs(A) >= 0.5
+        ? 'Le mois ' + b.deMois(m) + ', lui, compte aussi ' + P(A) + ' payés fin ' + avant + ' et débités en ' + nomM + '.'
+        : '',
+      Math.abs(Z) >= 0.5 ? P(Z) + ' payés ces jours-là ont été débités en ' + apres + " : c'est là que le mois les compte." : ''
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
   REP.depense = (c) => {
     const b = B(),
@@ -6360,6 +6455,21 @@
             (v > 0 ? ' : <b>' + P(v + t) + '</b> en tout.' : '.')
         );
     }
+    const bord = pers || per.mois || per.jour ? '' : auBord(c, per);
+    if (bord) notes.push(bord);
+    // « combien je dépense le week-end ? » : un loyer qui tombe un samedi n'est pas un achat de week-end
+    if (c.wd && !c.ents.length && !c.mots.length && !c.type) {
+      const f = b.r2(
+        -b.sum(
+          L.filter((x) => (x.k === 'depense' || x.k === 'rembachat') && x.grp === 'Charges fixes'),
+          (x) => x.v
+        )
+      );
+      if (f > 0.5)
+        notes.push(
+          'Dont ' + P(f) + ' de charges fixes, qui tombent le jour choisi par la banque. Tes achats seuls : <b>' + P(b.r2(v - f)) + '</b>.'
+        );
+    }
     if (seulsAPart) notes.push(R.projets && R.dettes ? aPart(R) : 'Je compte ces sommes à part de ce que tu dépenses pour vivre.');
     else if (sansNom(c) && (R.projets || R.dettes) && !c.petit) notes.push(aPart(R));
     // « combien par carte » compte aussi les projets et les dettes : sans le dire, la somme dépasse celle du mois
@@ -6396,8 +6506,10 @@
       if (K.length)
         notes.push(
           "Tes abonnements payés par carte n'y sont pas : " +
-            b.etListe(K.map((a) => e(a.nom)).slice(0, 5)) +
-            (K.length > 5 ? '…' : '') +
+            b.etListe(
+              K.map((a) => e(a.nom)),
+              4
+            ) +
             ', ' +
             P(b.sum(K, (a) => b.sum(a.L, (x) => -x.v))) +
             ' de plus.'
@@ -6425,7 +6537,7 @@
     }
     if (c.wd && !per.jour) {
       let k = 0;
-      const z = window.TEMPS.num(per.b > VU() ? VU() : per.b);
+      const z = window.TEMPS.num(boutPer(per));
       for (let j = window.TEMPS.num(per.a < M.months[0] + '-01' ? M.months[0] + '-01' : per.a); j <= z; j++)
         if (c.wd.includes((j + 4) % 7)) k++;
       const t = NEO.bilan(filtrer(avec(c, {wd: null, m: 'depense'}), per)).dep;
@@ -6476,7 +6588,8 @@
         vp = cur
           ? valeur(
               c,
-              Lp.filter((x) => x.date.slice(5) <= VU().slice(5))
+              // un achat du 31 décembre débité en janvier compte dans la nouvelle année, l'an dernier comme cette année
+              Lp.filter((x) => +x.date.slice(0, 4) < y - 1 || x.date.slice(5) <= VU().slice(5))
             )
           : valeur(c, Lp);
       if (vp > 0.5 && y - 1 + '-01' >= M.months[0])
@@ -7243,7 +7356,7 @@
     }
     const ab =
       !enN && c.ents.length === 1 && c.ents[0].t === 'cat' && c.ents[0].v.length === 1 && !c.ents[0].etroit
-        ? M.rec.filter((r) => r.cat === c.ents[0].v[0])
+        ? M.fixes.filter((r) => r.cat === c.ents[0].v[0])
         : [];
     if (ab.length && c.defaut) {
       const pm = b.sum(ab, (r) => r.montant);
@@ -7667,7 +7780,11 @@
       surPlace = c.tri === 'nb' && !c.enLigne && /^(march|ville|jsem)$/.test(par),
       L0 = filtrer(c, per),
       L = L0.filter((x) => !(surPlace && x.enLigne && L0.some((y) => !y.enLigne && y.v < 0))).filter((x) =>
-        recu ? x.v > 0 : x.k === 'depense' || x.k === 'rembachat' || (x.k === 'projet' && !hebdo) || (!vide(c) && x.k === 'dette')
+        recu
+          ? x.v > 0
+          : hebdo
+            ? b.dansLaSemaine(x.k, x.grp)
+            : x.k === 'depense' || x.k === 'rembachat' || x.k === 'projet' || (!vide(c) && x.k === 'dette')
       ),
       // un projet se paie une fois : il ne fait pas du mardi un jour cher ; ailleurs, sa part est dite
       proj =
@@ -7717,7 +7834,7 @@
     if (par === 'jsem') {
       const nJ = [0, 0, 0, 0, 0, 0, 0],
         a = window.TEMPS.num(per.a < M.months[0] + '-01' ? M.months[0] + '-01' : per.a),
-        z = window.TEMPS.num(per.b > VU() ? VU() : per.b);
+        z = window.TEMPS.num(boutPer(per));
       for (let j = a; j <= z; j++) nJ[(j + 4) % 7]++;
       G.forEach((g) => {
         g.tot = g.v;
@@ -7818,9 +7935,11 @@
           : '',
         proj > 0.5 && !parNb && (hebdo || !bas)
           ? hebdo
-            ? 'Sans ' + P0(proj) + ' de projets, qui ne reviennent pas chaque semaine.'
+            ? 'Tes achats seulement : ni ' + P0(proj) + ' de projets, ni tes prélèvements, qui tombent le jour choisi par la banque.'
             : 'Dont ' + P0(proj) + ' de projets.'
-          : '',
+          : hebdo && !recu && !parNb
+            ? 'Tes achats seulement : tes prélèvements tombent le jour choisi par la banque.'
+            : '',
         surPlace && L0.length > L.length && L0.some((x) => x.enLigne) && !L.some((x) => x.enLigne)
           ? "Les achats en ligne ne comptent pas ici : tu n'y vas pas."
           : '',
@@ -8228,11 +8347,9 @@
           ? (M.vieux ? 'En ' + b.fml(now.m) : 'Ce mois-ci') +
             ", pour l'instant : " +
             (Math.abs(now.v) < 0.005 ? 'rien' : P(now.v)) +
-            (tot.hors && tot.hors.length ? ', avec ta paye ' + b.deMois(tot.hors[0].mois) : '') +
+            (tot.hors && tot.hors.length ? ', avec ta paye arrivée en avance le ' + b.fj(tot.hors[0].o.date) : '') +
             '.' +
-            (tot.avance.length
-              ? ' Ta paye ' + b.deMois(tot.avance[0].mois) + ' est arrivée avant, le ' + b.fj(tot.avance[0].o.date) + '.'
-              : '')
+            (tot.avance.length ? ' Ta paye est arrivée en avance, le ' + b.fj(tot.avance[0].o.date) + '.' : '')
           : ''
       ].filter(Boolean),
       graph: graphMois(c, per, recu),
@@ -8454,11 +8571,13 @@
       per = parDefaut(c, der12()),
       f = (wd) => avec(c, {we: null, m: 'depense', wd, per: [per]}),
       a = [per.a, M.months[0] + '-01'].sort()[1],
-      z = window.TEMPS.num(per.b > VU() ? VU() : per.b),
+      z = window.TEMPS.num(boutPer(per)),
       J = [0, 0, 0, 0, 0, 0, 0];
     for (let j = window.TEMPS.num(a); j <= z; j++) J[(j + 4) % 7]++;
-    const de = (wd) => {
-        const L = filtrer(f(wd), per),
+    // rien de nommé : tes achats seulement, les prélèvements ne passent jamais le week-end et fausseraient la comparaison
+    const lus = (wd) => filtrer(f(wd), per).filter((x) => !vide(c) || b.dansLaSemaine(x.k, x.grp)),
+      de = (wd) => {
+        const L = lus(wd),
           v = valeur(f(wd), L);
         return {
           L,
@@ -8479,9 +8598,7 @@
       pres = Math.abs(W.j - S.j) < Math.max(W.j, S.j) * 0.08,
       vrai = / moins /.test(s) ? x < 0 : x > 0,
       T = W.v + S.v,
-      R = [1, 2, 3, 4, 5, 6, 0]
-        .map((k) => ({k, v: J[k] ? b.r2(valeur(f([k]), filtrer(f([k]), per)) / J[k]) : 0}))
-        .sort((p, q) => q.v - p.v);
+      R = [1, 2, 3, 4, 5, 6, 0].map((k) => ({k, v: J[k] ? b.r2(valeur(f([k]), lus([k])) / J[k]) : 0})).sort((p, q) => q.v - p.v);
     c.pus = [per];
     return {
       gros: Math.max(W.j, S.j),
@@ -8515,7 +8632,8 @@
           (T > 0 ? ' (' + Math.round((W.v / T) * 100) + ' %)' : '') +
           ' et ' +
           P0(S.v) +
-          ' en semaine.',
+          ' en semaine' +
+          (vide(c) ? ', tes achats seulement : un prélèvement tombe le jour choisi par la banque.' : '.'),
         R[0].v > 0
           ? 'Ton jour le plus cher : ' +
             JS[R[0].k] +
@@ -8536,6 +8654,46 @@
       n: W.L.length + S.L.length
     };
   }
+  // la même mesure que la carte « Tes moments à risque » (plus.js) : un seul calcul, un seul chiffre
+  REP.semainepaye = (c) => {
+    const b = B(),
+      M = NEO.M,
+      A = window.BUDGET_PLUS_API,
+      R = A && A.memo(M, 'moments', () => A.moments(M));
+    if (!R) return {gros: 0, phrase: "Je n'ai pas encore vu assez de payes pour comparer.", notes: [], ops: [], n: 0};
+    const h = Math.round((R.apres / (R.reste || 1) - 1) * 100),
+      moins = / moins /.test(c.s0 || ''),
+      pres = Math.abs(h) <= 10,
+      d = b.r2((R.apres - R.reste) * 7);
+    return {
+      gros: b.r2(R.apres),
+      court: P(R.apres) + ' contre ' + P(R.reste),
+      phrase:
+        '<b>' +
+        (pres ? 'Presque pareil.' : h > 0 === !moins ? 'Oui.' : "Non, c'est l'inverse.") +
+        '</b> La semaine qui suit ta paye, tu dépenses <b>' +
+        P(R.apres) +
+        '</b> par jour, contre <b>' +
+        P(R.reste) +
+        '</b> les autres jours' +
+        (pres ? '.' : ' : ' + Math.abs(h) + ' % de ' + (h > 0 ? 'plus' : 'moins') + ', ' + P0(Math.abs(d)) + ' sur la semaine.'),
+      notes: [
+        'Vie courante et plaisirs, sur ' +
+          b.plural(R.jours, 'jour') +
+          ' depuis ta paye du ' +
+          b.fj(R.depuis) +
+          ' ' +
+          R.depuis.slice(0, 4) +
+          '.'
+      ],
+      ops: [],
+      suites: [
+        ['Week-end ou semaine ?', comprendre('week-end ou semaine ?', null, {})],
+        ['Quel jour je dépense le plus ?', comprendre('quel jour de la semaine je dépense le plus ?', null, {})]
+      ].filter((x) => x[1]),
+      n: R.jours
+    };
+  };
   REP.comparer = (c) => {
     const b = B(),
       M = NEO.M,
@@ -9096,7 +9254,7 @@
         .filter((m) => m >= M.months[0])
         .map((m) => ({m, v: valeur(z, filtrer(z, mPer(m)))})),
       hab = b.r2(b.median(V.map((x) => x.v)) || 0),
-      fixe = b.r2(b.sum(M.rec, (r) => r.montant)),
+      fixe = b.r2(b.sum(M.fixes, (r) => r.montant)),
       vie = (M.proj || {}).budVar || 0,
       prevu = b.r2(fixe + vie),
       paye = M.salaireMois(M.payMois),
@@ -10630,8 +10788,10 @@
                 ', de ' +
                 P(trop) +
                 ' en tout : ' +
-                b.etListe(t.slice(0, 4).map((g) => e(g.x.categorie) + ' (' + P(-g.r) + ')')) +
-                (t.length > 4 ? '…' : '') +
+                b.etListe(
+                  t.map((g) => e(g.x.categorie) + ' (' + P(-g.r) + ')'),
+                  4
+                ) +
                 '.'
               : 'aucune enveloppe dépassée : il en restait <b>' + P(reste) + '</b>.'),
         notes: ["Comparé à tes enveloppes d'aujourd'hui, pas à celles de l'époque si elles ont changé."],
@@ -10799,6 +10959,20 @@
       });
     return R;
   }
+  // « mes abonnements en juin » : ce qui aura commencé d'ici là se dit, sinon le total ne ressemble pas à celui d'aujourd'hui
+  function nouveaux(c, R) {
+    if (!c.ents.some((x) => x.abos)) return '';
+    const b = B(),
+      M = NEO.M,
+      deja = new Set(M.fixes.map((r) => r.cat)),
+      G = {};
+    R.forEach((x) => {
+      const k = x.o.pour || (x.o.e ? b.posteDue(M, x.o.e) : '') || x.o.cat;
+      if (!deja.has(k) && c.ents.some((y) => y.t === 'cat' && y.v.includes(k))) G[k] = (G[k] || 0) + Math.abs(x.o.montant);
+    });
+    const L = Object.keys(G).sort((x, y) => G[y] - G[x]);
+    return L.length ? "Avec ce qui aura commencé d'ici là : " + b.etListe(L.map((k) => e(b.min1(k)) + ', ' + P(G[k]))) + '.' : '';
+  }
   REP.prochain = (c) => {
     const b = B(),
       M = NEO.M,
@@ -10823,22 +10997,25 @@
         ) +
         ', ' +
         P(Math.abs(x.o.montant)) +
-        (x.o.prevu ? ' (prévu le ' + b.fj(x.o.prevu) + ')' : ''),
+        (x.o.prevu ? ' (prévu ' + (x.o.prevu === M.today ? "aujourd'hui" : 'le ' + b.fj(x.o.prevu)) + ')' : ''),
+      // ce qui est prévu aujourd'hui n'est pas en retard : la banque a encore la journée pour le passer
+      duJour = Q1.length > 0 && Q1.every((x) => x.o.prevu === M.today),
+      enTout = duJour ? "prévus aujourd'hui, pas encore passés : " : "en retard, qui peuvent passer d'un jour à l'autre : ",
+      enUn = duJour ? "prévu aujourd'hui, pas encore passé : " : "en retard, qui peut passer d'un jour à l'autre : ",
+      nomme = duJour ? (x) => dit1(x).replace(" (prévu aujourd'hui)", '') : dit1,
       tard = Q1.length
-        ? R.length && !per.jour
-          ? 'Dont ' +
-            (Q1.length > 1
-              ? Q1.length + " en retard, qui peuvent passer d'un jour à l'autre : "
-              : "un en retard, qui peut passer d'un jour à l'autre : ") +
-            b.etListe(Q1.slice(0, 3).map(dit1)) +
-            (Q1.length > 3 ? '…' : '') +
-            '.'
-          : (Q1.length > 1
-              ? Q1.length + " paiements en retard peuvent aussi passer d'un jour à l'autre : "
-              : "Un paiement en retard peut aussi passer d'un jour à l'autre : ") +
-            b.etListe(Q1.slice(0, 3).map(dit1)) +
-            (Q1.length > 3 ? '…' : '') +
-            '.'
+        ? (R.length && !per.jour
+            ? 'Dont ' + (Q1.length > 1 ? Q1.length + ' ' + enTout : 'un ' + enUn)
+            : Q1.length > 1
+              ? Q1.length +
+                (duJour
+                  ? " paiements prévus aujourd'hui peuvent aussi passer : "
+                  : " paiements en retard peuvent aussi passer d'un jour à l'autre : ")
+              : duJour
+                ? "Un paiement prévu aujourd'hui peut aussi passer : "
+                : "Un paiement en retard peut aussi passer d'un jour à l'autre : ") +
+          b.etListe(Q1.map(nomme), 3) +
+          '.'
         : '';
     // « cet abonnement la semaine prochaine ? », quand celui d'avant n'est pas encore passé
     const Qe =
@@ -10994,6 +11171,7 @@
         per || R.length < 2 || c.ents.length
           ? [
               detail ? 'Le détail : ' + e(detail) + '.' : '',
+              nouveaux(c, R),
               tard,
               encore,
               flou(Q2),
@@ -11570,9 +11748,7 @@
   function avanceA(per) {
     const b = B(),
       x = b.payesPour(NEO.M, lesMois(per.a.slice(0, 7), per.b.slice(0, 7))).avance[0];
-    return x
-      ? ['Ta paye ' + b.deMois(x.mois) + ' est déjà arrivée, le ' + b.fj(x.o.date) + ' : ' + P(x.o.montant) + '. Je ne la compte pas ici.']
-      : [];
+    return x ? ['Ta paye est déjà arrivée, en avance, le ' + b.fj(x.o.date) + ' : ' + P(x.o.montant) + '. Je ne la compte pas ici.'] : [];
   }
   function payesA(c, per, V, L) {
     const b = B(),
@@ -12293,23 +12469,20 @@
       N = b.sum(G, (g) => g.L.length),
       dans = new Set([].concat(...R.map((a) => a.L))),
       // chez les mêmes, mais ce n'est pas l'abonnement : on le dit plutôt que de le cacher
-      RC = new Set(M.rec.map((r) => r.cat).filter((k) => k !== 'Frais bancaires')),
+      RC = new Set(M.fixes.map((r) => r.cat).filter((k) => k !== 'Frais bancaires')),
       X = [...W].filter((x) => x.v < 0 && RC.has(x.cat) && !dans.has(x)),
       an = G.filter((g) => g.a.an),
+      FX = M.fixes, // celles de tes relevés, et celles qui viennent de commencer
+      FP = b.postesFixes(M, p.b.slice(0, 7)), // et celles qui auront commencé avant la fin de la période
+      deFX = (o) => /^(?:fixe|prevu|echeance)$/.test(o.type) && FP.includes(o.pour || (o.e ? b.posteDue(M, o.e) : '') || o.cat),
       suite = p.b > M.today && !/^depuis /.test(p.nom),
       V =
         suite && !M.aveugle
-          ? dus(avec(c, {ents: [], mots: [], per: []}), T.auj + 1, Math.min(T.N - 1, T.idx(p.b))).filter(
-              (x) => x.o.type === 'fixe' && M.rec.some((r) => r.cat === x.o.cat)
-            )
+          ? dus(avec(c, {ents: [], mots: [], per: []}), T.auj + 1, Math.min(T.N - 1, T.idx(p.b))).filter((x) => deFX(x.o))
           : [],
       v = b.r2(b.sum(V, (x) => Math.abs(x.o.montant))),
       nx =
-        suite && !V.length && !M.aveugle
-          ? dus(avec(c, {ents: [], mots: [], per: []}), T.auj + 1, T.auj + 45).find(
-              (x) => x.o.type === 'fixe' && M.rec.some((r) => r.cat === x.o.cat)
-            )
-          : null,
+        suite && !V.length && !M.aveugle ? dus(avec(c, {ents: [], mots: [], per: []}), T.auj + 1, T.auj + 45).find((x) => deFX(x.o)) : null,
       // combien de mois entiers dans la période : de quoi donner une moyenne
       pleins = p.mois || p.an ? lesMois(p.a.slice(0, 7), p.b.slice(0, 7)).filter((m) => m < M.cur && m > M.months[0]) : [],
       // « mois par mois » : la même somme, un mois après l'autre
@@ -12350,8 +12523,10 @@
           ? ' Encore <b>' +
             P(v) +
             '</b> à venir : ' +
-            b.etListe(V.slice(0, 3).map((x) => nomX(x.o) + ', ' + P(Math.abs(x.o.montant)))) +
-            (V.length > 3 ? '…' : '') +
+            b.etListe(
+              V.map((x) => nomX(x.o) + ' (' + P(Math.abs(x.o.montant)) + ')'),
+              3
+            ) +
             '.'
           : nx && N
             ? " Plus aucun d'ici le " + b.fj(p.glisse ? M.cur + '-' + p2(b.dim(M.cur)) : p.b) + '.'
@@ -12374,7 +12549,8 @@
               : '')
           : '',
         an.length ? 'Dedans, payé une fois par an : ' + b.etListe(an.map((g) => e(g.a.nom) + ', ' + P(g.v))) + '.' : '',
-        "Aujourd'hui, tu en as " + M.rec.length + ' en cours : ' + P(b.sum(M.rec, (r) => r.montant)) + ' par mois.',
+        nouveaux({ents: [{t: 'cat', v: FP, abos: true}]}, V),
+        "Aujourd'hui, tu en as " + FX.length + ' en cours : ' + P(b.sum(FX, (r) => r.montant)) + ' par mois.',
         X.length
           ? 'Chez les mêmes, en dehors de ces abonnements : ' +
             b.etListe(X.slice(0, 3).map((x) => e(NEO.joli(x.o)) + ', ' + P(-x.v) + ' le ' + b.fj(x.date))) +
@@ -12430,7 +12606,7 @@
     if (parM && NEO.abos) return abosPasses(c, der12(), true);
     const b = B(),
       M = NEO.M,
-      L = M.rec.slice().sort((x, y) => y.montant - x.montant),
+      L = M.fixes.slice().sort((x, y) => y.montant - x.montant),
       t = b.sum(L, (r) => r.montant),
       nomR = (r) =>
         e(
@@ -12449,9 +12625,7 @@
       pv = L.filter((r) => r.statut === 'pas vu'),
       // ceux qui ne sont pas encore commencés : sans eux, la somme d'aujourd'hui trompe
       F = (M.D.enveloppes || [])
-        .filter(
-          (x) => x.type === 'fixe' && x.debut && b.n(x.budget) > 0 && NEO.contrats.liste().some((y) => y.des && y.cat === x.categorie)
-        )
+        .filter((x) => x.type === 'fixe' && x.debut && b.n(x.budget) > 0 && String(x.debut).slice(0, 7) > M.cur)
         .sort((x, y) => (x.debut < y.debut ? -1 : 1)),
       bientot = b.sum(F, (x) => b.n(x.budget));
     return {
@@ -12505,7 +12679,11 @@
               ', ' +
               (x.o.retard && x.o.prevu ? 'prévu le ' + b.fj(x.o.prevu) + ', pas encore passé' : 'le ' + b.fj(NEO.T.date(x.i))) +
               '.'
-            : '')(dus(avec(c, {ents: [], mots: [], per: []}), NEO.T.auj + 1, NEO.T.auj + 40).find((x) => x.o.type === 'fixe'))
+            : '')(
+          dus(avec(c, {ents: [], mots: [], per: []}), NEO.T.auj + 1, NEO.T.auj + 40).find(
+            (x) => /^(?:fixe|prevu|echeance)$/.test(x.o.type) && L.some((r) => r.cat === (x.o.pour || x.o.cat))
+          )
+        )
       ],
       graph: {
         t: 'rang',
@@ -12513,9 +12691,18 @@
           nom: r.libelle,
           v: r.montant,
           pc: r.montant / L[0].montant,
-          dit: P(r.montant) + (r.statut === 'payé' ? ', payé' : r.statut === 'attendu' ? ', à venir' : ', pas vu'),
+          dit:
+            P(r.montant) +
+            (r.statut === 'payé'
+              ? ', payé'
+              : r.statut === 'attendu'
+                ? ', à venir'
+                : r.statut === 'imminent'
+                  ? ', pas encore passé'
+                  : ', pas vu'),
           mal: r.statut === 'pas vu',
-          abo: M.rec.indexOf(r)
+          abo: r.annonce ? undefined : M.rec.indexOf(r),
+          act: r.annonce ? () => NEO.ficheAbonnement(r) : undefined
         }))
       },
       ops: [],
@@ -12926,19 +13113,37 @@
       M = NEO.M,
       T = NEO.T,
       per = c.per[0] || toutPer(),
-      [i0, i1] = plageJ(per),
+      [du, i1] = plageJ(per),
+      i0 = Math.max(du, M.ops.length ? T.idx(M.ops[0].date) : T.auj), // avant ta première opération connue, je ne sais rien
       // rien de nommé : tes jours sans aucune dépense ; un poste ou une enseigne : tes jours sans lui
       un = c.ents.length > 0,
-      Q = un ? filtrer(avec(c, {m: 'depense', per: []}), null) : NEO.base(M).L.filter((x) => x.k === 'depense'),
+      Q = un ? filtrer(avec(c, {m: 'depense', per: []}), null) : NEO.base(M).L.filter((x) => b.estSortie(x.v, x.cat)),
       J = new Set(Q.filter((x) => x.v < 0).map((x) => x.j - T.d0)),
+      // aujourd'hui n'est pas fini : il ne compte que si tu as déjà payé
+      encours = i1 >= T.auj && !J.has(T.auj),
+      fin = encours ? T.auj - 1 : i1,
       nom = un
         ? (c.ents.every((x) => x.t === 'cat') ? 'sans dépense ' : 'sans rien payer ') + sujet(avec(c, {m: 'depense', per: []}))
         : 'sans dépense',
-      record = un && /\b(?:plus longue?|record|serie|longtemps|d affilee|de suite)\b/.test(c.s0 || ''),
-      S = suitesDe(i0, i1, (i) => !J.has(i)),
-      n = i1 - i0 + 1;
+      record = /\b(?:plus longue?|record|serie|longtemps|d affilee|de suite)\b/.test(c.s0 || ''),
+      S = suitesDe(i0, fin, (i) => !J.has(i)),
+      n = fin - i0 + 1;
     let k = T.vu;
     while (k >= 0 && !J.has(k)) k--;
+    const suite = T.auj - 1 - k; // les jours finis depuis le dernier paiement
+    if (n < 1)
+      return {
+        gros: 0,
+        phrase:
+          "<b>Rien n'est sorti de ton compte aujourd'hui</b>" +
+          (un ? ' ' + sujet(avec(c, {m: 'depense', per: []})) : '') +
+          ", pour l'instant.",
+        notes: [suite > 0 ? 'Avant ça : ' + b.plural(suite, 'jour') + ' de suite ' + nom + '.' : ''].filter(Boolean),
+        ops: [],
+        suites: [['Ce mois-ci', avec(c, {per: [mPer(M.cur)]})]],
+        n: 1,
+        jours: true
+      };
     const serie = b.plural(S.best[0], 'jour') + ', à partir du ' + b.fj(T.date(S.best[1])) + ' ' + T.date(S.best[1]).slice(0, 4) + '.',
       total =
         '<b>' + b.plural(S.tot, 'jour') + ' ' + nom + '</b> ' + nomPer(per) + ', soit ' + Math.round((S.tot / n) * 100) + ' % des jours.';
@@ -12950,11 +13155,13 @@
         // une période finie ne dit rien d'aujourd'hui
         M.vieux || per.b < M.today
           ? ''
-          : T.auj - k > 0
-            ? 'En ce moment : ' + b.plural(T.auj - k, 'jour') + ' de suite' + (un && k >= 0 ? ', depuis le ' + b.fj(T.date(k)) : '') + '.'
-            : un
+          : k >= T.auj
+            ? un
               ? "Le dernier, c'est aujourd'hui."
               : "Tu as dépensé aujourd'hui."
+            : (suite > 0
+                ? 'En ce moment : ' + b.plural(suite, 'jour') + ' de suite' + (un && k >= 0 ? ', depuis le ' + b.fj(T.date(k)) : '') + '. '
+                : '') + "Aujourd'hui n'est pas fini, il n'est pas compté."
       ],
       ops: un
         ? Q.filter((x) => x.v < 0)
@@ -13743,6 +13950,16 @@
     }
     return N.concat('Je me fie au nom du magasin.' + tout);
   }
+  // avant tes relevés, « rien vu » ne veut pas dire « rien dépensé » : la réponse le dit
+  const avantTout = (c) => ({
+      gros: 0,
+      phrase:
+        "Je n'ai aucune opération " + c.per.map(nomPer).join(' ni ') + '. Tes relevés commencent en ' + B().fml(NEO.M.months[0]) + '.',
+      ops: [],
+      n: 0,
+      suites: [['Depuis le début', avec(c, {per: [toutPer()]})]]
+    }),
+    tropVieux = (c) => c.per.length > 0 && c.per.every((p) => p && p.b && p.b < NEO.M.months[0] + '-01');
   function repondre(c) {
     if (!c) return null;
     c = elargir(c);
@@ -13758,6 +13975,7 @@
             : (REP[c.m] || REP.depense)(c);
       const inc = inconnue(c);
       if (inc) R = sansNouvelles(c, inc);
+      if (R && !R.gros && !(R.ops || []).length && !ailleurs(c) && tropVieux(c)) R = avantTout(c);
     } catch (x) {
       console.error('cerveau ' + c.m, x);
       return null;

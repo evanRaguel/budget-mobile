@@ -184,11 +184,10 @@
       (paye ? '<br>Ta paye arrive : ' + P(-paye.montant, {rond: 1}) + '.' : '') +
       (dus.length
         ? (paye ? ' Et : ' : '<br>Ce jour-là : ') +
-          dus
-            .slice(0, 2)
-            .map((o) => nom(o) + ' ' + P(o.montant))
-            .join(', ') +
-          (dus.length > 2 ? '…' : '') +
+          B().etListe(
+            dus.map((o) => nom(o) + ' ' + P(o.montant)),
+            2
+          ) +
           '.'
         : '') +
       '</p>'

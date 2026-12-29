@@ -203,7 +203,7 @@
         n: x.nom || x.titre,
         gros: x.E && x.E.fini ? "C'est fait" : x.gainDu > 0 ? '+' + P(x.gainDu, {rond: 1}) : 'À faire',
         v: null,
-        s: f && f >= M.today && B().diffDays(M.today, f) < 60 ? 'avant le ' + B().fj(f) + ', ' + quand(f) : pr ? pr.t || '' : '',
+        s: f && f >= M.today && B().diffDays(M.today, f) < 60 ? "jusqu'au " + B().fj(f) + ', ' + quand(f) : pr ? pr.t || '' : '',
         c: '#ffd36a',
         go: () => NEO.fichePiste(p.v)
       };

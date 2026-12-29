@@ -86,11 +86,7 @@
   const pasVu = (M) => "Je n'en sais rien : " + M.muet + '.';
   // la veille de la paye qui suit un jour donné : c'est là que le compte est au plus bas
   // les pistes d'argent : la même lecture que la rue des gains et le plan d'attaque
-  const limiteP = (p) =>
-      [p.fin]
-        .concat(p.E.L.filter((x) => !x.fait).map((x) => x.limite))
-        .filter(Boolean)
-        .sort()[0] || null,
+  const limiteP = (p) => window.PISTES.limite(p),
     dureeP = (m) => (m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : '') : m + ' min'),
     chanceP = (p) => (NEO.tresor ? NEO.tresor.chances(p.cert) : Math.round(p.cert * 10) + ' chances sur 10'),
     gainP = (p) => (p.inconnu ? 'à demander' : P0(p.gain)),
@@ -670,7 +666,7 @@
     'Prélèvement attendu, pas venu',
     'Chaque prélèvement mensuel, 5 jours après sa date habituelle.',
     (c) => {
-      const L = c.M.rec.filter((r) => r.statut === 'pas vu' && r.expected && c.j(r.expected) <= -5);
+      const L = c.M.fixes.filter((r) => r.statut === 'pas vu' && r.expected && c.j(r.expected) <= -5);
       if (c.M.vieux) return {calme: pasVu(c.M)};
       if (!L.length) return {calme: 'Tous ceux ' + c.b.deMois(c.M.cur) + ' sont passés ou pas encore dus.'};
       return L.map((r) => ({
@@ -681,7 +677,7 @@
         j: 6,
         sur: 0.6,
         cle: r.expected + r.libelle,
-        actions: [['Voir ses paiements', 'vabo', 'k', String(c.M.rec.indexOf(r))]]
+        actions: [['Voir ses paiements', 'vabo', 'k', String(c.M.fixes.indexOf(r))]]
       }));
     },
     (c) => {
@@ -1413,7 +1409,7 @@
     const s0 = net(t),
       apres = (/^(?:après|une fois|dès)[^:]*(?=:\s)/i.exec(s0) || [''])[0].trim(),
       // « Fin janvier : … » annonce une date, « Finir janvier… : » dit déjà quoi faire
-      s = s0.replace(/^(?:(?:avant|printemps|début|fin|après|une fois|dès)(?=\s)|mi-|à la|jusqu)[^:]*:\s*/i, ''),
+      s = s0.replace(/^(?:(?:avant|printemps|début|fin|après|une fois|dès|au plus tard)(?=\s)|mi-|à la|jusqu)[^:]*:\s*/i, ''),
       si = /^si /i.test(s) ? Math.max(0, s.indexOf(', ') + 2) : 0,
       k0 = s.slice(si).search(/ : |\. |, | > /),
       k = k0 < 0 ? -1 : k0 + si,
@@ -1502,7 +1498,7 @@
         titre:
           (T1.length > 2 ? T1.length + ' pistes' : nom(T1)) +
           ' : ' +
-          (j > 1 ? 'avant le ' + c.b.fj(x.d) : j ? "jusqu'à demain" : "dernier jour aujourd'hui") +
+          (j > 1 ? "jusqu'au " + c.b.fj(x.d) : j ? "jusqu'à demain" : "dernier jour aujourd'hui") +
           (apres.length ? ', puis ' + (apres.length > 1 ? apres.length + ' autres' : 'une autre') : ''),
         phrase:
           (jeu ? P0(jeu) + ' en jeu. ' : '') +
@@ -1517,7 +1513,7 @@
         j: c.j(x.d) - 7,
         sur: v ? a / v : 0.5,
         cle: V1.map((y) => y.p.id + y.d).join(),
-        cles: V1.slice(0, 6).map((y) => [e(y.p.nom), gainP(y.p), 'avant le ' + c.b.fj(y.d), c.j(y.d) <= 5 ? 'n-alerte' : '']),
+        cles: V1.slice(0, 6).map((y) => [e(y.p.nom), gainP(y.p), "jusqu'au " + c.b.fj(y.d), c.j(y.d) <= 5 ? 'n-alerte' : '']),
         actions: [fichePi(x.p), ['Voir ma route jour par jour', 'g-voir', 'k', 'attaque']]
       };
     },
@@ -1631,7 +1627,7 @@
     (c.M.D.echeances || []).forEach((x) => {
       if (x.type === 'dette') L.push(...NEO.plat(x.beneficiaire).split(' '));
     });
-    c.M.rec.forEach((r) => L.push(...NEO.plat(r.cat).split(' ')));
+    c.M.fixes.forEach((r) => L.push(...NEO.plat(r.cat).split(' ')));
     return L.some((w) => w.length > 3 && t.includes(w));
   };
   // le sujet d'une note est à la fin de son nom (« a-2026-12-23-paye »). Un veilleur vient de le dire, pour la même date : une seule fois suffit
@@ -1868,14 +1864,16 @@
   veille(
     'jourcher',
     'Ton jour le plus cher',
-    'La moyenne de chaque jour de la semaine sur un an.',
+    'Ce que tes achats te coûtent en moyenne chaque jour de la semaine, sur les 12 derniers mois.',
     (c) => {
-      const S = semaine(c, c.b.addDays(c.M.today, -364), c.M.today),
+      const T = c.b.semaineType(c.M),
+        S = T.moy,
         o = [0, 1, 2, 3, 4, 5, 6].sort((x, y) => S[y] - S[x]),
         moy = S.reduce((x, y) => x + y, 0) / 7,
         wd = c.b.wd(c.M.today),
         dit = 'le ' + c.b.JOURSL[o[0]] + ', ' + P(S[o[0]]) + ' en moyenne';
-      if (S[o[0]] < moy * 1.25 || (wd !== o[0] && (wd + 1) % 7 !== o[0])) return {calme: "C'est " + dit + '.'};
+      if (!T.net || (wd !== o[0] && (wd + 1) % 7 !== o[0]))
+        return {calme: "C'est " + dit + (T.net ? '.' : ', mais aucun jour ne se détache vraiment.')};
       return {
         niveau: 'info',
         titre: (wd === o[0] ? "Aujourd'hui, " : 'Demain, ') + c.b.JOURSL[o[0]] + ' : ton jour le plus cher',
@@ -1888,7 +1886,7 @@
       };
     },
     (c) => {
-      const a = semaine(c, c.b.addDays(c.M.today, -364), c.M.today),
+      const a = c.b.semaineType(c.M).moy,
         z = semaine(c, c.b.addDays(c.M.today, -728), c.b.addDays(c.M.today, -365)),
         t = [0, 1, 2, 3, 4, 5, 6].sort((x, y) => a[y] - a[x])[0],
         r = [0, 1, 2, 3, 4, 5, 6].sort((x, y) => z[y] - z[x]).indexOf(t) + 1;
@@ -1905,17 +1903,7 @@
       N = [0, 0, 0, 0, 0, 0, 0];
     for (let j = num(a); j <= num(z); j++) N[(j + 4) % 7]++;
     c.X.L.forEach((x) => {
-      if (
-        x.date >= a &&
-        x.date <= z &&
-        x.k !== 'revenu' &&
-        x.k !== 'pret' &&
-        x.k !== 'epargne_in' &&
-        x.k !== 'epargne_out' &&
-        x.k !== 'dette' &&
-        x.k !== 'projet'
-      )
-        S[x.wd] -= x.v;
+      if (x.date >= a && x.date <= z && c.b.dansLaSemaine(x.k, x.grp)) S[x.wd] -= x.v;
     });
     return S.map((v, k) => v / Math.max(1, N[k]));
   }
@@ -2430,7 +2418,7 @@
       tout = true;
       NEO.salir('maintenant');
     },
-    vabo: (b) => NEO.ficheAbonnement(NEO.M.rec[+b.dataset.k]),
+    vabo: (b) => NEO.ficheAbonnement(NEO.M.fixes[+b.dataset.k]),
     'v-masquer': (b) => {
       const H = masques();
       H[b.dataset.id] = NEO.M.today;

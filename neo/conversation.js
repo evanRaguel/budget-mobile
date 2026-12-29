@@ -190,8 +190,7 @@
   }
   const tps = (at) => Date.parse(at) || 0,
     jourDe = (at) => new Intl.DateTimeFormat('en-CA', {timeZone: B().TZ}).format(new Date(tps(at))),
-    heureDe = (at) =>
-      new Date(tps(at)).toLocaleTimeString('fr-FR', {hour: 'numeric', minute: '2-digit', timeZone: B().TZ}).replace(':', ' h '),
+    heureDe = (at) => B().quelleHeure(tps(at)),
     jourDit = (j) => {
       const M = NEO.M,
         b = B();
@@ -243,7 +242,7 @@
       /(?:^| )(?:(?:la|ta|cette|ma) (?:page|appli|application) (?:est|elle est|c est) (?:bien |vraiment |toujours )?(?:a jour|fiable|juste|exacte?)|(?:t|tu) (?:n )?as? (?:pas |bien |deja )(?:encore |toujours )?(?:vu|pris|compte|note|recu)|(?:je|j|on|il|elle|ca|faut) (?:peux|peut|pourrais|pourrait|vais|va|dois|doit|devrais|devrait)|(?:je|j|on|a|ont|ai|as|est|ca|qui|quoi|me|m|te) (?:change|corrige|modifie|ajoute|enleve|retire)|(?:paye|paie|payer|payee?|coute|resilier|resilie|arreter|arrete|garder|garde|prelevement|abonnement|pour|chez|de) claude(?: [a-z]+)?|(?:t|tu) es (?:bien |vraiment )?(?:sure?|certain) (?:de|des|du)) /g,
     // ce que ton appareil sait dire de ton compte : ces réponses-là partent tout de suite, même si ta phrase n'a rien d'une question
     SU =
-      /^(?:abos|achatquand|acheter|allure|atteindre|avale|avantapres|baissesolde|bienpaye|bilan|capacite|ceci|comparer|conseil|contrats|cote|credit|creux|decouvert|demarches|dernier|dettes|doit|ecart|endettement|enroute|enveloppe|epargne|espace|etat|fiche|finsmois|gagner|heurebanque|heures|limite|limites|louche|manque|mesure|mieux|mission|moyenne|negocier|normal|noter|pasencore|passe|paye|payemois|moischer|pasdroit|papiers|payer|piste|plusbas|primes|prochain|progres|record|recu|refus|repete|reste|riche|savoir|si|smicheure|solde|souszero|suppose|tenir|top|trouver|viser|vivre|vol)$/,
+      /^(?:abos|achatquand|acheter|allure|atteindre|avale|avantapres|baissesolde|bienpaye|bilan|capacite|ceci|comparer|conseil|contrats|cote|credit|creux|decouvert|demarches|dernier|dettes|doit|ecart|endettement|enroute|enveloppe|epargne|espace|etat|fiche|finsmois|gagner|heurebanque|heures|limite|limites|louche|manque|mesure|mieux|mission|moyenne|negocier|normal|noter|pasencore|passe|paye|payemois|moischer|pasdroit|papiers|payer|piste|plusbas|primes|prochain|progres|record|recu|refus|repete|reste|riche|savoir|semainepaye|si|smicheure|solde|souszero|suppose|tenir|top|trouver|viser|vivre|vol)$/,
     // « ok », « c'est fait », « merci » : c'est à Claude que tu réponds, pas à ta banque
     REPLIQUE =
       /^(?:ok|okok|okay|d accord|dac|oui|non|merci|super|parfait|nickel|top|cool|genial|bravo|go|vas y|vazi|allez|c est bon|c est fait|c est ca|fait|ca marche|tres bien|bien|compris|entendu|je vois|attends|attend|stop|continue)(?: |$)/;

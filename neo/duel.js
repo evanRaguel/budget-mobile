@@ -225,7 +225,7 @@
           return b.payesPour(NEO.M, L).hors.find((x) => x.o.date >= p.a && x.o.date <= p.b);
         })
         .find(Boolean);
-    return h ? ' Dedans, ta paye ' + b.deMois(h.mois) + ', arrivée en avance le ' + b.fj(h.o.date) + '.' : '';
+    return h ? ' Dedans, ta paye arrivée en avance le ' + b.fj(h.o.date) + '.' : '';
   }
   function phrase(R) {
     const quoi = R.r === 'recu' ? 'reçu' : 'dépensé',

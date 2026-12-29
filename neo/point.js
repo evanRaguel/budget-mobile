@@ -179,11 +179,10 @@
     // 6. l'argent à aller chercher : la date limite la plus proche
     const PI = window.PISTES;
     if (PI) {
-      const lim = (q) =>
-          [q.fin]
-            .concat(q.E.L.filter((x) => !x.fait).map((x) => x.limite))
-            .filter((d) => d && d >= M.today)
-            .sort()[0],
+      const lim = (q) => {
+          const d = PI.limite(q);
+          return d && d >= M.today ? d : null;
+        },
         Q = PI.liste(M, T)
           .filter((q) => /^(faire|encours)$/.test(q.statut) && q.gain > 0)
           .map((q) => ({q, d: lim(q)}));
@@ -195,7 +194,7 @@
             b.eur0(u.q.gain) +
             ' avec ' +
             net(u.q.nom) +
-            ', avant le ' +
+            ", jusqu'au " +
             b.fj(u.d) +
             '. Compte ' +
             b.plural(u.q.E.minutes, 'minute') +

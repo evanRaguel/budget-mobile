@@ -72,10 +72,14 @@
       const d = J[x.j - j0];
       if (d) (d.L = d.L || []).push(x);
     });
+    // rien de choisi : un jour « où tu dépenses » est un jour où l'argent est sorti, projet et dette rendue compris, comme partout ailleurs
+    const E = F.etat(),
+      tout = !F.recu() && !E.ents.length && !E.mots.length;
     J.forEach((d) => {
       if (d.L) {
         d.v = F.val('per', d.L);
         d.n = F.nb('per', d.L);
+        d.plein = d.n > 0 || (tout && d.L.some((x) => B().estSortie(x.v, x.cat)));
       }
     });
     G.J = J;
@@ -527,14 +531,15 @@
 
   /* ---------- ce que le calendrier raconte ---------- */
   function rythme() {
-    // sur combien de jours ça arrive, dans la période choisie
+    // sur combien de jours ça arrive, dans la période choisie ; aujourd'hui n'est pas fini, il ne compte que si c'est déjà arrivé
     const p = F.etat().per[0],
       de = p ? Math.max(G.j0, H.num(p.a)) : G.j0,
-      a = p ? Math.min(G.j1, H.num(p.b)) : G.j1,
+      a0 = p ? Math.min(G.j1, H.num(p.b)) : G.j1,
+      a = a0 === H.num(NEO.M.today) && !(G.J[a0 - G.j0] || {}).plein ? a0 - 1 : a0,
       N = a - de + 1;
     if (N < 8) return null;
     let avec = 0;
-    for (let j = de; j <= a; j++) if (G.J[j - G.j0].n) avec++;
+    for (let j = de; j <= a; j++) if (G.J[j - G.j0].plein) avec++;
     const pc = Math.round((avec / N) * 100);
     return {de, a, N, avec, dit: pc < 1 && avec ? 'moins de 1 %' : pc + ' %'};
   }
@@ -556,7 +561,7 @@
       prendre = (o, n, j) => (!o || n > o.n ? {n, a: j - n + 1, b: j} : o);
     for (let j = de; j <= a; j++) {
       const d = G.J[j - G.j0];
-      if (d.n) {
+      if (d.plein) {
         c1++;
         c0 = 0;
         serie = prendre(serie, c1, j);

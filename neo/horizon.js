@@ -1157,7 +1157,7 @@
   /* ---------- tes abonnements : des camionnettes de livraison dans la rue ---------- */
   function garer(T) {
     const pp = {'payé': '#9fe8ff', 'attendu': '#ffd36a', 'pas vu': '#ff9d87'};
-    camions = T.M.rec
+    camions = T.M.fixes
       .slice()
       .sort((x, y) => y.montant - x.montant)
       .slice(0, 9)
@@ -1934,7 +1934,7 @@
     const t = Date.now(),
       A = window.ASTRES,
       lc = A.leverCoucher(t, GWADA.lat, GWADA.lon, GWADA.dec),
-      h = (x) => (x ? new Date(x - GWADA.dec).toISOString().slice(11, 16).replace(':', ' h ') : '—'),
+      h = (x) => (x ? B().quelleHeure(x) : '—'),
       l = A.lune(t, GWADA.lat, GWADA.lon),
       m = S.meteo;
     let pl = t;

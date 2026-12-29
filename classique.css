@@ -19,6 +19,7 @@
   --c6: #0a8a2a;
   --c7: #6b4fe0;
   --c8: #e04646;
+  --c0: #8a879c;
   --grid: #eceef1;
 }
 @media (prefers-color-scheme: dark) {
@@ -791,6 +792,16 @@ details > .in {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
+}
+/* deux listes côte à côte sur un téléphone : le mois ou la période choisie doit se lire en entier */
+.two select[id],
+#pl-cat {
+  padding-left: 11px;
+  padding-right: 27px;
+  background-position: right 6px center;
+  font-family: var(--titre);
+  font-stretch: 84%;
+  font-weight: 500;
 }
 .mini {
   font-size: 13px;

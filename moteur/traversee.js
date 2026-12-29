@@ -95,13 +95,14 @@
         const du = String(p.gainDu || '').slice(0, 7),
           m = du && du > m0 ? du : m0,
           // un gain de paye s'arrête avec le contrat, une habitude avec l'embauche ; un forfait changé reste changé
-          fin = p.fin
-            ? String(p.fin).slice(0, 7)
-            : p.groupe === 'rh' && finC
-              ? finC
-              : /^(?:telephone|abonnement)$/.test(p.groupe) || !T.hireM
-                ? T.months[T.months.length - 1]
-                : b.prevM(T.hireM),
+          fin =
+            p.fin && !p.mois // la fin d'une offre n'arrête pas ce qu'elle rapporte ensuite chaque mois
+              ? String(p.fin).slice(0, 7)
+              : p.groupe === 'rh' && finC
+                ? finC
+                : /^(?:telephone|abonnement)$/.test(p.groupe) || !T.hireM
+                  ? T.months[T.months.length - 1]
+                  : b.prevM(T.hireM),
           i = T.months.indexOf(m),
           z = T.months.indexOf(fin) < 0 ? T.months.length - 1 : T.months.indexOf(fin),
           n = Math.max(0, z - i + 1);

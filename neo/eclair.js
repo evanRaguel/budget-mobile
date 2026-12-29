@@ -22,7 +22,9 @@ window.ECLAIR = (() => {
       new Date()
     );
   const enToutesLettres = () => {
-    const t = new Date().toLocaleDateString('fr-FR', {timeZone: 'America/Guadeloupe', weekday: 'long', day: 'numeric', month: 'long'});
+    const t = new Date()
+      .toLocaleDateString('fr-FR', {timeZone: 'America/Guadeloupe', weekday: 'long', day: 'numeric', month: 'long'})
+      .replace(/ 1 /, ' 1er ');
     return t.charAt(0).toUpperCase() + t.slice(1);
   };
   // un ciel et une rue simples, aux couleurs de l'heure, quand aucune photo ne peut servir

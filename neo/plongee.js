@@ -1365,7 +1365,7 @@
           ['Déjà payé', P(tot, {rond: 1}), L.length ? b.plural(L.length, 'fois', 'fois') + ' depuis ' + b.fml(L[0].date.slice(0, 7)) : ''],
           [
             'Ce mois-ci',
-            r.statut === 'payé' ? 'Payé' : r.statut === 'attendu' ? 'Attendu' : 'Pas vu',
+            r.statut === 'payé' ? 'Payé' : r.statut === 'attendu' ? 'Attendu' : r.statut === 'imminent' ? 'Pas encore passé' : 'Pas vu',
             r.paid ? 'le ' + b.fj(r.paid.date) : r.expected ? 'attendu le ' + b.fj(r.expected) : '',
             r.statut === 'pas vu' ? 'n-alerte' : ''
           ],
@@ -1533,9 +1533,9 @@
       i = NEO.info,
       g = M.D.generated_at ? new Date(M.D.generated_at) : null,
       h = (d) =>
-        d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long', timeZone: b.TZ}) +
+        d.toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long', timeZone: b.TZ}).replace(/ 1 /, ' 1er ') +
         ' à ' +
-        d.toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit', timeZone: b.TZ}).replace(':', ' h '),
+        b.quelleHeure(d),
       A = M.audit,
       bq = b.BANQ && b.BANQ.etat,
       vieilles = g && Date.now() - g > 26 * 3600e3, // ton agent passe toutes les heures : plus d'un jour, il est arrêté

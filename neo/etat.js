@@ -2361,7 +2361,7 @@
       L.push({
         t: x.s.t,
         d: x.p.inconnu ? NEO.tresor.TEMPS(x.min) : P0(x.p.gain),
-        s: x.p.nom + ', ' + NEO.tresor.TEMPS(x.min) + (lim ? ', avant le ' + b.fj(lim) : ''),
+        s: x.p.nom + ', ' + NEO.tresor.TEMPS(x.min) + (lim ? ", jusqu'au " + b.fj(lim) : ''),
         lim,
         gain: x.p.attendu || 0,
         act: 'fp-fiche',
@@ -3031,7 +3031,7 @@
           ? (vus[0] || {}).dit || ''
           : c.ton === 'sens'
             ? deja
-              ? 'Ta paye ' + b.deMois(deja.mois) + ', arrivée le ' + b.fj(deja.o.date) + ', est déjà dedans : ' + P(deja.o.montant) + '.'
+              ? 'Ta paye arrivée en avance le ' + b.fj(deja.o.date) + ' est déjà dedans : ' + P(deja.o.montant) + '.'
               : ''
             : q3.dit || q3.place
       ];
@@ -3295,7 +3295,7 @@
     const b = B(),
       m = M(),
       d = new Date(),
-      h = d.toLocaleTimeString('fr-FR', {timeZone: b.TZ, hour: 'numeric', minute: '2-digit'}).replace(':', ' h ');
+      h = b.quelleHeure(d);
     return {
       gros: 0,
       phrase: 'On est le <b>' + b.fjj(m.today) + ' ' + m.today.slice(0, 4) + '</b>, il est ' + e(h) + '.',
@@ -3493,7 +3493,7 @@
         lim.length
           ? 'À ne pas laisser passer : ' +
             e(lim[0].p.nom) +
-            (lim[0].d === m.today ? ", dernier jour aujourd'hui" : ', avant le ' + b.fj(lim[0].d)) +
+            (lim[0].d === m.today ? ", dernier jour aujourd'hui" : ", jusqu'au " + b.fj(lim[0].d)) +
             (lim[0].p.inconnu ? '' : ' (' + P0(lim[0].p.gain) + ')') +
             (lim.length > 1 ? ', et ' + b.plural(lim.length - 1, 'autre date limite', 'autres dates limites') : '') +
             '.'
@@ -3605,7 +3605,7 @@
             '.'
           : "Aucune dépense hors de l'ordinaire sur tes 6 derniers mois complets.",
       notes: [
-        "Hors de l'ordinaire : au moins 60 €, et trois fois plus que d'habitude dans le même poste. Je ne les compte pas dans ton rythme habituel."
+        "Hors de l'ordinaire : au moins 60 €, et trois fois plus que d'habitude dans le même poste. Je les compte dans ton rythme habituel, pas dans ton « mois sans gros achat »."
       ],
       ops,
       suites: [['Mes plus grosses dépenses', C.comprendre('mes plus grosses dépenses sur un an', null, {})]].concat(
