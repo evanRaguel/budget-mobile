@@ -2,11 +2,11 @@
    Une nouvelle version s'installe en entier derrière (tous les fichiers ou aucun), puis remplace l'ancienne d'un coup : jamais deux versions mélangées.
    Seuls les fichiers qui ont changé sont téléchargés, et chacun est vérifié par son empreinte avant d'être gardé.
    Tes chiffres ne passent pas par ici : la page les lit elle-même dans ton dépôt privé. */
-const V = 47,
+const V = 48,
   C = 'budget-v' + V;
 // chaque fichier et le début de son SHA-256, écrits par tools/empreintes.py avant chaque mise en ligne
 const BASE = {
-  'index.html': '216c73a53f4f',
+  'index.html': '27bf5def2cdb',
   'classique.html': '7b2b9336a30f',
   'classique.css': '6e8e6bc47d06',
   'qr.js': 'b12c262c0a68',
@@ -25,7 +25,7 @@ const BASE = {
   'moteur/appels.js': '7823069632f8',
   'moteur/mesures.js': '60eddbaab738',
   'moteur/fil.js': 'cd99bd9c813c',
-  'neo/neo.css': 'c4b6ede67dbb',
+  'neo/neo.css': 'c72d7c6b1c91',
   'neo/recits.css': '35002bc2f07f',
   'neo/gestes.css': 'd3fc3fed4f90',
   'neo/eclair.js': 'abaf01d63571',
@@ -36,7 +36,7 @@ const BASE = {
   'neo/coeur.js': '5b70daf8cd9c',
   'neo/base.js': 'dae2c06e8cf8',
   'neo/ville.js': 'c5043d49692c',
-  'neo/horizon.js': '353d26bf2f0d',
+  'neo/horizon.js': '7bb19c6e144c',
   'neo/plongee.js': 'e1ac60db956c',
   'neo/cerveau.js': 'bf2dd58e9e16',
   'neo/graphes.js': '1012a1715a44',
@@ -48,7 +48,7 @@ const BASE = {
   'neo/palette.js': '4ea4374e8369',
   'neo/epingles.js': 'cd0bee3dc273',
   'neo/jalons.js': '1bde35633512',
-  'neo/preuve.js': 'eb02ccf344f9',
+  'neo/preuve.js': '4587331e522e',
   'neo/visite.js': '33c8665439f6',
   'neo/mots.js': 'e39c9d990ea5',
   'neo/dernieres.js': '6efe14980dfd',

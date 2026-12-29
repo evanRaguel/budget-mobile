@@ -1095,7 +1095,7 @@ html.n-fige .n-date i {
   flex: 1;
   display: flex;
   border-radius: 32px;
-  background: rgba(16, 12, 36, 0.965); /* presque opaque : un flou refait à chaque image coûte cher à un téléphone */
+  background: #100c24; /* opaque : aucun mot ne se lit à travers, et un flou refait à chaque image coûterait cher à un téléphone */
   border: 1px solid var(--trait);
   padding: 4px;
   min-width: 0;
@@ -1153,6 +1153,31 @@ html.n-fige .n-date i {
   gap: 14px;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
+}
+/* sous chaque scène, la nuit se fond dans la couleur de la page : sinon un trait net traverse l'écran quand on descend */
+#m-maintenant,
+#m-explorer,
+#m-futur,
+#m-gagner,
+#m-agent {
+  background: linear-gradient(#0b0a1c, rgba(11, 10, 28, 0)) 0 0/100% 280px no-repeat;
+}
+/* sur un ordinateur, la colonne des cartes est plus étroite que l'écran : le fondu la déborde des deux côtés, sans élargir la page */
+@media (min-width: 900px) {
+  #m-maintenant,
+  #m-explorer,
+  #m-futur,
+  #m-gagner,
+  #m-agent {
+    background: none;
+    border-image: linear-gradient(#0b0a1c, rgba(11, 10, 28, 0) 280px) fill 0 / 0 / 0 100vw;
+  }
+}
+/* là, la scène d'Explorer est à côté des cartes, pas au-dessus */
+@media (min-width: 1100px) {
+  #m-explorer {
+    border-image: none;
+  }
 }
 .n-bloc {
   min-width: 0;
@@ -8514,6 +8539,11 @@ html.n-fige .n-depuis {
 .l-ciel {
   cursor: grab;
 }
+/* un ciel clair qui s'éteint passe par le violet du soir, jamais par un gris de fumée */
+.l-ciel::after {
+  height: 168px;
+  background: linear-gradient(180deg, rgba(58, 48, 134, 0), rgba(50, 41, 116, 0.5) 34%, rgba(30, 25, 72, 0.88) 66%, #0b0a1c 96%);
+}
 .l-ciel:active {
   cursor: grabbing;
 }
@@ -9100,6 +9130,10 @@ html.n-fige .n-depuis {
 }
 .tr-ciel {
   cursor: grab;
+}
+.tr-ciel::after {
+  height: 168px;
+  background: linear-gradient(180deg, rgba(96, 36, 104, 0), rgba(76, 32, 92, 0.52) 34%, rgba(38, 22, 66, 0.89) 66%, #0b0a1c 96%);
 }
 .tr-ciel:active {
   cursor: grabbing;
@@ -10121,7 +10155,7 @@ html.n-noir body {
   background: linear-gradient(180deg, #0b0a1c 0, #0b0a1c 68%, rgba(11, 10, 28, 0));
 }
 .n-cuir .n-onglets {
-  background: rgba(20, 17, 44, 0.965);
+  background: #14112c;
   border-color: rgba(206, 199, 240, 0.17);
 }
 #e-gagner {

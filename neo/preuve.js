@@ -100,7 +100,7 @@
       op: '+',
       sur: CALC,
       L: [
-        {nom: 'Sur ton compte', v: M.solde, sous: "aujourd'hui", f: F.solde},
+        {nom: 'Ce que tu as', v: M.solde, sous: dOu(M), f: F.solde},
         {
           nom: 'Déjà promis',
           v: -D.tot,
@@ -127,6 +127,19 @@
       source: "Tes prélèvements qui reviennent chaque mois, et les échéances que tu m'as données."
     };
   };
+  // ta banque affiche-t-elle un autre chiffre que ce que tu as vraiment ?
+  const autre = () => {
+    const M = NEO.M,
+      A = M.audit;
+    return !!(A && A.explique && Math.abs(A.banque - M.solde) > 0.004);
+  };
+  // le solde de ton appli, puis ce qu'elle n'a pas encore retiré : les deux chiffres que tu peux comparer toi-même
+  const dOu = (M) => {
+    if (!autre()) return "aujourd'hui";
+    const A = M.audit,
+      d = B().r2(A.banque - M.solde);
+    return d > 0 ? P(A.banque) + ' à ta banque, moins ' + P(d) + ' pas encore débités' : 'ta banque affiche ' + P(A.banque);
+  };
   F.solde = () => {
     const M = NEO.M,
       b = B(),
@@ -146,7 +159,14 @@
         ].concat(M.provisoire ? [{nom: 'Dépenses que tu as saisies', v: -M.provisoire, sous: 'pas encore vues par la banque'}] : []),
         source: "Ta banque ne m'a pas encore permis de tout recalculer."
       };
-    const L = M.ops.filter((o) => o.mois > A.baseMois);
+    // des paiements pas encore débités : je pars du chiffre que ton appli affiche, le calcul depuis ton relevé vient après
+    return autre() ? Object.assign(F.banque(), {plus: ['Refaire le calcul depuis ton relevé', F.releve]}) : F.releve();
+  };
+  F.releve = () => {
+    const M = NEO.M,
+      b = B(),
+      A = M.audit,
+      L = M.ops.filter((o) => o.mois > A.baseMois);
     return {
       nom: 'Sur ton compte',
       v: M.solde,
@@ -167,8 +187,7 @@
         ' au ' +
         date(A.date) +
         '.' +
-        (Math.abs(A.banque - M.solde) > 0.004 ? " La différence vient de paiements qu'elle n'a pas encore débités." : ''),
-      plus: Math.abs(A.banque - M.solde) > 0.004 ? ['Voir la différence avec la banque', F.banque] : null
+        (autre() ? " La différence vient de paiements qu'elle n'a pas encore débités." : '')
     };
   };
   F.banque = () => {
@@ -779,6 +798,12 @@
   NEO.neud = (id, a, b) => (F[id] ? F[id](a, b) : null);
   NEO.prouver = verifier;
   NEO.preuve = (id, a, b) => {
+    const M = NEO.M;
+    // la ligne sous le grand chiffre dit ce que tu as et ce qui est promis : sa preuve commence par ces deux-là
+    if (id === 'ligne') {
+      const S = window.HORIZON && window.HORIZON.S;
+      id = M.fdm.reste >= 0 && !M.vieux && (!S || Math.round(S.ct != null ? S.ct : S.c) === NEO.T.auj) ? 'reste' : 'ici';
+    }
     if (id === 'ici') {
       const S = window.HORIZON && window.HORIZON.S;
       id = 'jour';

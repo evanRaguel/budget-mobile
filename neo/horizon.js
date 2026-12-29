@@ -858,7 +858,13 @@
         if (q.width) {
           S.zt.push([x - 6, y - 8, q.width + 12, q.height + 12]);
           if (id === 'n-grand' || id === 'n-sous2')
-            S.zp.push([x + q.width / 2, y + q.height / 2, q.width / 2 + 6, Math.max(24, q.height / 2 + 4)]);
+            S.zp.push([
+              x + q.width / 2,
+              y + q.height / 2,
+              q.width / 2 + 6,
+              Math.max(24, q.height / 2 + 4),
+              id === 'n-grand' ? 'ici' : 'ligne'
+            ]);
         }
       });
       if (S.couche) S.zt.push([0, 0, S.L, 54]);
@@ -1193,12 +1199,21 @@
   /* ---------- ce qui se touche ---------- */
   function cibles() {
     const C = [];
-    if (!S.V || !S.T || !jeu) return C;
+    if (!S.T) return C;
+    // le grand chiffre et sa ligne se touchent dès la première image, sans attendre que les étiquettes soient posées :
+    // sinon un appui trop rapide changeait de jour au lieu d'ouvrir la preuve
+    if (NEO.preuve) {
+      if (!S.zt) {
+        zones();
+        S.zt = null;
+      }
+      S.zp.forEach((z) => C.push({x: z[0], y: z[1], rx: z[2], ry: z[3], n: 4, act: () => NEO.preuve(z[4])}));
+    }
+    if (!S.V || !jeu) return C;
     const V = S.V,
       T = S.T,
       ppj = S.L / V.w,
       X = (i) => (i - V.j0) * ppj;
-    if (S.zp && NEO.preuve) S.zp.forEach((z) => C.push({x: z[0], y: z[1], rx: z[2], ry: z[3], n: 4, act: () => NEO.preuve('ici')}));
     if (S.oM != null) {
       const X0 = X(S.oM);
       motsL.forEach((u) => {
@@ -1504,14 +1519,18 @@
         sous = q ? q.sous : M.payDici;
       }
       // en une ligne sur un téléphone ; des promesses plus grosses que le solde n'en font pas partie
-      const dont = F.tot > M.solde ? '' : 'dont ';
+      const dont = F.tot > M.solde ? '' : 'dont ',
+        A = M.audit,
+        // jamais « en banque » : tant qu'un paiement par carte n'est pas débité, ton appli affiche un autre chiffre. Sur un grand écran, je le montre à côté
+        tuAs = (M.solde < 0 ? 'Tu es à ' : 'Tu as ') + p(M.solde),
+        appli = S.L >= 1200 && A && A.explique && Math.abs(A.banque - M.solde) > 0.004 ? ' (ta banque affiche ' + p(A.banque) + ')' : '';
       s2 = M.vieux
         ? M.payPerdue
           ? 'Donne ton solde : tout repart juste'
           : p(M.solde) + ' ce jour-là, ' + (F.tot ? dont + p(F.tot) + ' promis' : 'rien de promis')
         : S.L < 420 || S.couche
-          ? p(M.solde) + (S.L < 350 ? ', ' : ' en banque, ') + (F.tot ? dont + p(F.tot) + ' promis' : 'rien de promis')
-          : p(M.solde) + ' sur ton compte, ' + (F.tot ? dont + p(F.tot) + ' déjà promis' : "rien à payer d'ici là");
+          ? (S.L < 350 ? p(M.solde) : tuAs) + ', ' + (F.tot ? dont + p(F.tot) + ' promis' : 'rien de promis')
+          : tuAs + appli + ', ' + (F.tot ? dont + p(F.tot) + ' déjà promis' : "rien à payer d'ici là");
     } else if (E.muet) {
       // un jour que ta banque n'a jamais montré : le dernier solde, avec sa date, et rien d'inventé
       etiq = b.fjj(d) + ' ' + d.slice(0, 4);
