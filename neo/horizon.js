@@ -1016,7 +1016,7 @@
     }
     [...s.chif.children].forEach((e) => {
       const m = e._t0 || (e._t0 = e.style.transform.match(/([\d.]+)px, *([\d.]+)px/));
-      if (m) Z.push([+m[1], +m[2] - 23, 58, 18]);
+      if (m) Z.push([+m[1], +m[2] - 25, 16 + 8 * e.textContent.length, 20]); // la vraie taille de l'étiquette (neo.css)
     });
     const tour = (i) => colonne(q.p, colDe(q.p, i));
     L.forEach((u) => {

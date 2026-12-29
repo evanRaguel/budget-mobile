@@ -1755,9 +1755,14 @@
       const cat = Q.length === 1 ? Q[0].cat : null,
         dansPoste = ici.filter((x) => !cat || x.cat === cat);
       const parEnseigne = dansPoste.filter((x) => louches.has(x.cle)),
-        sur = parEnseigne.length ? parEnseigne : dansPoste;
+        noms = new Set(parEnseigne.map((x) => x.cle)),
+        compte = noms.size === 1 ? louches.get(parEnseigne[0].cle) : null,
+        // un prélèvement et son rejet le même jour : même enseigne, même montant. Payé ou reçu, c'est le total faux qui le dit
+        sens = compte && !!compte.dep !== !!compte.recu ? (compte.dep ? -1 : 1) : 0,
+        duSens = sens ? parEnseigne.filter((x) => (x.c < 0 ? -1 : 1) === sens) : [],
+        sur = duSens.length ? duSens : parEnseigne.length ? parEnseigne : dansPoste;
       // une enseigne qui compte un passage de moins a perdu une opération, un passage de plus l'a comptée deux fois
-      const passages = parEnseigne.length === 1 ? louches.get(parEnseigne[0].cle).nb : null;
+      const passages = compte && (parEnseigne.length === 1 || sens < 0) ? compte.nb : null;
       const perdue = passages == null || passages < 0 ? sur.find((x) => x.c === -d.e) : null;
       const double = passages == null || passages > 0 ? sur.find((x) => x.c === d.e) : null;
       const i = d.i,

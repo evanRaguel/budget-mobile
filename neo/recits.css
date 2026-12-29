@@ -1383,6 +1383,18 @@
 .co-graphe .g-plan {
   height: 118px;
 }
+/* la liste sous une réponse : les mêmes lignes que partout, un peu plus serrées */
+.co-liste {
+  margin: 8px 0 2px;
+}
+.co-liste .n-ligne {
+  gap: 10px;
+  min-height: 50px;
+  padding: 6px 0;
+}
+.co .co-v > .co-autres {
+  margin: 0;
+}
 .co-faits {
   margin: 10px 0 2px;
 }
@@ -2196,29 +2208,31 @@ html.di-la body {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.di-desc {
-  position: absolute;
-  right: 16px;
-  bottom: calc(100% + 10px);
-  z-index: 2;
+/* « Aller au dernier message » : au bout de la rangée du bas. Posé sur le fil, il cachait des montants */
+.di-rang {
+  display: flex;
+  align-items: flex-start;
 }
-.di > .di-desc {
-  position: relative;
+.di-rang .co-idees {
+  flex: 1;
+  min-width: 0;
+}
+.di-desc {
+  order: 2;
   flex: none;
-  align-self: flex-end;
-  right: 14px;
-  bottom: 0;
   width: 46px;
   height: 46px;
-  margin: -56px 0 10px;
+  margin: 1px 0 7px auto;
   border-radius: 50%;
   display: grid;
   place-items: center;
   background: #37306a;
-  box-shadow: 0 6px 18px rgba(5, 4, 14, 0.5);
 }
-.di > .di-desc[hidden] {
+.di-desc[hidden] {
   display: none;
+}
+.di-desc:not([hidden]) + .co-idees {
+  margin-right: 6px;
 }
 
 /* ---- écrire ---- */

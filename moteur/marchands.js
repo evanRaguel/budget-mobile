@@ -33,7 +33,7 @@
     dedans: new RegExp('[ (/*](' + v[4] + ')(?=[ )/,]|$)')
   });
   function configurer(R) {
-    // R = reperes.json : {villes: [[nom, lat, lon, zone, motif]], marchands: [[motif, nom]], reseaux: [[motif, ville]], zones: {nom: {mots, nom, ici}}}
+    // R = reperes.json : {villes: [[nom, lat, lon, zone, motif]], marchands: [[motif, nom, 1 si vendu en ligne]], reseaux: [[motif, ville]], zones: {nom: {mots, nom, ici}}}
     if (!R) return api;
     api.reperes = R;
     const re = (x) => {
@@ -52,14 +52,14 @@
         }
       })
       .filter(Boolean);
-    LOCAUX = (R.marchands || []).map((x) => [re(x[0]), x[1]]).filter((x) => x[0]);
+    LOCAUX = (R.marchands || []).map((x) => [re(x[0]), x[1], x[2]]).filter((x) => x[0]);
     RESEAUX = (R.reseaux || []).map((x) => [re(x[0]), x[1]]).filter((x) => x[0]);
     CACHE.clear();
     return api;
   }
   // sièges de paiement en ligne : ce n'est pas là que tu étais
   const EN_LIGNE =
-    /\b(AMSTERDAM|CORK|DUBLIN(?: 2)?|ST JULIANS|WILMING\w*|LUXEMBOURG|LONDON|SAN FRANCISCO|ITUNES COM|MSBILL INFO|PAYLI\d+|ECOM)\b|\b(USD)\b|^(EPC|IREINE|SHOTGUN|TICKET|EUR )/;
+    /\b(AMSTERDAM|CORK|DUBLIN(?: 2)?|ST JULIANS|WILMING\w*|LUXEMBOURG|LONDON|SAN FRANCISCO|ITUNES COM|MSBILL INFO|PAYLI\d+|ECOM)\b|\b(USD)\b|^(EPC|SHOTGUN|TICKET|EUR )/;
 
   /* ---------- marchands connus : plusieurs écritures, un seul nom ---------- */
   const NOMS = [
@@ -94,7 +94,6 @@
     [/ANTHROPIC|CLAUDE ?\.?AI|^CLAUDE/, 'Claude'],
     [/GITHUB/, 'GitHub'],
     [/PLAYSTATION|SONY INTER/, 'PlayStation'],
-    [/NOPING/, 'NoPing'],
     [/FORTNITE|^EPC\*/, 'Epic Games'],
     [/COINBASE/, 'Coinbase'],
     [/^PMU|\bPMU\b/, 'PMU'],
@@ -105,35 +104,22 @@
     [/\bMAIF\b/, 'MAIF'],
     [/\bUGC\b/, 'UGC'],
     [/CINEMA CGR|\bCGR\b/, 'CGR'],
-    [/PRIMEO ENERGIE/, 'Primeo Énergie'],
-    [/\bILEK\b/, 'Ilek'],
     [/BASIC ?FIT/, 'Basic-Fit'],
     [/PHOTOMATON/, 'Photomaton'],
     [/LA POSTE|LAPOSTE/, 'La Poste'],
     [/EBAY/, 'eBay'],
     [/DOCTOLIB/, 'Doctolib'],
-    [/^ADVISE\b|PARACHUT/, 'Advise'],
     [/^DECATHLON/, 'Decathlon'],
     [/^FDJ\b/, 'FDJ'],
     [/^HEMA\b/, 'Hema'],
     [/INTERMARCHE|^ITM\b/, 'Intermarché'],
     [/\bNYX\b/, 'NYX'],
-    [/^MYIQ\b/, 'MyIQ'],
     [/ROBLOX/, 'Roblox'],
-    [/^NINKASI/, 'Ninkasi'],
-    [/^RUNPOD\b/, 'RunPod'],
     [/^BINANCE\b/, 'Binance'],
     [/^EXPRESSVPN\b/, 'ExpressVPN'],
-    [/\bHYPER3D\b/, 'Hyper3D'],
-    [/^TRIPO AI\b/, 'Tripo AI'],
-    [/^WEMOD\b/, 'WeMod'],
     [/^BOOHOO\b/, 'Boohoo'],
     [/\bZARA\b/, 'Zara'],
     [/^PATHE\b/, 'Pathé'],
-    [/\bWASHIN\b/, 'Washin'],
-    [/^2THELOO\b/, '2theloo'],
-    [/^CHICK ?-?D ?'?OR\b/, "Chick d'Or"],
-    [/^IREINE FR\b/, 'Ireine'],
     [/^(VIR )?CAF D/, 'CAF'],
     [/^ANNUL REMBT\b/, 'Remboursement annulé'],
     [/^REMBT ACH\b/, "Remboursement d'achat"],
@@ -204,7 +190,7 @@
       .replace(/\b\d+ \d{2} (USD|EUR|GBP)\b.*$/, (m) => (/USD|GBP/.test(m) ? ' USD' : ''))
       .replace(/\s+/g, ' ')
       .trim();
-    if (EN_LIGNE.test(brut)) enLigne = true;
+    if (EN_LIGNE.test(brut) || LOCAUX.some((x) => x[2] && x[0].test(brut))) enLigne = true;
     if (type === 'carte' || type === 'retrait') {
       for (const v of VILLES) {
         const m = t.match(v.fin);
@@ -226,7 +212,7 @@
           }
         }
     }
-    // libellé déjà réécrit en clair (« Vito Ville — essence », « Cash Market (Ville) ») : la ville est au milieu
+    // libellé déjà réécrit en clair (« Station Ville — essence », « Supérette (Ville) ») : la ville est au milieu
     if (!ville && !enLigne && type === 'carte')
       for (const v of VILLES)
         if (v.dedans.test(brut)) {
@@ -491,7 +477,7 @@
     R.partSure = R.n ? R.sur / R.n : 0;
     return R;
   }
-  // « Vito Ville », « Station aux Abymes » : le même nom sans la ville, quand elle s'écrit déjà à côté
+  // « Station Ville », « Station aux Abymes » : le même nom sans la ville, quand elle s'écrit déjà à côté
   function sansVille(nom) {
     const t = String(nom),
       u = nu(t);

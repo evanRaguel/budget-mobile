@@ -53,6 +53,8 @@ if (ie >= 0 && !(envoisDir && fs.existsSync(envoisDir) && fs.statSync(envoisDir)
 const voisin = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
 const ic = rest.indexOf('--capteurs'), capteursDir = ic >= 0 ? String(rest[ic + 1] || '') : path.join(path.dirname(path.resolve(plainf)), 'capteurs');
 const capteur = (nom) => voisin(path.join(capteursDir, nom + '.json')), reglages = voisin(path.join(path.dirname(path.resolve(plainf)), 'reglages.json'));
+// les noms d'enseignes et de villes rangés à côté de data.json : les mêmes que sur la page, dans tous les modes
+const reperes = voisin(path.join(path.dirname(path.resolve(plainf)), 'reperes.json'));
 
 const html = fs.readFileSync(path.join(site, 'index.html'), 'utf8').replace(/<script src="[^"]+"( defer)?><\/script>/g, '');
 const donnees = fs.readFileSync(plainf, 'utf8');
@@ -80,6 +82,7 @@ function ouvrir(texte) {
   if (reglages) w.localStorage.setItem('budget-reg', JSON.stringify(reglages));
   if (envoisLus.length) w.localStorage.setItem('budget-ev', JSON.stringify(envoisLus.map((e) => Object.assign({}, e, {sent: true}))));
   avant.forEach((c) => w.eval(c));
+  if (reperes && w.MARCHANDS && w.MARCHANDS.configurer) w.MARCHANDS.configurer(reperes);
   w.eval(app);
   return w;
 }

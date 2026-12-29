@@ -30,7 +30,7 @@
     if (REFS.length > 4000) REFS = REFS.slice(-2000);
     return String(REFS.length - 1);
   };
-  // « Vito Ville — paquet de cigarettes » : le nom devant, la ville et la précision dessous, une seule fois chacune
+  // « Station Ville — paquet de cigarettes » : le nom devant, la ville et la précision dessous, une seule fois chacune
   const parties = (o) => {
     const [nom, ...plus] = joli(o).split(/\s+[—–]\s+/),
       v = ouEtait(o),

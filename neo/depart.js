@@ -5,17 +5,18 @@
     B = window.BUDGET,
     $ = (id) => document.getElementById(id);
   // repères personnels (villes, enseignes) : dans ton dépôt privé, gardés sur l'appareil
+  const FORME = 2; // à augmenter quand le programme attend davantage des repères : ils sont alors relus tout de suite
   const R0 = NEO.ls('neo-reperes');
   if (R0 && window.MARCHANDS) window.MARCHANDS.configurer(R0.R);
   let repVu = false; // une seule lecture par ouverture, puis une fois par jour
   NEO.reperes = async () => {
     try {
-      if (repVu || !window.MARCHANDS || !B.tok() || (R0 && Date.now() - R0.at < 864e5)) return;
+      if (repVu || !window.MARCHANDS || !B.tok() || (R0 && R0.f === FORME && Date.now() - R0.at < 864e5)) return;
       repVu = true;
       const r = await B.gh('/contents/reperes.json', null, null, true);
       if (!r.ok) return;
       const R = JSON.parse(await r.text());
-      NEO.ls('neo-reperes', {at: Date.now(), R});
+      NEO.ls('neo-reperes', {at: Date.now(), f: FORME, R});
       if (R0 && JSON.stringify(R0.R) === JSON.stringify(R)) return;
       window.MARCHANDS.configurer(R);
       if (NEO.M) B.refresh(); /* un modèle neuf : tout ce qui gardait les anciens noms est refait */

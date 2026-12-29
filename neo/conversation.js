@@ -85,7 +85,10 @@
     const L = gardes()
         .filter((y) => y.id !== x.id)
         .concat(x)
-        .slice(-MAX),
+        .slice(-MAX)
+        .map((y, i, A) =>
+          i < A.length - 8 && y.rep && y.rep.liste ? Object.assign({}, y, {rep: Object.assign({}, y.rep, {liste: undefined})}) : y
+        ),
       R = REG();
     if (R) R.set('conversation', L);
   }
@@ -98,11 +101,55 @@
             .map((x) => ({h: String(x || ''), t: nu(x)}))
             .filter((x) => x.t.length > 5 && x.t.length <= NOTE_MAX)
             .slice(0, 2);
+  /* La liste, quand c'est elle la réponse : « mes 5 plus grosses dépenses », « j'ai payé quoi samedi », « mes échéances de janvier ».
+     Un total seul ne répond pas à ces questions-là. Dix lignes au plus : le reste est derrière « Tout le détail ». */
+  const EN_LISTE = /^(?:gros|dernier|premier|enroute|jour|neuf)$/,
+    QUOI =
+      /^ (?:liste|lister|montre|affiche|detaille|donne)(?: |r )| (?:lesquel\w*|quoi) | quel(?:s|les) (?:sont |)(?:mes |)(?:derniere?s |)(?:achats?|paiements?|depenses?|operations?|virements?|retraits?) /;
+  function enListe(r) {
+    const due = /^(?:prochain|attend)$/.test(r.m) && r.due && r.due.length ? r.due : null,
+      L = due || r.ops || [],
+      quoi = QUOI.test((r.cadre && r.cadre.s0) || ''),
+      dit = r.opsVu >= 1 ? r.opsVu : 0; // « mes 3 dernières » : trois lignes, et rien « d'autre » à annoncer
+    let n = 0;
+    if (r.choix || !L.length) n = 0;
+    else if (due) n = L.length < 7 ? L.length : 5;
+    else if (EN_LISTE.test(r.m)) n = Math.min(L.length, dit || 5, 10);
+    else if (/^(?:depense|recu)$/.test(r.m)) n = L.length < 6 && (quoi || L.length > 1) ? L.length : quoi ? 5 : 0;
+    return {
+      reste: n ? (EN_LISTE.test(r.m) && dit ? Math.min(L.length, dit) : L.length) - n : 0,
+      h: L.slice(0, n)
+        .map((x) =>
+          due
+            ? NEO.ligneDue(x, NEO.T.idx(String(x.date).slice(0, 10)), 1).replace('data-act="due"', 'data-act="co-due"')
+            : NEO.ligneOp(x.o, {date: 1, act: 'co-op'})
+        )
+        .join('')
+    };
+  }
+  const AUTRES = (n) => (n > 1 ? 'les ' + n + ' autres' : 'la dernière');
+  // la même liste, en simples mots : ce qui reste d'une réponse passée, et ce que Claude relit
+  function motsDe(r) {
+    const E = enListe(r);
+    if (!E.h) return undefined;
+    const d = document.createElement('div');
+    d.innerHTML = E.h;
+    return [...d.children]
+      .map((l) => {
+        const g = l.querySelector('.n-l'),
+          p = g.querySelector('small'),
+          s = p ? p.textContent : '';
+        if (p) p.remove();
+        return [g.textContent, s, l.querySelector('.n-d').textContent];
+      })
+      .concat(E.reste ? [E.reste] : []);
+  }
   // ce que l'appareil a répondu, réduit à ce que Claude a besoin de relire
   const resume = (q, r) =>
     r
       ? {
           phrase: nu(r.phrase),
+          liste: motsDe(r),
           notes: courtes(r).length ? courtes(r).map((x) => x.t) : undefined,
           chiffres: (r.cles || []).slice(0, 5).map((x) => [nu(x[0]), nu(x[1])]),
           compris: r.compris ? r.compris.map((x) => x.nom).join(', ') : '',
@@ -298,8 +345,24 @@
     S.cadre = r ? r.cadre : null;
     garder(x);
     dessiner(x.id);
+    if (r && !NEO.sens.appris() && !NEO.sens.tenue(q, avant)) seRelire(x.id, q, avant);
     if (!depense && (!r || deux || (d && (/^(?:inconnu|avis|note)$/.test(d.k) || d.seul)) || NEO.ls('conv-tout') === 1)) relire(x.id, q);
     return r;
+  }
+  // un appareil lent, juste après une mise à jour : il a répondu avec ses seules règles. Dès qu'il a fini d'apprendre, il relit ta question
+  function seRelire(id, q, avant) {
+    NEO.sens.attendre(9e4).then((bon) => {
+      const x = gardes().find((y) => y.id === id);
+      if (!bon || !x || !x.rep || !S.vif || S.vif.id !== id || !S.vif.r) return;
+      const r = C().demander(q, avant);
+      if (!r || r.ecran || (r.m === S.vif.r.m && nu(r.phrase) === x.rep.phrase)) return;
+      x.rep = Object.assign(resume(q, r), {relue: 1});
+      x.doute = doute(q, r) || undefined;
+      S.vif = {id, r};
+      S.cadre = r.cadre;
+      garder(x);
+      dessiner(id);
+    });
   }
   // les messages écrits pendant que l'appareil apprend : un par un, dans l'ordre
   function lireLaFile() {
@@ -465,11 +528,18 @@
       return '<p class="co-relu">' + T("J'ai lu : « " + r.relu + ' »') + '</p>' + corps(Object.assign({}, r, {relu: null}), seul, court);
     if (seul) return '<p class="co-sans">Sans ce mot : ' + r.phrase + '</p>';
     if (court) return '<p class="co-phrase">' + r.phrase + '</p>';
-    const g = r.graph || (r.ligne ? {t: 'ligne', i0: r.ligne[0], i1: r.ligne[1], sel: r.jour ? NEO.T.idx(r.jour) : null} : null);
+    const E = enListe(r),
+      g = E.h ? null : r.graph || (r.ligne ? {t: 'ligne', i0: r.ligne[0], i1: r.ligne[1], sel: r.jour ? NEO.T.idx(r.jour) : null} : null);
     return (
       '<p class="co-phrase">' +
       r.phrase +
       '</p>' +
+      (E.h
+        ? '<div class="n-liste co-liste">' +
+          E.h +
+          '</div>' +
+          (E.reste ? '<button type="button" class="n-lien co-autres" data-act="co-detail">Voir ' + AUTRES(E.reste) + '</button>' : '')
+        : '') +
       (g ? '<div class="co-graphe">' + NEO.graphe(g) + '</div>' : '') +
       faits(r.cles) +
       courtes(r)
@@ -477,6 +547,14 @@
         .join('')
     );
   }
+  const listeDite = (L) =>
+    '<div class="n-liste co-liste">' +
+    L.map((l) =>
+      Array.isArray(l)
+        ? NEO.ligne(e(l[0]), '<span class="n-m' + (/^\+/.test(l[2]) ? ' n-plus' : '') + '">' + e(l[2]) + '</span>', {sous: e(l[1])})
+        : '<p class="co-note">et ' + AUTRES(+l || 0) + '</p>'
+    ).join('') +
+    '</div>';
   function vitesse1(x, vif) {
     const c = x.claude,
       corrige = c && c.reponse && c.verdict === 'corrige';
@@ -490,7 +568,9 @@
         ? 'Première réponse, corrigée'
         : x.doute && x.doute.k === 'note'
           ? 'Dans tes notes'
-          : 'Ton appareil' + (x.rep && x.rep.ms ? ', en ' + x.rep.ms + ' ms' : '')) +
+          : x.rep && x.rep.relue
+            ? "Ton appareil s'est relu"
+            : 'Ton appareil' + (x.rep && x.rep.ms ? ', en ' + x.rep.ms + ' ms' : '')) +
       '</em>';
     // un mot inconnu passe avant le chiffre : sans lui, la réponse parle peut-être d'autre chose
     const mot = x.doute && x.doute.k === 'mots',
@@ -505,6 +585,7 @@
         '<p class="co-phrase">' +
         T(x.rep.phrase) +
         '</p>' +
+        (Array.isArray(x.rep.liste) && !avis ? listeDite(x.rep.liste) : '') +
         (Array.isArray(x.rep.notes) && !avis ? x.rep.notes : []).map((t) => '<p class="co-note">' + T(t) + '</p>').join('');
     if (x.doute) {
       if (!rien) h += '<p class="co-doute">' + T(x.doute.t) + '</p>';
@@ -639,6 +720,12 @@
     z._pret = true;
   }
   const colle = (z) => z.scrollHeight - z.scrollTop - z.clientHeight < 80;
+  // la place d'un message dans le fil. offsetTop ignore l'animation d'arrivée, qui décale la bulle un instant
+  const hautDans = (n, z) => {
+    let y = 0;
+    for (; n && n !== z && z.contains(n); n = n.offsetParent) y += n.offsetTop;
+    return n === z ? y : y - z.offsetTop;
+  };
   function dessiner(vers) {
     if (NEO.discussion) NEO.discussion.maj();
     const z = $('co-fil');
@@ -693,7 +780,7 @@
       // une réponse plus haute que l'écran se lit depuis ta question, pas depuis sa dernière ligne
       const n = z.querySelector('[data-k="' + (vers || neuve) + '"]' + (vers ? '' : ' .co-v2')),
         fin = z.scrollHeight - z.clientHeight,
-        but = n ? Math.min(fin, z.scrollTop + n.getBoundingClientRect().top - z.getBoundingClientRect().top - (vers ? 12 : 70)) : fin;
+        but = n ? Math.min(fin, hautDans(n, z) - (vers ? 12 : 70)) : fin;
       if (vers || neuve) z.scrollTo({top: but, behavior: NEO.reduit ? 'auto' : 'smooth'});
       else z.scrollTop = fin;
     }
@@ -799,10 +886,13 @@
       NEO.discussion.ecarter(() => NEO.ACTES[r.act[1]](z.firstChild));
     },
     'co-detail': (b) => {
-      const x = gardes().find((y) => y.id === b.dataset.id),
-        v = S.vif && S.vif.id === b.dataset.id ? S.vif.r : null;
+      const id = b.dataset.id || (S.vif && S.vif.id), // « Voir les 4 autres » : toujours sous la réponse en cours
+        x = gardes().find((y) => y.id === id),
+        v = S.vif && S.vif.id === id ? S.vif.r : null;
       NEO.discussion.ecarter(() => (v ? NEO.demander(x ? x.q : '', v.cadre) : x && NEO.demander(x.q)));
     },
+    'co-op': (b) => NEO.discussion.ecarter(() => NEO.ACTES.op(b)),
+    'co-due': (b) => NEO.discussion.ecarter(() => NEO.ACTES.due(b)),
     'co-refaire': (b) => {
       const x = gardes().find((y) => y.id === b.dataset.id) || fil().find((y) => y.id === b.dataset.id);
       if (x) poser(x.q, null);

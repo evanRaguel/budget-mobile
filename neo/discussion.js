@@ -467,9 +467,9 @@
     NEO.svg(NEO.IC.croix, 20) +
     '</button></header><div class="di-cours" id="di-cours" hidden></div><div class="di-menu" id="di-menu" hidden></div>' +
     '<div class="co-fil" id="co-fil" role="log" tabindex="0" aria-label="Notre discussion"></div>' +
-    '<button type="button" class="di-desc" id="di-desc" data-act="di-desc" aria-label="Aller au dernier message" hidden>' +
+    '<div class="di-pied"><div class="di-demande" id="di-demande" hidden></div><div class="di-rang"><button type="button" class="di-desc" id="di-desc" data-act="di-desc" aria-label="Aller au dernier message" hidden>' +
     NEO.svg(IC.bas, 22) +
-    '</button><div class="di-pied"><div class="di-demande" id="di-demande" hidden></div><div class="co-idees" id="co-idees"></div><p class="di-vif" id="di-vif" hidden></p><div class="di-joints" id="di-joints" hidden></div>' +
+    '</button><div class="co-idees" id="co-idees"></div></div><p class="di-vif" id="di-vif" hidden></p><div class="di-joints" id="di-joints" hidden></div>' +
     '<form class="co-barre" id="co-form"><button type="button" class="di-plus" data-act="di-photo" aria-label="Ajouter une photo ou une capture">' +
     NEO.svg(IC.photo, 24) +
     '</button><textarea id="co-q" rows="1" maxlength="4000" autocomplete="off" aria-label="Ton message" placeholder="Écris à Claude"></textarea><button type="submit" aria-label="Envoyer">' +

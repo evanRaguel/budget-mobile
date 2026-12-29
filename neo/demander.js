@@ -212,6 +212,23 @@
       v.innerHTML = article(r, {vif: true});
     } else v.innerHTML = Pa.apercu(x);
   }
+  // un appareil lent : il a répondu avec ses seules règles. L'apprentissage fini, il relit la question encore à l'écran et se corrige
+  function seRelire(q, d0, c) {
+    NEO.sens.attendre(9e4).then((bon) => {
+      const v = champ() === c ? c.value.trim() : null;
+      if (!bon || v === null || (v && v !== q) || dernQ !== q) return;
+      const r = C.demander(q, d0),
+        la = R && R.dit === q ? R : null;
+      if (!r || r.ecran || (la && la.m === r.m && la.phrase === r.phrase)) return;
+      r.dit = q;
+      avant = r.cadre;
+      R = r;
+      nb = 6;
+      c.value = '';
+      montrer(r, {pose: true});
+      haut();
+    });
+  }
   function poser() {
     const vise = NEO.palette && $('pl-liste') && NEO.palette.choix();
     if (vise) {
@@ -223,7 +240,8 @@
     if (!q) return;
     // les premières secondes, l'appareil apprend encore à lire : il finit, puis il répond
     if (lit === 1 || (!lit && NEO.sens && NEO.sens.attendre && !NEO.sens.appris() && !NEO.sens.tenue(q, avant))) {
-      const seule = lit !== 1;
+      const seule = lit !== 1,
+        d0 = avant;
       lit = 1;
       dite = q;
       zone().innerHTML = '<p class="n-note" role="status">Je te lis…</p>';
@@ -232,6 +250,7 @@
           lit = dite === q ? 2 : 0; // une autre question, écrite entre-temps : à elle d'attendre son tour
           if (champ() === c && c.value.trim() === dite) poser();
           if (lit === 2) lit = 0;
+          if (!NEO.sens.appris() && !NEO.sens.tenue(dite, d0)) seRelire(dite, d0, c);
         });
       return;
     }
