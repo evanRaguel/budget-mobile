@@ -6,6 +6,9 @@
   const B = () => window.BUDGET,
     A = () => window.BUDGET_PLUS_API || {};
   const jour = (s) => (/^\d{4}-\d{2}-\d{2}/.test(String(s || '')) ? String(s).slice(0, 10) : null);
+  // le jour d'une lecture, chez toi : après 20 h, la date universelle a déjà un jour d'avance sur la Guadeloupe (quatre heures de moins, toute l'année)
+  const jourLu = (s) =>
+    /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(String(s || '')) ? new Date(Date.parse(s) - 144e5).toISOString().slice(0, 10) : jour(s);
   const lire = (x, d) => {
     if (typeof x === 'string' && /^[[{]/.test(x)) {
       try {
@@ -445,7 +448,7 @@
   // chaque chiffre a son rythme : relu tous les N jours, et le jour précis où il peut bouger
   function relire(m, auj) {
     if (!m.lu) return auj;
-    const l = m.lu.slice(0, 10),
+    const l = jourLu(m.lu),
       a = B().addDays(l, m.rythme),
       g = m.guet
         .concat(m.prochain && jour(m.prochain.le) ? [jour(m.prochain.le)] : [])
@@ -512,6 +515,7 @@
       ret,
       exact: !!z,
       compte: B().n(c.net) + B().n(c.resto), // avant la part des titres-restaurant
+      resto: B().n(c.resto), // cette part : retirée de la paye, elle n'arrive pas sur le compte
       brut: c.brut,
       smicUtilise: sm ? parseFloat(sm[1].replace(/[\s\u00a0\u202f]/g, '').replace(',', '.')) : null,
       brutDe: (x) => B().r2(taux * x),
@@ -535,7 +539,7 @@
     smic(M, m) {
       const p = paye(M);
       if (!p) return null;
-      const f = (x) => p.net(p.brutDe(x), x);
+      const f = (x) => p.net(p.brutDe(x), x) - p.resto;
       return {
         mois: null,
         court: B().eur0(Math.round(f(m.v))) + ' de paye',
@@ -546,7 +550,8 @@
           B().eur(p.brutDe(m.v)) +
           ' brut, environ ' +
           B().eur0(Math.round(f(m.v))) +
-          ' sur ton compte.',
+          ' sur ton compte' +
+          (p.resto > 0 ? ', ta part de la carte resto (' + B().eur0(p.resto) + ') une fois retirée.' : '.'),
         curseur: {
           nom: 'Si le SMIC passait à',
           min: Math.floor(m.v / 100 - 1) * 100,
@@ -867,7 +872,7 @@
     'prix-guadeloupe': "L'inflation de tes propres achats, dans Explorer.",
     'prix-france': "L'inflation de tes propres achats, dans Explorer."
   };
-  const usage = (m) => USAGES[m.id] || (m.param.piste ? 'Une piste de ta carte au trésor.' : '');
+  const usage = (m) => USAGES[m.id] || (m.param.piste ? 'Une enseigne de ta rue des gains.' : '');
 
   /* ---------- les thèmes : le même tri partout (la Terre, les chiffres, le fil) ---------- */
   const THEMES = [
@@ -1045,7 +1050,7 @@
       });
     return [...G.values()]
       .map((x) => {
-        x.age = x.le ? Math.max(0, B().diffDays(x.le.slice(0, 10), auj)) : null;
+        x.age = x.le ? Math.max(0, B().diffDays(jourLu(x.le), auj)) : null;
         x.par = Object.keys(x.par);
         x.th = Object.keys(x.th);
         return x;
@@ -1104,6 +1109,7 @@
     sources,
     paye,
     moisHabituel,
+    jourLu,
     robotLu
   };
 })();

@@ -27,15 +27,15 @@
   };
 
   /* ---------- ce que le film raconte ---------- */
-  // chaque phrase vient d'un calcul sur tes opérations ; o = l'immeuble ou le bateau qu'elle montre
+  // chaque phrase vient d'un calcul sur tes opérations ; o = l'immeuble ou la lanterne qu'elle montre
   function candidats(pl) {
     const b = B(),
       X = NEO.base(pl.M),
       T = pl.T,
       D = [],
       L = pl.L.slice().sort((p, q) => p.x.i - q.x.i);
-    const dep = L.filter((o) => !o.bateau),
-      recu = L.filter((o) => o.bateau && o.x.v > 0),
+    const dep = L.filter((o) => !o.flotte),
+      recu = L.filter((o) => o.flotte && o.x.v > 0),
       n = pl.jours;
     const dire = (jour, poids, titre, sous, o) => {
       if (jour >= 0 && jour < n) D.push({jour, poids, titre, sous: sous || '', o: o || null});
@@ -91,8 +91,8 @@
       (o) => o.h
     );
     if (seconde) dire(seconde.jour, 6, P(-seconde.x.v) + " d'un coup", qui(seconde) + ', le ' + jourDe(seconde.jour), seconde);
-    const voile = cher(recu, (o) => o.x.v);
-    if (voile) dire(voile.jour, 8, 'Le plus gros bateau : ' + P(voile.x.v), qui(voile), voile);
+    const grande = cher(recu, (o) => o.x.v);
+    if (grande) dire(grande.jour, 8, 'La plus grande lanterne : ' + P(grande.x.v), qui(grande), grande);
     // le fleuve
     let bas = 0,
       haut = 0,
@@ -250,13 +250,13 @@
     const regle = (t, titre, sous) => ({t, titre, sous, poids: 9, o: null, jour: floor(M.jour(t))});
     M.dires = [
       regle(0.5, 'Chaque immeuble est un paiement', "Un étage, c'est 10 €"),
-      regle(3.7, "Le fleuve, c'est ton compte", "Il suit ton solde. L'argent reçu arrive en bateau")
+      regle(3.7, "Le fleuve, c'est ton compte", "Il suit ton solde. L'argent reçu flotte en lanternes")
     ].concat(D);
     // le cumul de chaque type de dépense, jour après jour
     M.sommes = C.GROUPES.map((g, k) => {
       const s = new Float32Array(n);
       pl.L.forEach((o) => {
-        if (!o.bateau && o.g === k) s[o.jour] -= o.x.v;
+        if (!o.flotte && o.g === k) s[o.jour] -= o.x.v;
       });
       for (let i = 1; i < n; i++) s[i] += s[i - 1];
       return s;
@@ -264,7 +264,7 @@
     // on lève les yeux quand une tour approche
     const leve = new Float32Array(n + 40);
     pl.L.forEach((o) => {
-      if (o.bateau || o.h < 60) return;
+      if (o.flotte || o.h < 60) return;
       for (let i = o.jour; i < min(n + 40, o.jour + 46); i++) leve[i] = max(leve[i], min(1, o.h / 240));
     });
     M.leve = leve.map((v, i) => {
@@ -581,7 +581,7 @@
 
   /* ---------- toucher la ville ---------- */
   function sous(px, py) {
-    // l'immeuble ou le bateau sous le doigt, le plus proche d'abord
+    // l'immeuble ou la lanterne sous le doigt, le plus proche d'abord
     let mieux = null,
       prof = 1e9;
     if (!V.sc) {
@@ -594,9 +594,9 @@
     }
     const E = V.E;
     for (const o of V.pl.L) {
-      if (o.jour < E.j0 || o.jour > V.S || (V.seul >= 0 && (o.bateau || o.g !== V.seul))) continue;
-      const y0 = o.bateau ? E.niv : 0.6,
-        l = o.bateau ? 1.6 * o.e : o.larg / 2,
+      if (o.jour < E.j0 || o.jour > V.S || (V.seul >= 0 && (o.flotte || o.g !== V.seul))) continue;
+      const y0 = o.flotte ? E.niv : 0.6,
+        l = o.flotte ? 1.6 * o.e : o.larg / 2,
         p = (o.prof || o.larg) / 2;
       let x0 = 1e9,
         x1 = -1e9,
@@ -632,7 +632,7 @@
     if (!o) return;
     const b = B(),
       et = round(o.h / C.ETAGE);
-    z.style.setProperty('--p', o.bateau ? (NEO.SOURCES[o.source] || ['', '#9db6c6'])[1] : C.COUL[o.g]);
+    z.style.setProperty('--p', o.flotte ? (NEO.SOURCES[o.source] || ['', '#9db6c6'])[1] : C.COUL[o.g]);
     z.innerHTML =
       '<i></i><span><b>' +
       b.esc(o.x.nom) +
@@ -641,7 +641,7 @@
       ' ' +
       o.x.date.slice(0, 4) +
       '<br>' +
-      (o.bateau ? 'argent reçu' : b.esc(o.x.cat) + (et >= 1 ? ', ' + b.plural(et, 'étage') : ", moins d'un étage")) +
+      (o.flotte ? 'argent reçu' : b.esc(o.x.cat) + (et >= 1 ? ', ' + b.plural(et, 'étage') : ", moins d'un étage")) +
       '</small></span><strong>' +
       P(o.x.v, {signe: o.x.v > 0}) +
       '</strong>' +
@@ -847,7 +847,7 @@
     const seul = Z.seul == null ? -1 : Z.seul;
     const batir = (cote, base, fond) =>
       pl.L.forEach((o) => {
-        if (o.bateau || o.cote !== cote || o.jour > Z.S + 1) return;
+        if (o.flotte || o.cote !== cote || o.jour > Z.S + 1) return;
         const x = X((o.j * C.CASE) / C.PAS),
           l = max(1.2, (o.larg / C.PAS) * px * 0.96);
         if (x > L + 5 || x + l < -5) return;
@@ -875,7 +875,7 @@
     batir(-1, sol + 2, true);
     batir(1, sol + 10, false);
     g.globalAlpha = 1;
-    // le fleuve et les bateaux
+    // le fleuve et les lanternes
     const eau = g.createLinearGradient(0, niv, 0, H);
     eau.addColorStop(0, coul(gris(q[3].map((v) => v * jour))));
     eau.addColorStop(1, coul(gris(q[4].map((v) => v * jour))));
@@ -886,20 +886,30 @@
     g.lineTo(L + 8, H);
     g.fill();
     pl.L.forEach((o) => {
-      if (!o.bateau || o.jour > Z.S) return;
+      if (!o.flotte || o.jour > Z.S) return;
       const x = X(o.jour),
         e = (tout > 0.5 ? 2.4 : 6) * o.e,
         y = niv + 15 + (o.x.i % 5) * 7 + 1.5 * sin(E.T * 1.6 + o.x.i);
       if (x < -30 || x > L + 30) return;
-      g.fillStyle = '#5a3a24';
-      g.fillRect(x - e, y - 2, 2 * e, max(2, e * 0.4));
+      const lu = g.createRadialGradient(x, y - 0.9 * e, 0, x, y - 0.9 * e, 2.6 * e);
+      lu.addColorStop(0, 'rgba(255,196,110,.5)');
+      lu.addColorStop(1, 'rgba(255,196,110,0)');
+      g.fillStyle = lu;
+      g.fillRect(x - 2.6 * e, y - 3.5 * e, 5.2 * e, 5.2 * e);
+      g.fillStyle = '#4b3328';
+      g.fillRect(x - e, y - 2, 2 * e, max(2, e * 0.3));
       g.fillStyle = (NEO.SOURCES[o.source] || ['', '#9db6c6'])[1];
       g.beginPath();
-      g.moveTo(x, y - 3);
-      g.lineTo(x, y - 3 - 2.6 * e);
-      g.lineTo(x + 1.1 * e, y - 3);
+      g.moveTo(x - 0.55 * e, y - 2);
+      g.lineTo(x - 0.8 * e, y - 2 - 1.1 * e);
+      g.lineTo(x - 0.5 * e, y - 2 - 1.9 * e);
+      g.lineTo(x + 0.5 * e, y - 2 - 1.9 * e);
+      g.lineTo(x + 0.8 * e, y - 2 - 1.1 * e);
+      g.lineTo(x + 0.55 * e, y - 2);
       g.fill();
-      Z.boites.push([x - e, y - 3 - 2.6 * e, x + e, y + 3, 0, o]);
+      g.fillStyle = 'rgba(255,240,200,.8)';
+      g.fillRect(x - 0.16 * e, y - 2 - 0.8 * e, 0.32 * e, 0.6 * e);
+      Z.boites.push([x - e, y - 2 - 1.9 * e, x + e, y + 3, 0, o]);
     });
   }
   function titrer(Z, g, tout) {
@@ -1034,7 +1044,7 @@
     V.lents = 0;
     V.lacet = V.tangage = 0;
     V.joue = false;
-    const total = pl.L.filter((x) => !x.bateau).length,
+    const total = pl.L.filter((x) => !x.flotte).length,
       ch = !window.SANSGL && !pl.bati ? C.chantier(pl) : null,
       lettres = document.fonts && document.fonts.load ? document.fonts.load('760 100px Bricolage').catch(() => {}) : null;
     const suite = () => {

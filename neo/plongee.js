@@ -53,7 +53,13 @@
           sous: B().esc(
             [
               o2 && o2.date ? B().fjs(o.date) + (o.date.slice(0, 4) !== NEO.M.today.slice(0, 4) ? ' ' + o.date.slice(0, 4) : '') : '',
-              sans ? (o.montant < 0 ? "touche pour dire ce que c'était" : 'le nom viendra avec le détail') : o.cat,
+              sans
+                ? o.montant < 0
+                  ? "touche pour dire ce que c'était"
+                  : NEO.fiche && NEO.fiche.versee(o)
+                    ? 'sans doute ta carte resto'
+                    : 'le nom viendra avec le détail'
+                : o.cat,
               q.ville,
               q.plus,
               (o2 && o2.etat) || (o.reconnue && !sans ? 'lue dans ton solde' : '')
@@ -396,10 +402,135 @@
     L.push({n: 'Libre', v: F.reste, t: 'tot', d: '<p>Ce que tu peux dépenser sans toucher à ce qui est promis.</p>'});
     return L;
   }
+  /* ---------- « et demain ? » : ce que la dépense d'aujourd'hui fait au chiffre du jour, demain puis toute la semaine ---------- */
+  let dem = null; // ce que tu dis dépenser ; null : comme d'habitude
+  // le chiffre du jour de demain, d'après-demain… si tu dépenses x aujourd'hui, puis autant chaque jour
+  const suiteDe = (F, x) => Array.from({length: Math.min(7, F.jours - 1)}, (_, k) => B().r2((F.reste - x * (k + 1)) / (F.jours - k - 1)));
+  const hautDem = (F) => Math.max(30, Math.ceil((3 * Math.max(F.parJour, F.hab.parJour)) / 10) * 10);
+  function lireDem(M) {
+    const b = B(),
+      F = M.fdm,
+      x = dem == null ? Math.round(F.hab.parJour) : dem,
+      L = suiteDe(F, x),
+      n = L.length,
+      d = b.r2(L[0] - F.parJour),
+      vide = L.findIndex((v) => v < -0.004),
+      jour = (k) => b.fjj(b.addDays(M.today, k + 1)),
+      mx = Math.max(F.parJour, F.reste / Math.max(1, F.jours - n), 0.01),
+      y = (v) => Math.max(0, Math.min(100, (v / mx) * 100));
+    const suite =
+      vide === 0
+        ? 'Il manquerait ' + P(b.r2(x - F.reste)) + ' pour payer ce qui est déjà promis.'
+        : vide > 0
+          ? 'Pareil chaque jour : plus rien à partir du ' + b.fj(b.addDays(M.today, vide + 1)) + '.'
+          : F.jours - 1 > n
+            ? 'Pareil pendant ' + n + ' jours : <b>' + P(L[n - 1]) + '</b> par jour ensuite.'
+            : "Pareil chaque jour jusqu'à ta paye : il te resterait <b>" + P(b.r2(F.reste - x * F.jours)) + '</b>.';
+    return {
+      x,
+      tete:
+        vide === 0
+          ? 'Demain, <b class="non">plus rien</b>'
+          : 'Demain, <b>' +
+            P(L[0]) +
+            '</b> par jour' +
+            (Math.abs(d) < 0.005 ? '' : '<small>' + P(Math.abs(d)) + (d > 0 ? ' de plus' : ' de moins') + " qu'aujourd'hui</small>"),
+      suite,
+      barres: L.map(
+        (v, k) =>
+          '<span title="' +
+          jour(k) +
+          '"><i class="' +
+          (v < 0 ? 'non' : '') +
+          '" style="height:' +
+          Math.max(2, y(v)).toFixed(1) +
+          '%"></i><small>' +
+          'DLMMJVS'[b.wd(b.addDays(M.today, k + 1))] +
+          '</small></span>'
+      ).join(''),
+      trait: (0.82 * y(F.parJour)).toFixed(1)
+    };
+  }
+  function demain(M) {
+    const F = M.fdm;
+    if (!parle(M)) return '';
+    const R = lireDem(M),
+      mx = hautDem(F),
+      deja = B().partDuJour(M).deja > 0,
+      puce = (v, t) =>
+        '<button type="button" class="d-mod' + (R.x === v ? ' on' : '') + '" data-act="dm-mets" data-v="' + v + '">' + t + '</button>';
+    return (
+      '<div class="dm"><h3>Et demain ?</h3><p class="n-note">Glisse : ' +
+      (deja ? "ce que tu dépenses encore aujourd'hui" : "ce que tu dépenses aujourd'hui") +
+      ' change ton chiffre de demain.</p><div class="dm-prix"><span>' +
+      (deja ? 'Encore' : "Aujourd'hui") +
+      '</span><b id="dm-x">' +
+      P(R.x, {rond: 1}) +
+      '</b></div><div class="u-bloc"><input type="range" id="dm-r" min="0" max="' +
+      mx +
+      '" step="1" value="' +
+      R.x +
+      '" style="--k:' +
+      ((R.x / mx) * 100).toFixed(1) +
+      '%" aria-label="Ce que tu dépenses aujourd\'hui, en euros"></div><div class="d-pre" id="dm-pre">' +
+      puce(Math.round(F.hab.parJour), "D'habitude · " + P(Math.round(F.hab.parJour), {rond: 1})) +
+      puce(Math.round(F.parJour), 'Budget · ' + P(Math.round(F.parJour), {rond: 1})) +
+      puce(0, 'Rien') +
+      '</div><p class="dm-t" id="dm-t" aria-live="polite">' +
+      R.tete +
+      '</p><div class="dm-b" id="dm-b" style="--h:' +
+      R.trait +
+      'px" aria-hidden="true">' +
+      R.barres +
+      '</div><p class="dm-s" id="dm-s">' +
+      R.suite +
+      '</p></div>'
+    );
+  }
+  function majDem(M) {
+    const R = lireDem(M),
+      r = $('dm-r');
+    if (!r) return;
+    if (+r.value !== R.x) r.value = R.x;
+    r.style.setProperty('--k', ((R.x / +r.max) * 100).toFixed(1) + '%');
+    $('dm-x').innerHTML = P(R.x, {rond: 1});
+    $('dm-t').innerHTML = R.tete;
+    $('dm-s').innerHTML = R.suite;
+    const B0 = $('dm-b').children,
+      t = document.createElement('div');
+    t.innerHTML = R.barres;
+    // les barres gardent leur place : seule leur hauteur bouge, et elle glisse
+    [...t.children].forEach((s, k) => {
+      const i = B0[k] && B0[k].firstChild,
+        j = s.firstChild;
+      if (i) {
+        i.className = j.className;
+        i.style.height = j.style.height;
+      }
+    });
+    document.querySelectorAll('#dm-pre .d-mod').forEach((q) => q.classList.toggle('on', +q.dataset.v === R.x));
+  }
+  NEO.ACTES['dm-mets'] = (q) => {
+    dem = +q.dataset.v;
+    majDem(NEO.M);
+  };
+  // la réglette se tait quand son chiffre ne veut rien dire : déjà sous zéro, banque muette, paye dans deux ou trois jours
+  const parle = (M) => M.fdm.reste >= 0 && !M.vieux && M.fdm.jours >= 4;
+  NEO.demain = {suite: (x) => suiteDe(NEO.M.fdm, x), parle: () => parle(NEO.M)};
+
   NEO.module('maintenant', {
     id: 'recette',
     ordre: 20,
-    haut: 380,
+    large: 1, // sur ordinateur : le calcul à gauche, « et demain ? » à droite, sans carte à moitié vide
+    haut: 760,
+    apres: (el, M) => {
+      const r = $('dm-r');
+      if (r)
+        r.addEventListener('input', () => {
+          dem = +r.value;
+          majDem(M);
+        });
+    },
     rendre: (el, M) => {
       const b = B(),
         F = M.fdm,
@@ -450,16 +581,20 @@
         F.reste >= 0
           ? M.vieux
             ? "D'où venaient " + P(F.reste)
-            : "D'où vient " + P(F.parJour) + ' par jour'
+            : b.dernierJour(M)
+              ? "D'où viennent " + P(F.reste)
+              : "D'où vient " + P(F.parJour) + ' par jour'
           : b.manque(M).pourquoi + ' ' + P(-F.reste),
         'Touche une ligne pour voir les opérations derrière.',
-        '<ol class="n-recette">' +
+        '<div class="n-paire"><div><ol class="n-recette">' +
           li +
           '</ol><p class="n-egal">' +
           (F.reste >= 0 && !M.vieux // un manque ne se partage pas entre les jours, un vieux reste non plus
             ? '<span>' + P(F.reste) + '</span><b>÷</b><span>' + b.plural(F.jours, 'jour') + '</span><b>=</b><strong>' + P(F.parJour)
             : '<b>=</b><strong>' + P(F.reste)) +
-          '</strong></p>'
+          '</strong></p></div>' +
+          demain(M) +
+          '</div>'
       );
     }
   });
@@ -474,7 +609,8 @@
   NEO.module('maintenant', {
     id: 'avant',
     ordre: 30,
-    haut: 300,
+    large: 1,
+    haut: 760,
     rendre: (el, M, T) => {
       const b = B(),
         F = M.fdm;
@@ -484,8 +620,19 @@
         const i = Math.max(T.auj + 1, T.idx(o.date));
         s -= o.montant;
         return '<li>' + ligneDue(o, i, 1, M.aveugle ? '' : 'reste ' + P(s, {rond: 1})) + '</li>';
-      }).join('');
-      const S = F.scen;
+      });
+      const S = F.scen,
+        // deux colonnes sur ordinateur, une seule file au téléphone
+        colonnes = (X) => {
+          const k = X.length > 5 ? Math.ceil(X.length / 2) : X.length;
+          return (
+            '<div class="n-paire n-file"><ol class="n-fil">' +
+            X.slice(0, k).join('') +
+            '</ol>' +
+            (k < X.length ? '<ol class="n-fil" start="' + (k + 1) + '">' + X.slice(k).join('') + '</ol>' : '') +
+            '</div>'
+          );
+        };
       if (M.aveugle)
         return NEO.bloc(
           'Prévu depuis le ' + b.fj(M.vuLe),
@@ -495,37 +642,41 @@
                 P(b.sum(V, (o) => o.montant)) +
                 ' en tout. Je ne sais pas lesquels sont passés : touche celui que tu as réglé.'
             : 'Aucun paiement prévu.',
-          '<ol class="n-fil">' +
-            L +
-            '<li class="n-paye">' +
-            NEO.ligne('Paye', P(M.salaireMois(M.payDoute), {signe: 1}), {
-              puce: '#ffd36a',
-              sous: 'attendue le ' + b.fjj(M.payDouteLe) + ', peut-être déjà là',
-              act: 'jour',
-              data: ' data-j="' + M.payDouteLe + '"'
-            }) +
-            '</li></ol>' +
-            NEO.sansSolde('Où tu arrives, je ne peux pas te le dire.')
+          colonnes(
+            L.concat(
+              '<li class="n-paye">' +
+                NEO.ligne('Paye', P(M.salaireMois(M.payDoute), {signe: 1}), {
+                  puce: '#ffd36a',
+                  sous: 'attendue le ' + b.fjj(M.payDouteLe) + ', peut-être déjà là',
+                  act: 'jour',
+                  data: ' data-j="' + M.payDouteLe + '"'
+                }) +
+                '</li>'
+            )
+          ) + NEO.sansSolde('Où tu arrives, je ne peux pas te le dire.')
         );
       return NEO.bloc(
         "Jusqu'à la paye",
         b.plural(F.jours, 'jour') +
           '. ' +
           (F.list.length ? b.plural(F.list.length, 'paiement') + ' à venir, ' + P(F.tot) + ' en tout.' : 'Plus aucun paiement prévu.'),
-        '<ol class="n-fil">' +
-          L +
-          '<li class="n-paye">' +
-          NEO.ligne('Paye', P(M.salaireMois(M.payMois), {signe: 1}), {
-            puce: '#ffd36a',
-            sous: M.payJour
-              ? "attendue aujourd'hui"
-              : M.payAttendue
-                ? 'attendue depuis le ' + b.fjj(M.payPrevue)
-                : b.fjj(M.payDate) + ', ' + dansJ(T.paye - T.auj),
-            act: 'jour',
-            data: ' data-j="' + M.payDate + '"'
-          }) +
-          '</li></ol><h3>Où tu arrives la veille</h3><div class="n-scen">' +
+        colonnes(
+          L.concat(
+            '<li class="n-paye">' +
+              NEO.ligne('Paye', P(M.salaireMois(M.payMois), {signe: 1}), {
+                puce: '#ffd36a',
+                sous: M.payJour
+                  ? "attendue aujourd'hui"
+                  : M.payAttendue
+                    ? 'attendue depuis le ' + b.fjj(M.payPrevue)
+                    : b.fjj(M.payDate) + ', ' + dansJ(T.paye - T.auj),
+                act: 'jour',
+                data: ' data-j="' + M.payDate + '"'
+              }) +
+              '</li>'
+          )
+        ) +
+          '<h3>Où tu arrives la veille</h3><div class="n-scen">' +
           S.map(
             (x) =>
               '<div class="' +
@@ -936,7 +1087,9 @@
           P(o.montant, {signe: o.montant > 0}) +
           '</p>' +
           note +
-          (o.montant < 0 ? questionLue(o) : '<p class="n-note">Son nom arrivera avec le détail de ta banque.</p>') +
+          (o.montant < 0
+            ? questionLue(o)
+            : '<p class="n-note">' + ((NEO.fiche && NEO.fiche.versee(o)) || '') + ' Son nom arrivera avec le détail de ta banque.</p>') +
           '<button type="button" class="n-lien" data-act="jour" data-j="' +
           o.date +
           '">Aller à ce jour</button>'

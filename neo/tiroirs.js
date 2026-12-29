@@ -37,7 +37,7 @@
             : null
     },
     achat: {
-      nom: 'Je le prends ?',
+      nom: "Je peux me l'acheter ?",
       signe: '<path d="M5.500 8.500h13l-1 11h-11z"/><path d="M9 8.500V7a3 3 0 016 0v1.500"/>',
       seul: 1,
       lire: (M) => (M.aveugle ? SANS_SOLDE() : ['', "Écris un prix : tu vois ce qu'il change avant ta paye"])
@@ -115,11 +115,11 @@
       lire: () => ['', "Une réponse, une échéance ou une dette, tout en haut de l'écran"]
     },
     paliers: {
-      nom: 'Les paliers de ton île',
+      nom: 'Les paliers de ta ville',
       signe: '<path d="M3.500 19.500h5v-5h5v-5h5v-5h2"/>',
       ouvert: 1,
       lire: () => {
-        const I = NEO.ile,
+        const I = NEO.ville34,
           f = NEO.futurs.liste().find((x) => x.id === 'tenir'),
           V = f && NEO.futurs.calcul(f).V,
           p = V && I.paliers().find((x) => I.depuis(V, x.v) > 0);
@@ -206,6 +206,10 @@
         '<rect x="4" y="8" width="16" height="11.500" rx="2.500"/><path d="M9 8V6a1.500 1.500 0 011.500-1.500h3A1.500 1.500 0 0115 6v2M4 13h16"/>',
       seul: 1,
       lire: () => ['', 'Excel, PDF, affiche à montrer, lampe, autre appareil']
+    },
+    chantier: {
+      nom: 'Le chantier',
+      signe: '<path d="M4 19.500h16M7 19.500V6.500l10-2.500M7 8.500h12.500M16.500 8.500v4"/><path d="M14.500 12.500h4v3h-4zM7 12.500l4-4"/>'
     },
     veilleurs: {
       nom: 'Ce que je surveille',

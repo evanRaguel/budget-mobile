@@ -1,6 +1,6 @@
 'use strict';
 /* La météo de ton argent : un ciel sur les jours qui viennent. Le temps qu'il fait, c'est la chance d'être sous zéro ce jour-là.
-   Sous le ciel, la mer commence à 0 €. Les fils sont les suites possibles de ton compte : une par moment de ton passé qui ressemble
+   Sous le ciel, la rue est à 0 € ; plus bas, c'est le sous-sol rouge. Les fils sont les suites possibles de ton compte : une par moment de ton passé qui ressemble
    à aujourd'hui, avec tes prélèvements et tes payes à leur date (moteur/prevoir.js, puis BUDGET.suites). Là où beaucoup de fils
    plongent, l'orage éclate. Le curseur « par jour » étire ou resserre les fils : le ciel change sous ton doigt.
    Rien n'est décoratif : chaque nuage est une chance calculée, chaque fil une vraie période de ta vie. */
@@ -16,7 +16,7 @@
       return t * t * (3 - 2 * t);
     };
   const maj = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-  const court = () => (S.J >= 8 && S.J <= 14 ? S.J + 2 : 14); // deux semaines, ou jusqu'au lendemain de ta paye quand elle est proche
+  const court = () => (S.J1 >= 8 && S.J1 <= 14 ? S.J1 + 2 : 14); // deux semaines, ou jusqu'au lendemain de ta paye quand elle est proche
 
   /* ---------- le temps qu'il fait ---------- */
   const TEMPS = [
@@ -36,7 +36,7 @@
       max: 0.35,
       nom: 'Couvert',
       ico: '<path d="M7.300 18.400h10a4 4 0 00.500-8 5.900 5.900 0 00-11.300 1.300 3.400 3.400 0 00.8 6.700z"/>',
-      c: '#c3d6e0'
+      c: '#d4d1e1'
     },
     {
       max: 0.6,
@@ -80,6 +80,7 @@
     ctx = null,
     boucle = 0,
     dernier = 0,
+    eveil = 0, // la dernière fois que quelqu'un y a touché
     eclair = {t: 0, x: 0.5, g: 0, prochain: 2.5};
 
   const jourDit = (t) => (t === 0 ? "aujourd'hui" : t === 1 ? 'demain' : B().fjj(S.jour(t)));
@@ -274,7 +275,7 @@ void main(){
   float as=uR.x/uR.y; vec4 J=texture2D(uJ,vec2(v.x,.5)); float r=J.r,pay=J.g; vec2 p=vec2(v.x*as,v.y);
   // le bord d'un front de nuages n'est jamais droit : la chance est lue un peu de travers
   float dev=(texture2D(uN,vec2(p.x*.55+.2,p.y*.62)).a-.5)*.30+(texture2D(uN,p*1.7+.6).a-.5)*.09; vec4 K=texture2D(uJ,vec2(v.x+dev,.5)); float rn=mix(max(K.b,K.a*1.45),K.b,smoothstep(.02,.40,v.y/uZ)),rl=J.b;
-  float vague=(sin(p.x*23.+uT*1.15)+.6*sin(p.x*41.-uT*1.7)+.4*sin(p.x*83.+uT*2.6))*mix(.0014,.0070,smoothstep(.1,.7,r)),zz=uZ+vague,y=v.y/uZ;
+  float zz=uZ,y=v.y/uZ;
   float gris=smoothstep(.08,.42,rl),noir=smoothstep(.34,.78,rl); vec3 col;
   vec3 h0=mix(vec3(.035,.215,.545),vec3(.26,.36,.47),gris),h1=mix(vec3(.60,.86,.955),vec3(.60,.67,.73),gris);
   h0=mix(h0,vec3(.040,.058,.098),noir);h1=mix(h1,vec3(.185,.235,.31),noir);
@@ -301,12 +302,24 @@ void main(){
       float voile=texture2D(uN,vec2(p.x*.9+p.y*.14+uT*.012,p.y*.10)).a; ciel=mix(ciel,vec3(.30,.37,.46),pl*(.16+.34*voile)*(1.-noir*.35)); ciel+=vec3(.55,.66,.78)*pl*s*.24;
     }
     if(uE>.01){float q=y,w=(texture2D(uN,vec2(q*.23,uB*.37)).a-.5)*.34+(texture2D(uN,vec2(q*1.1,uB*.71)).a-.5)*.10,dx=abs(v.x-uEx-w/as)*uR.x,tr=smoothstep(.46,.56,q); ciel+=uE*tr*(vec3(1.)*exp(-dx*1.1)+vec3(.45,.55,1.)*exp(-dx*.10)*.38);}
+    // la ville au ras de la rue : deux rangées d'immeubles, leurs fenêtres s'allument quand le ciel noircit
+    for(int k=0;k<2;k++){
+      float fk=float(k),bw=mix(.052,.071,fk),cel=floor(p.x/bw+fk*.37),hh=mix(.085,.040,fk)+mix(.075,.050,fk)*h(vec2(cel,3.+fk)),fx=fract(p.x/bw+fk*.37),ht=(uZ-v.y)*uR.y;
+      if(v.y>uZ-hh&&fx>.05&&fx<.95){
+        vec3 mu=mix(mix(vec3(.45,.47,.68),vec3(.27,.26,.46),fk),vec3(.075,.068,.155),max(gris*.55,noir))*(.86+.22*h(vec2(cel,9.+fk)));
+        vec2 fe=vec2(fx*bw*uR.y/5.5,ht/6.5),ci=floor(fe),q=fract(fe);
+        float on=step(.30,q.x)*step(q.x,.74)*step(.28,q.y)*step(q.y,.76),al=step(.52,h(ci+vec2(cel*7.,fk*13.)));
+        mu+=on*mix(vec3(.10,.11,.14),vec3(1.,.74,.40)*(.25+.65*max(noir,gris*.6)),al)*mix(.6,1.,fk);
+        ciel=mix(ciel,mu,mix(.80,1.,fk));
+      }
+    }
     col=ciel;
   } else {
-    float q=(v.y-zz)/(1.-uZ),pr=(v.y-zz)*uR.y; vec3 e0=mix(vec3(.045,.47,.56),vec3(.045,.125,.185),max(gris*.55,noir)),e1=vec3(.010,.068,.125); col=mix(e0,e1,pow(clamp(q,0.,1.),.55));
-    vec4 w=texture2D(uN,vec2(p.x*1.3+uT*.008,v.y*3.1-uT*.006)),w2=texture2D(uN,vec2(p.x*2.1-uT*.010,v.y*4.3+uT*.004)); float ca=pow(clamp(1.-abs(w.a-w2.a)*7.,0.,1.),3.); col+=vec3(.30,.72,.76)*ca*.15*exp(-q*2.2)*(1.-noir*.7);
-    float bril=smoothstep(.60,.90,w2.b*.6+w.b*.5)*exp(-pow((v.x-uS)*as*2.6,2.))*exp(-pr*.030)*clair; col+=vec3(1.,.95,.80)*bril*.8;
-    col=mix(col,mix(vec3(.92,.99,1.),vec3(.50,.60,.68),noir),exp(-pr*.60)*.66); col+=vec3(1.,.70,.28)*pay*exp(-q*3.4)*.30; col+=vec3(.5,.6,1.)*uE*exp(-abs(v.x-uEx)*as*2.6)*exp(-q*3.)*.5;
+    // la rue, puis ce qu'il y a dessous : le sous-sol, un trait par niveau
+    float q=(v.y-zz)/(1.-uZ),pr=(v.y-zz)*uR.y; vec3 ru=mix(vec3(.27,.25,.43),vec3(.115,.105,.205),noir);
+    col=mix(vec3(.36,.115,.19),vec3(.115,.045,.115),pow(clamp(q,0.,1.),.6)); col+=vec3(.16,.05,.06)*smoothstep(1.3,.2,abs(fract((pr-9.)/15.)*15.-14.))*(1.-q*.7);
+    col=mix(ru,col,smoothstep(8.5,9.5,pr)); col+=vec3(.95,.78,.45)*step(.45,fract(v.x*uR.x/15.))*smoothstep(1.1,.3,abs(pr-4.5))*.7;
+    col+=vec3(1.,.70,.28)*pay*exp(-pr*.07)*.28; col+=vec3(.5,.6,1.)*uE*exp(-abs(v.x-uEx)*as*2.6)*exp(-pr*.10)*.4;
   }
   gl_FragColor=vec4(clamp(col,0.,1.)+(h(v*uR+uT)-.5)*.012,1.);
 }`;
@@ -496,13 +509,21 @@ void main(){
       c.fillStyle = g;
       c.fillRect(f * w - R, cy - R, 2 * R, 2 * R);
     }
+    // la ville au ras de la rue, la rue, et le sous-sol rouge
+    for (let i = 0, a = 0; a < w; i++) {
+      const l = w * (0.035 + 0.02 * ((i * 0.381) % 1)),
+        t = z * (0.07 + 0.09 * ((i * 0.618) % 1));
+      c.fillStyle = i % 2 ? '#3b3566' : '#4a4279';
+      c.fillRect(a, z - t, l - 1, t);
+      a += l;
+    }
     const m = c.createLinearGradient(0, z, 0, hh);
-    m.addColorStop(0, '#12677c');
-    m.addColorStop(1, '#04182b');
+    m.addColorStop(0, '#5a1f33');
+    m.addColorStop(1, '#1f0c20');
     c.fillStyle = m;
     c.fillRect(0, z, w, hh - z);
-    c.fillStyle = 'rgba(220,245,250,.6)';
-    c.fillRect(0, z - 1, w, 2);
+    c.fillStyle = '#3b355f';
+    c.fillRect(0, z, w, (9 * hh) / Z.H);
   }
 
   /* ---------- les fils, l'échelle, le curseur ---------- */
@@ -579,13 +600,13 @@ void main(){
       c.lineWidth = ep;
       c.stroke();
     };
-    ligne(mi, 'rgba(4,24,43,.55)', 5.5);
+    ligne(mi, 'rgba(11,10,28,.55)', 5.5);
     ligne(mi, '#fff', 2.6);
     if (Z.moment != null) {
       const v = S.vie[Z.moment],
         V = [];
       for (let t = 0; t < n; t++) V.push(T[t] - f * v[t]);
-      ligne(V, 'rgba(4,24,43,.6)', 6);
+      ligne(V, 'rgba(11,10,28,.6)', 6);
       ligne(V, '#ffd36a', 3);
     }
     // le jour lu
@@ -604,14 +625,14 @@ void main(){
       c.fillStyle = '#fff';
       c.fill();
       c.lineWidth = 2.5;
-      c.strokeStyle = b.me < 0 ? '#ff8d78' : '#0a7f8f';
+      c.strokeStyle = b.me < 0 ? '#ff8d78' : '#726ab5';
       c.stroke();
     }
     // les nombres, par-dessus tout
     c.textAlign = 'left';
     const dire = (s, px, py) => {
       c.lineWidth = 3.5;
-      c.strokeStyle = 'rgba(3,18,32,.72)';
+      c.strokeStyle = 'rgba(8,7,18,.72)';
       c.strokeText(s, px, py);
       c.fillStyle = '#fff';
       c.fillText(s, px, py);
@@ -629,7 +650,7 @@ void main(){
     // chaque point est un moment de ta vie, posé là où il te laisserait la veille de la paye
     const z = $('w-points');
     if (!z) return;
-    const t = Math.max(0, S.J - 1),
+    const t = Math.max(0, S.J1 - 1),
       L = z.clientWidth || 320,
       V = S.vie.map((l, q) => ({q, v: S.connu[t] - Z.f * l[t]})).sort((a, b) => a.v - b.v),
       lo = Math.min(V[0].v, -20),
@@ -688,14 +709,14 @@ void main(){
       bor(zx, 16, L - 16).toFixed(1) +
       '" y="' +
       (h + 17) +
-      '" text-anchor="middle" fill="#eaf6fa" font-size="14" font-weight="650">0 €</text>' +
-      (zx > 74 ? '<text x="2" y="' + (h + 17) + '" fill="#b9d0dc" font-size="14" class="n-m">' + B().eur0(lo) + '</text>' : '') +
+      '" text-anchor="middle" fill="#f5f3fa" font-size="14" font-weight="650">0 €</text>' +
+      (zx > 74 ? '<text x="2" y="' + (h + 17) + '" fill="#cecadc" font-size="14" class="n-m">' + B().eur0(lo) + '</text>' : '') +
       (L - zx > 74
         ? '<text x="' +
           (L - 2) +
           '" y="' +
           (h + 17) +
-          '" text-anchor="end" fill="#b9d0dc" font-size="14" class="n-m">' +
+          '" text-anchor="end" fill="#cecadc" font-size="14" class="n-m">' +
           B().eur0(hi) +
           '</text>'
         : '') +
@@ -711,7 +732,7 @@ void main(){
     const p = NEO.M.prev,
       u = p.jumeaux[q],
       d = p.date(u),
-      t = S.J - 1,
+      t = Math.max(0, S.J1 - 1),
       fin = S.connu[t] - Z.f * S.vie[q][t],
       b = B(),
       k = p.depuis[u],
@@ -920,6 +941,7 @@ void main(){
     Z.lu = true;
     lire();
     tracer();
+    veiller();
   }
   function gestes() {
     const z = $('w-scene');
@@ -975,6 +997,7 @@ void main(){
 
   /* ---------- la vie du ciel : 30 images par seconde, seulement quand on le regarde ---------- */
   function veiller() {
+    eveil = performance.now();
     if (!boucle && Z.visible && NEO.espace === 'maintenant' && !document.hidden && Z.L) {
       dernier = 0;
       boucle = requestAnimationFrame(image);
@@ -983,6 +1006,11 @@ void main(){
   function image(ms) {
     boucle = 0;
     if (!Z.visible || document.hidden || NEO.espace !== 'maintenant' || !el || !el.isConnected) return;
+    if (NEO.enDefil()) {
+      dernier = 0;
+      boucle = requestAnimationFrame(image);
+      return;
+    }
     const dt = dernier ? Math.min(0.1, (ms - dernier) / 1000) : 0.016;
     if (dernier && ms - dernier < 30) {
       boucle = requestAnimationFrame(image);
@@ -1018,6 +1046,7 @@ void main(){
     peindre(ms);
     if (bouge) tracer();
     if (NEO.reduit && !bouge && Z.fige) return;
+    if (!bouge && !eclair.g && performance.now() - eveil > 20000) return; // personne ne le touche : le ciel garde sa dernière image
     Z.fige = true;
     boucle = requestAnimationFrame(image);
   }

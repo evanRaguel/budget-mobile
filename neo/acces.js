@@ -84,6 +84,29 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && horloge) cacher('Code caché : tu as quitté la page.');
   });
+  // L'icône a changé avec la version 41. Un iPhone garde celle du jour où la page a été posée sur l'écran d'accueil :
+  // une page posée avant ce jour-là montre encore l'ancienne, et seul son propriétaire peut la remplacer.
+  const NOUVELLE = '2026-12-29';
+  function vieille() {
+    if (!B().iphone() || navigator.standalone !== true) return false;
+    const vu = NEO.ls('neo-icone');
+    if (vu) return vu === 1;
+    let depuis = '';
+    try {
+      depuis = localStorage.getItem('budget-tok-at') || '';
+    } catch (e) {}
+    if (!depuis) return false; // pas encore de jeton : on ne sait pas depuis quand elle est là
+    NEO.ls('neo-icone', depuis < NOUVELLE ? 1 : 2);
+    return depuis < NOUVELLE;
+  }
+  const icone = (row) =>
+    vieille()
+      ? row(
+          'Icône sur ton iPhone',
+          "l'ancienne",
+          "Un iPhone garde l'icône du premier jour. Pour la nouvelle : sur ton ordinateur, touche la lettre Q et vise le code. Ouvre le lien dans Safari, puis Partager, « Sur l'écran d'accueil ». Quand tes chiffres s'affichent par la nouvelle icône, supprime l'ancienne."
+        )
+      : '';
   Object.assign(NEO.ACTES, {acces: ouvrir, 'acces-code': montrer, 'acces-perdu': () => NEO.fermer(() => NEO.dossier('agent', 'p4-acces'))});
-  NEO.acces = {ouvrir, montrer, cacher};
+  NEO.acces = {ouvrir, montrer, cacher, icone};
 })();

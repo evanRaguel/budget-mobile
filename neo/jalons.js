@@ -222,21 +222,21 @@
       }
       ctx.restore();
     };
-    barres('rgba(134,206,238,.20)', 0, S.W);
+    barres('rgba(199,192,232,.20)', 0, S.W);
     if (r) {
       const x0 = jx(S.j - r.n),
         x1 = jx(S.j + r.n),
         ya = Y((r.av / 365.25) * 84),
         yb = Y((r.ap / 365.25) * 84);
-      ctx.fillStyle = 'rgba(169,191,205,.09)';
+      ctx.fillStyle = 'rgba(189,185,205,.09)';
       ctx.fillRect(x0, haut - 8, xf - x0, base - haut + 8);
       ctx.fillStyle = 'rgba(70,240,210,.09)';
       ctx.fillRect(xf, haut - 8, x1 - xf, base - haut + 8);
-      barres('rgba(169,191,205,.72)', x0, xf);
+      barres('rgba(189,185,205,.72)', x0, xf);
       barres('rgba(70,240,210,.78)', xf, x1);
       ctx.lineCap = 'round';
       ctx.lineWidth = 7;
-      ctx.strokeStyle = 'rgba(4,22,38,.72)';
+      ctx.strokeStyle = 'rgba(11,9,25,.72)';
       const trait = () => {
         ctx.beginPath();
         ctx.moveTo(x0 + 3, ya);
@@ -252,12 +252,12 @@
       trait();
       ctx.stroke();
     }
-    ctx.fillStyle = 'rgba(178,228,250,.34)';
+    ctx.fillStyle = 'rgba(222,217,244,.34)';
     ctx.fillRect(0, base, S.W, 1); // le fil du temps
     ctx.font = '600 14px Instrument,sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = '#a9c6d6';
+    ctx.fillStyle = '#c3bed6';
     for (let y = +H.iso(S.a).slice(0, 4) + 1; y <= +H.iso(S.z).slice(0, 4); y++) {
       const x = jx(H.num(y + '-01-01'));
       if (x > 4 && x < S.W - 4) {
@@ -281,7 +281,7 @@
       if (Math.abs(j - S.j) < 3) return;
       const p = jx(j);
       if (p < 0 || p > S.W) return;
-      ctx.strokeStyle = x.epoque ? 'rgba(200,232,246,.36)' : 'rgba(255,211,106,.8)';
+      ctx.strokeStyle = x.epoque ? 'rgba(228,224,243,.36)' : 'rgba(255,211,106,.8)';
       ctx.fillStyle = x.epoque ? 'rgba(200,232,246,.5)' : '#ffd36a';
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -305,7 +305,7 @@
     c.save();
     c.translate(x, y);
     c.lineCap = 'round';
-    c.strokeStyle = 'rgba(3,18,32,.7)';
+    c.strokeStyle = 'rgba(8,7,18,.7)';
     c.lineWidth = 5;
     c.beginPath();
     c.moveTo(0, 0);
@@ -321,7 +321,7 @@
       g = x + l > S.W - 2 ? -1 : 1,
       v = NEO.reduit ? 0 : t / 150;
     c.fillStyle = APRES;
-    c.strokeStyle = '#04182b';
+    c.strokeStyle = '#0b0a1c';
     c.lineWidth = 1.5;
     c.beginPath();
     c.moveTo(0, -h);
@@ -337,7 +337,7 @@
     c.beginPath();
     c.arc(0, 0, tenu ? 7 : 5.5, 0, 7);
     c.fill();
-    c.strokeStyle = '#04182b';
+    c.strokeStyle = '#0b0a1c';
     c.stroke();
     c.restore();
   }
@@ -730,8 +730,19 @@
         '</details>';
     if (r.nouveaux.length) h += '<h3>Nouvelles enseignes</h3>' + ens(r.nouveaux, 'ap');
     if (r.partis.length) h += "<h3>Tu n'y vas plus</h3>" + ens(r.partis, 'av');
-    if (r.recu.av > 0 || r.recu.ap > 0)
-      h += '<h3>Ce qui rentre, par mois</h3><p class="rv-t">' + P0(r.recu.av) + ' avant, <b>' + P0(r.recu.ap) + '</b> après.</p>';
+    if (r.recu.av > 0 || r.recu.ap > 0) {
+      const tot = b
+          .payesPour(NEO.M, [NEO.M.cur])
+          .hors.filter((y) => y.mois > NEO.M.cur && H.num(y.o.date) >= r.b0 && H.num(y.o.date) <= r.b1),
+        ap = tot.length ? r2(((r.recu.sap - b.sum(tot, (y) => y.o.montant)) / r.n) * window.AVANTAPRES.MOIS) : r.recu.ap;
+      h +=
+        '<h3>Ce qui rentre, par mois</h3><p class="rv-t">' +
+        P0(r.recu.av) +
+        ' avant, <b>' +
+        P0(ap) +
+        '</b> après.</p>' +
+        (tot.length ? '<p class="n-note">' + e(b.payesPour(NEO.M, [NEO.M.cur]).dit) + '</p>' : '');
+    }
     if (!r.court)
       h +=
         '<h3>Est-ce que c\'est le hasard ?</h3><p class="rv-t">' +

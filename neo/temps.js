@@ -98,7 +98,7 @@
       const cher = m >= TR.hireM ? 1 + TR.infl : 1,
         vA = M.proj.budVar * cher,
         vB = M.proj.reel * cher,
-        nj = i1 - i0 + 1;
+        nj = b.dim(m); // un mois entier fait un mois ; celui de ta paye ne compte que depuis elle
       L.forEach((o) => poser(Math.max(i0, Math.min(i1, idx(o.date))), o));
       poser(jp, {date: date(jp), label: 'Paye', cat: 'Revenus', montant: -TR.S[k], type: 'paye', sure: k < 9});
       for (let i = i0; i <= i1; i++) {

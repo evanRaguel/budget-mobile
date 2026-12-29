@@ -78,6 +78,7 @@
       '<svg viewBox="0 0 400 150" preserveAspectRatio="none" aria-hidden="true"><path d="M' +
       Array.from({length: 81}, (_, i) => i * 5 + ' ' + yDe(i * 1.25).toFixed(1)).join('L') +
       '"/>';
+    h = h.replace(/<path (d="[^"]+")\/>$/, '<path class="at-r" $1/><path $1/>'); // la chaussée, puis la ligne au milieu
     // des jours qui se touchent font un seul trait épais, avec le nombre d'étapes au milieu
     const G = [];
     R.filter((j) => j.S.length).forEach((j) => {
@@ -130,7 +131,10 @@
     return (
       h +
       '<div class="at-nav" id="at-nav">' +
-      NEO.svg('<path d="M3 16h18l-3 4H6zM12 3v11M12 4c4 1 6 5 6 9h-6zM11 6c-3 2-5 4-5 7h5z" fill="currentColor"/>', 34) +
+      NEO.svg(
+        '<path d="M12 23l-5.300-6.100a8 8 0 1110.600 0z" fill="currentColor"/><g fill="#1c1440" stroke="none"><circle cx="12" cy="8" r="2.300"/><path d="M7.800 14.800a4.300 4.300 0 018.400 0z"/></g>',
+        34
+      ) +
       '</div>'
     );
   }
@@ -209,7 +213,7 @@
     );
   }
   function placer(d, net) {
-    // le bateau va à cette date
+    // tu avances jusqu'à cette date
     const j = R.find((x) => x.d === d) || R[0],
       n = $('at-nav'),
       z = $('at-bande');
@@ -618,7 +622,7 @@
             esc(n.S[0].p.nom) +
             ').</p>'
           : '') +
-        '<div class="at-fin"><button type="button" class="d-bt fort" data-act="fermer">Voir la carte</button></div>',
+        '<div class="at-fin"><button type="button" class="d-bt fort" data-act="fermer">Voir la rue</button></div>',
       fermee: () => {
         MI = null;
         NEO.piste.finMission();

@@ -1,7 +1,7 @@
 'use strict';
 /* L'éclair : ce que tu vois avant que la page soit prête. Rien n'est calculé ici.
-   Le même jour : les derniers mots affichés et la mer telle que tu l'as quittée, gardés sur cet appareil.
-   Un autre jour : la mer et la date d'aujourd'hui, le chiffre arrive. La première fois : où en est le chargement.
+   Le même jour : les derniers mots affichés et la ville telle que tu l'as quittée, gardés sur cet appareil.
+   Un autre jour : la ville et la date d'aujourd'hui, le chiffre arrive. La première fois : où en est le chargement.
    Un bouton touché trop tôt n'est pas perdu : il s'ouvre dès que la page répond. */
 window.ECLAIR = (() => {
   const CLE = 'neo-eclair',
@@ -25,17 +25,15 @@ window.ECLAIR = (() => {
     const t = new Date().toLocaleDateString('fr-FR', {timeZone: 'America/Guadeloupe', weekday: 'long', day: 'numeric', month: 'long'});
     return t.charAt(0).toUpperCase() + t.slice(1);
   };
-  // un ciel et une mer simples, aux couleurs de l'heure, quand aucune photo ne peut servir
+  // un ciel et une rue simples, aux couleurs de l'heure, quand aucune photo ne peut servir
   function decor() {
     const h = new Date().toLocaleTimeString('fr-FR', {timeZone: 'America/Guadeloupe', hour: '2-digit', minute: '2-digit'}),
       jour = h > '07:00' && h < '17:00',
-      nuit = h < '05:30' || h > '18:50',
-      [ciel, bas, claire, eau, fond] = (
-        jour ? '1566bd a4d8ef 27c4ba 0b7a9e 05273f' : nuit ? '030817 0b1c38 0e5a72 062a40 020a15' : '27498f f58a63 269aa6 0c5573 03182b'
-      )
+      nuit = h < '05:20' || h > '18:20',
+      C = (jour ? '14509e 2f78c8 86b8e4 dfeaf0' : nuit ? '04061a 121643 2a2558 4a3363' : '0e1640 53357e d8706e ffc27e')
         .split(' ')
         .map((x) => '#' + x);
-    return 'linear-gradient(180deg,' + ciel + ' 0,' + bas + ' 40%,' + eau + ' 40.3%,' + claire + ' 62%,' + eau + ' 80%,' + fond + ' 100%)';
+    return 'linear-gradient(180deg,' + C[0] + ' 0,' + C[1] + ' 34%,' + C[2] + ' 60%,' + C[3] + ' 78%,#17102b 78.2%,#0b0a1c 92%)';
   }
   const dire = (etiq, grand, sous, s2) => {
     $('n-etiq').textContent = etiq;
@@ -155,26 +153,13 @@ window.ECLAIR = (() => {
   }
 
   /* ---------- ce qui reste pour la prochaine ouverture ---------- */
-  // Une petite photo de la mer, sans ouvrir ni bouger quoi que ce soit. null si l'écran d'accueil n'est pas au repos sur aujourd'hui.
+  // Une petite photo de la ville, sans ouvrir ni bouger quoi que ce soit. null si l'écran d'accueil n'est pas au repos sur aujourd'hui.
   function photo() {
-    const N = window.NEO,
-      S = window.HORIZON.S,
-      X = window.MER,
-      mer = $('n-mer'),
-      dessus = $('n-dessus');
-    if (N.espace !== 'maintenant' || scrollY > 30 || Math.round(S.c) !== S.T.auj || S.ct != null || S.wt != null || S.g < 1 || S.m < 1)
-      return null;
-    if (!dessus.width || !dessus.height) return null;
-    const c = document.createElement('canvas'),
-      g = c.getContext('2d');
-    c.width = Math.round(Math.max(214, Math.min(480, innerWidth * 0.55)));
-    c.height = Math.round((c.width * dessus.height) / dessus.width);
-    if (X && X.pret()) {
-      X.une(X.temps()); // la puce graphique ne laisse lire son image que juste après l'avoir dessinée
-      g.drawImage(mer, 0, 0, c.width, c.height);
-    }
-    g.drawImage(dessus, 0, 0, c.width, c.height);
-    return {photo: c.toDataURL('image/jpeg', 0.62), l: innerWidth, h: innerHeight, discret: racine.classList.contains('n-discret')};
+    const H = window.HORIZON,
+      S = H.S;
+    if (window.NEO.espace !== 'maintenant' || Math.round(S.c) !== S.T.auj) return null;
+    const c = H.photo(Math.round(Math.max(214, Math.min(480, innerWidth * 0.55))));
+    return c && {photo: c.toDataURL('image/jpeg', 0.62), l: innerWidth, h: innerHeight, discret: racine.classList.contains('n-discret')};
   }
   // avecPhoto : vrai quand la photo a pu être prise. Sans photo possible, rien n'est réécrit deux fois pour le même calcul.
   let garde = null;

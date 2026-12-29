@@ -266,7 +266,7 @@
           : "Aucun chiffre perdu : d'autres ont pris le relais.")
       : 'Toutes les sources répondent.';
     const ligne = (e) => {
-      const k = E[e.type] || ['Noté', '#9db6c6'];
+      const k = E[e.type] || ['Noté', '#b4b0c6'];
       return NEO.ligne(dit(k[0] + ' : ' + (/^(cherche|vendeur)$/.test(e.type) ? e.m.nom : e.nom)), '', {
         puce: k[1],
         sous: dit(B().fj(e.le.slice(0, 10)) + '. ' + e.t),

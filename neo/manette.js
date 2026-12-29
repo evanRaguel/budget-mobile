@@ -1,6 +1,6 @@
 'use strict';
-/* Le transmetteur d'ordres : un cadran de navire en laiton, sculpté point par point par la puce graphique (champ de distances, WebGL 1, sans bibliothèque).
-   TELEGRAPHE.creer(canvas, cadran) puis t.dessiner(E). Rien ne tourne en boucle : une image quand le levier bouge, puis quelques passes de lissage à l'arrêt. */
+/* La manette : le cadran en laiton d'un vieil ascenseur, sculpté point par point par la puce graphique (champ de distances, WebGL 1, sans bibliothèque).
+   MANETTE.creer(canvas, cadran) puis t.dessiner(E). Rien ne tourne en boucle : une image quand le levier bouge, puis quelques passes de lissage à l'arrêt. */
 (function () {
   const VS = 'attribute vec2 a;varying vec2 v;void main(){v=a;gl_Position=vec4(a,0.,1.);}';
   const FS = `precision highp float;
@@ -30,7 +30,7 @@ vec2 M(vec3 p){
 vec3 N(vec3 p){vec2 e=vec2(.0011,0.);return normalize(vec3(M(p+e.xyy).x-M(p-e.xyy).x,M(p+e.yxy).x-M(p-e.yxy).x,M(p+e.yyx).x-M(p-e.yyx).x));}
 float omb(vec3 p,vec3 d){float r=1.,t=.02;for(int i=0;i<16;i++){float h=M(p+d*t).x;r=min(r,9.*h/t);t+=clamp(h,.018,.14);if(r<.02||t>1.9)break;}return clamp(r,0.,1.);}
 float occ(vec3 p,vec3 n){float o=0.,s=1.;for(int i=1;i<5;i++){float d=.035*float(i);o+=(d-M(p+n*d).x)*s;s*=.72;}return clamp(1.-3.4*o,0.,1.);}
-// ce que le métal voit : le ciel du moment, l'horizon, la mer, une fenêtre et la lampe
+// ce que le métal voit : le ciel du moment, l'horizon, les toits, une fenêtre et la lampe
 vec3 env(vec3 d,float fl){
  float y=d.y;vec3 bas=mix(vec3(.030,.014,.006),uV*.10+vec3(.045,.022,.010),smoothstep(-.8,-.04,y));vec3 c=mix(bas,uV,smoothstep(-.07-fl,.05+fl,y));c=mix(c,uH,smoothstep(.05,.75,y));
  c+=uV*.55*exp(-abs(y-.03)*(9.-6.*fl))*(1.-.65*nuit);
@@ -214,5 +214,5 @@ void main(){
       k = m / 2 / FOC / z;
     return [W / 2 + k * (q[0] * c.D[0] + q[1] * c.D[1] + q[2] * c.D[2]), H / 2 - k * (q[0] * c.H[0] + q[1] * c.H[1] + q[2] * c.H[2])];
   }
-  window.TELEGRAPHE = {creer, viser, projeter, camera, FOC};
+  window.MANETTE = {creer, viser, projeter, camera, FOC};
 })();

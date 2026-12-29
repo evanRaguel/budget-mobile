@@ -17,6 +17,8 @@
     envoi: '<path d="M4 12l16-8-5 16-3.500-6.500z"/>'
   };
   let R = null,
+    lit = 0, // 1 : ta question attend que l'appareil ait fini d'apprendre à lire ; 2 : c'est fait
+    dite = '', // celle qui attend
     avant = null,
     pile = [],
     nb = 6,
@@ -49,6 +51,7 @@
       html: '<div id="d-zone"></div>',
       fermee: () => {
         ouvert = false;
+        document.documentElement.classList.remove('d-ouvert');
         clearTimeout(merT);
         if (merAv) {
           window.HORIZON.aller(merAv.c, merAv.w);
@@ -57,6 +60,7 @@
       },
       apres: (z, retour) => {
         ouvert = true;
+        document.documentElement.classList.add('d-ouvert');
         const c = champ();
         c.addEventListener('input', taper);
         c.addEventListener('keydown', fleches);
@@ -217,6 +221,20 @@
     const c = champ(),
       q = c.value.trim();
     if (!q) return;
+    // les premières secondes, l'appareil apprend encore à lire : il finit, puis il répond
+    if (lit === 1 || (!lit && NEO.sens && NEO.sens.attendre && !NEO.sens.appris() && !NEO.sens.tenue(q, avant))) {
+      const seule = lit !== 1;
+      lit = 1;
+      dite = q;
+      zone().innerHTML = '<p class="n-note" role="status">Je te lis…</p>';
+      if (seule)
+        NEO.sens.attendre(6000, q, avant).then(() => {
+          lit = dite === q ? 2 : 0; // une autre question, écrite entre-temps : à elle d'attendre son tour
+          if (champ() === c && c.value.trim() === dite) poser();
+          if (lit === 2) lit = 0;
+        });
+      return;
+    }
     if (NEO.phrase && NEO.phrase.possible(q)) {
       const d = zone().querySelector('.d-ticket') || aNoter(q),
         bt = d && d.querySelector('[data-act="ph-noter"]');
@@ -352,7 +370,9 @@
       '</div><div id="d-choix">' +
       (modif != null ? choix(modif) : '') +
       '</div>';
+    if (r.relu) h += '<p class="d-relu">' + NEO.texte("J'ai lu : « " + r.relu + ' »') + '</p>';
     h += '<p class="d-phrase" role="status">' + r.phrase + '</p>';
+    if (r.choix) h += NEO.sens.boutons(r, 'd-suite');
     if (r.jauge != null)
       h +=
         '<div class="d-jauge' +
@@ -371,7 +391,7 @@
     const B1 = [];
     if (r.preuve) B1.push(['Prouve-le', 'preuve', ' data-p="' + r.preuve + '"']);
     if (r.act) B1.push([r.act[0], r.act[1], r.act[2] || '']);
-    if (r.jour && !r.exemples) B1.push(['Voir ce jour sur la mer', 'jour', ' data-j="' + r.jour + '"']);
+    if (r.jour && !r.exemples) B1.push(['Voir ce jour dans la ville', 'jour', ' data-j="' + r.jour + '"']);
     const pin = !r.exemples && !r.ecran && !r.leger && !o.vif && NEO.epingles ? NEO.epingles.bouton(r) : '';
     if (B1.length || pin)
       h +=
@@ -379,7 +399,7 @@
         B1.map((x) => '<button type="button" class="d-bt" data-act="' + x[1] + '"' + x[2] + '>' + x[0] + '</button>').join('') +
         pin +
         '</div>';
-    if (r.suites.length)
+    if (r.suites.length && !r.choix)
       h +=
         '<div class="d-suites" aria-label="Pour creuser">' +
         r.suites.map((x, k) => '<button type="button" data-act="d-suite" data-k="' + k + '">' + e(x[0]) + '</button>').join('') +
@@ -822,7 +842,13 @@
     const h = histo();
     zone().innerHTML =
       (NEO.palette ? NEO.palette.puces(tactile ? 6 : 9) : '') +
-      '<div class="d-accueil" id="d-vue"><h3>En ce moment</h3><div class="d-idees">' +
+      '<div class="d-accueil" id="d-vue">' +
+      (NEO.discussion
+        ? '<button type="button" class="d-claude" data-act="d-claude"><span class="di-tour">' +
+          NEO.discussion.TOUR +
+          '</span><span><b>Écrire à Claude</b><small>Une idée, un reproche, une photo : la réponse arrive ici</small></span></button>'
+        : '') +
+      '<h3>En ce moment</h3><div class="d-idees">' +
       ID.map(
         (x, k) =>
           '<button type="button" data-act="d-idee" data-k="' +
@@ -986,14 +1012,15 @@
     d.innerHTML =
       '<p>« ' +
       e(q) +
-      ' » est partie. ' +
-      (b.sansCle && b.sansCle() ? 'Réponse au prochain passage, vers ' + e(b.prochainPassage()) + '.' : 'Réponse dans 2 à 3 minutes.') +
-      '</p><button type="button" class="n-lien" data-act="conversation">Suivre la réponse</button>';
+      ' » est partie, et Claude est prévenu. Sa réponse arrive dans votre discussion, au plus tard vers ' +
+      e(b.prochainPassage()) +
+      '.</p><button type="button" class="d-bt" data-act="conversation"><span>Ouvrir la discussion</span></button>';
     bt.replaceWith(d);
   }
 
   /* ---------- ce qui se touche ---------- */
   Object.assign(NEO.ACTES, {
+    'd-claude': () => NEO.fermer(() => NEO.discussion.ouvrir({clavier: true})),
     'd-suite': (b) => sur(R.suites[+b.dataset.k][1]),
     'd-idee': (b) => {
       const x = ID[+b.dataset.k];
@@ -1066,7 +1093,7 @@
       const q = 'combien il me reste ?',
         s = C.norm(q);
       yield;
-      for (const m of ['contrats', 'etat', 'suppose', 'gains', 'fiche', 'allure', 'dehors', 'autrefois', 'etsi', 'viser']) {
+      for (const m of ['autrement', 'contrats', 'etat', 'suppose', 'gains', 'fiche', 'allure', 'dehors', 'autrefois', 'etsi', 'viser']) {
         try {
           NEO[m].lire(s, q, null);
         } catch (x) {} // à blanc : seule la vraie question compte

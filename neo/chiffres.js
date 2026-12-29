@@ -480,7 +480,7 @@
     adoptee: ['Nouvelle source', '#46f0d2'],
     retour: ['De retour', '#b2ec7b'],
     essai: ["À l'essai", '#8fceff'],
-    ecartee: ['Écartée', '#9db6c6'],
+    ecartee: ['Écartée', '#b4b0c6'],
     cherche: ['Je cherche', '#ffd36a'],
     vendeur: ['Une seule suffit', '#8fceff'],
     change: ['A changé', '#ffd36a']
@@ -563,7 +563,7 @@
               NEO.ligne(
                 dit((EVN[e.type] || ['Noté'])[0] + (e.u ? ' : ' + (e.nom || X().organisme(e.u).nom) : '')),
                 dit(B().fj(String(e.le).slice(0, 10))),
-                {puce: (EVN[e.type] || [0, '#9db6c6'])[1], sous: dit(e.t || '')}
+                {puce: (EVN[e.type] || [0, '#b4b0c6'])[1], sous: dit(e.t || '')}
               )
             ).join('') +
             '</div>'

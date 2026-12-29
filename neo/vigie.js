@@ -84,7 +84,7 @@
   // ce que tu as dépensé depuis son silence, je ne le vois pas
   const pasVu = (M) => "Je n'en sais rien : " + M.muet + '.';
   // la veille de la paye qui suit un jour donné : c'est là que le compte est au plus bas
-  // les pistes d'argent : la même lecture que la carte au trésor et le plan d'attaque
+  // les pistes d'argent : la même lecture que la rue des gains et le plan d'attaque
   const limiteP = (p) =>
       [p.fin]
         .concat(p.E.L.filter((x) => !x.fait).map((x) => x.limite))
@@ -136,7 +136,7 @@
         const r = Z.risqueDes(0, 0),
           ef = Z.effort(0, 0, c.b.SUR),
           d = c.b.addDays(c.M.payDate, -1),
-          m = Z.bande(Z.J - 1);
+          m = Z.bande(Math.max(0, Z.J1 - 1));
         if (r <= c.b.SUR)
           return {
             calme: 'À ta façon habituelle, ' + c.b.risqueDit(c.M, r) + '. Tu y arriverais avec ' + P(hab.soldePaye) + '.'
@@ -256,7 +256,7 @@
           ['Enveloppes tenues', P0(T.A[ma]), 'au plus bas, le ' + c.b.fj(T.date(ma)), dur ? 'n-alerte' : '']
         ],
         actions: [
-          ['Voir ce jour sur la mer', 'jour', 'j', T.date(neg)],
+          ['Voir ce jour dans la ville', 'jour', 'j', T.date(neg)],
           ['Voir mon plan', 'dossier', 'v', 'cap']
         ]
       };
@@ -325,7 +325,7 @@
               ['Le soir du paiement', P0(a) === P0(z) ? P0(a) : P0(a) + ' à ' + P0(z), 'selon ton rythme', ok ? '' : 'n-alerte']
             ],
         due: L.map((y) => y),
-        actions: [['Voir ce jour sur la mer', 'jour', 'j', T.date(x.i)]]
+        actions: [['Voir ce jour dans la ville', 'jour', 'j', T.date(x.i)]]
       };
     },
     () => PASSE
@@ -1018,7 +1018,7 @@
       };
     },
     (c) => {
-      const T = c.M.months.filter((m) => m < c.M.cur && c.M.finMois[m] != null).length;
+      const T = (c.M.D.historique || []).filter((h) => h.solde_fin != null && h.mois < c.M.cur).length;
       return {
         n: T,
         ok: T,
@@ -1115,8 +1115,9 @@
     'Opération à identifier',
     "Les paiements dont je ne sais pas encore ce que c'est.",
     (c) => {
-      const L = c.X.L.filter((x) => x.cat === 'À identifier' && !x.o.reconnue && c.j(x.date) >= -60);
-      if (!L.length) return {calme: 'Toutes tes opérations des 60 derniers jours sont rangées.'};
+      const S = new Set(c.b.sansReponse(c.M)),
+        L = c.X.L.filter((x) => S.has(x.o) && !x.o.reconnue);
+      if (!L.length) return {calme: "Aucune opération n'attend ta réponse."};
       const t = c.b.sum(L, (x) => Math.abs(x.v));
       return {
         niveau: 'info',
@@ -1188,7 +1189,7 @@
         q = T.Bas[kb],
         ok = Math.min(a, q) >= 0,
         titre = P(m) + ' à rendre à ' + qui + ' ' + NEO.dansJ(c.j(d)),
-        jour = [['Voir ce jour sur la mer', 'jour', 'j', d]],
+        jour = [['Voir ce jour dans la ville', 'jour', 'j', d]],
         soir = Math.min(T.A[i], T.Bas[i]);
       if (c.M.aveugle)
         return {
@@ -1535,7 +1536,7 @@
         sur: 1,
         cle: L.map((x) => x.p.id + x.v).join(),
         ops: ops.length ? ops : null,
-        actions: [['Voir la carte au trésor', 'g-voir', 'k', 'tresor']]
+        actions: [['Voir la rue des gains', 'g-voir', 'k', 'tresor']]
       };
     },
     () => "Rien à rejouer : tu n'avais pas encore de pistes."
@@ -1573,7 +1574,7 @@
           ['Temps à y passer', dureeP(p.E.minutes)],
           ['Chances', chanceP(p), 'mon estimation']
         ],
-        actions: [fichePi(p), ['Voir la carte au trésor', 'g-voir', 'k', 'tresor']]
+        actions: [fichePi(p), ['Voir la rue des gains', 'g-voir', 'k', 'tresor']]
       };
     },
     () => "Rien à rejouer : c'est une estimation, la source est dans la fiche."

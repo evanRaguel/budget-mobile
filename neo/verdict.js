@@ -352,7 +352,7 @@
         l.push(c);
       }
     });
-    x.fillStyle = 'rgba(134,206,238,.10)';
+    x.fillStyle = 'rgba(199,192,232,.10)';
     eteints.forEach(rect);
     if (S.tour && rouges.length) x.globalAlpha = 0.32; // pendant un essai, seules les erreurs ressortent
     lots.forEach((l, s) => {
@@ -375,11 +375,11 @@
       x.textBaseline = 'middle';
       x.textAlign = 'left';
       S.T.y.forEach((r) => {
-        x.fillStyle = r.fort ? '#eaf5fb' : '#a9c3d2';
+        x.fillStyle = r.fort ? '#eaf5fb' : '#c0bcd2';
         x.fillText(couper(x, r.t, r.large || 48), 0, r.y);
       });
       x.textAlign = 'center';
-      x.fillStyle = '#a9c3d2';
+      x.fillStyle = '#c0bcd2';
       S.T.x.forEach((r) =>
         (r.large ? enDeux(x, r.t, r.large) : [r.t]).forEach((t, i, A) =>
           x.fillText(t, r.x, 10 + i * 15 + (A.length === 1 && r.large && S.W < 520 ? 15 : 0))
@@ -473,7 +473,7 @@
       x.save();
       x.beginPath();
       x.arc(lx, ly, R, 0, 7);
-      x.fillStyle = '#041a2c';
+      x.fillStyle = '#0e0c20';
       x.fill();
       x.clip();
       const r = Math.ceil(R / z / S.p) + 1,
@@ -496,7 +496,7 @@
       x.stroke();
     }
     const g = S.p < 12 ? 3 : 2;
-    x.strokeStyle = '#04111f';
+    x.strokeStyle = '#080612';
     x.lineWidth = 5;
     x.strokeRect(c.x - g, c.y - g, c.w + g * 2, c.h + g * 2);
     x.strokeStyle = '#fff';

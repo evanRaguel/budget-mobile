@@ -263,6 +263,8 @@ function enRetard(gen) {
 const courbe = (s) => String(s || '').replace(/'/g, '’');
 const attendue = (A) => /^en attendant/.test(A.jusqua || '');
 const jusqua = (A) => courbe(A.jusqua || 'jusqu’à la paye du ' + fj(A.paye));
+// le dernier jour avant la paye, « par jour » ne veut plus rien dire : la somme est pour ce jour-là
+const parJour = (A, f, avant, apres) => (A.jours === 1 ? '' : avant + f(A.par_jour) + ' par jour' + (apres || ''));
 const dici = (A) => courbe(A.dici || 'd’ici la paye du ' + fj(A.paye));
 const nomPaye = (A) => (attendue(A) ? 'paye attendue' : 'paye ' + fjc(A.paye));
 function phraseAttente(A) {
@@ -302,7 +304,7 @@ function texteReste(R, A) {
   // ta banque se tait depuis des jours : ce ne sont pas les chiffres d'aujourd'hui, et je ne fais pas semblant
   if (A.vieux) return 'Ta banque n’a rien envoyé depuis le ' + fj(A.vu_le) + '. Ce jour-là, ' + phraseCeJour(A, parle) + ', sans compter ce que tu as dépensé depuis.' + phraseAttente(A) + ' Donne-moi ton solde : dis par exemple « mon solde est de 950 euros ».';
   if (A.reste < 0) return phraseManque(A, parle) + phraseAttente(A) + phraseFraicheur(R, A);
-  return 'Il te reste ' + parle(A.reste) + ' ' + jusqua(A) + ', soit ' + parle(A.par_jour) + ' par jour pendant ' + plural(A.jours, 'jour') + '.' + phraseRythme(A) + phraseAttente(A) + phraseFraicheur(R, A);
+  return 'Il te reste ' + parle(A.reste) + ' ' + jusqua(A) + parJour(A, parle, ', soit ', ' pendant ' + plural(A.jours, 'jour')) + '.' + phraseRythme(A) + phraseAttente(A) + phraseFraicheur(R, A);
 }
 // une somme dont la date est passée et que ta banque n'a pas encore vue : « prévue le 22 décembre, pas encore passée », jamais « demain »
 const quandTombe = (o, auj) => (o.prevu ? 'prévue le ' + fj(o.prevu) + ', pas encore passée' : relJour(o.date, auj));
@@ -323,7 +325,7 @@ function texteBriefing(R, A) {
 function texteMatin(R, A) {
   const v = (A.prochains || []).filter((o) => o.date === A.date && !o.prevu).map((o) => sansParentheses(o.quoi) + ' ' + eur(o.montant));
   if (A.vieux) return 'Ta banque n’a rien envoyé depuis le ' + fj(A.vu_le) + '. Ce jour-là, ' + phraseCeJour(A, eur) + '. Donne ton solde sur ta page, ou à Siri.';
-  let s = A.reste < 0 ? phraseManque(A, eur) : eur(A.reste) + ' ' + jusqua(A) + ' : ' + eur(A.par_jour) + ' par jour.';
+  let s = A.reste < 0 ? phraseManque(A, eur) : eur(A.reste) + ' ' + jusqua(A) + parJour(A, eur, ' : ') + '.';
   if (v.length) s += ' Aujourd’hui : ' + v.join(', ') + '.';
   if (A.reste < 0) s += ''; // un manque est sûr : plus de chance ni de rythme à donner
   else if (A.risque != null) s += phraseRythme(A);
@@ -416,7 +418,7 @@ async function commandeDepense(texte) {
   let s = (r.ok ? 'C’est noté : ' : 'Pas de réseau, je la garde et je l’envoie dès que possible : ') + parle(d.montant) + ' en ' + d.categorie + ', ' + relJour(d.date, ymd()) + '.';
   const A = etatDuJour(R, pend.concat([ev]), ymd());
   if (A && A.vieux) s += ' Ta banque n’a rien envoyé depuis le ' + fj(A.vu_le) + ' : donne-moi aussi ton solde.';
-  else if (A) s += A.reste < 0 ? ' Il te manque maintenant ' + parle(-A.reste) + ' ' + (attendue(A) ? 'en attendant ta paye' : 'd’ici la paye') + '.' : ' Il te reste maintenant ' + parle(A.reste) + ' ' + (attendue(A) ? 'en attendant ta paye' : 'jusqu’à la paye') + ', soit ' + parle(A.par_jour) + ' par jour.';
+  else if (A) s += A.reste < 0 ? ' Il te manque maintenant ' + parle(-A.reste) + ' ' + (attendue(A) ? 'en attendant ta paye' : 'd’ici la paye') + '.' : ' Il te reste maintenant ' + parle(A.reste) + ' ' + (attendue(A) ? 'en attendant ta paye' : 'jusqu’à la paye') + parJour(A, parle, ', soit ') + '.';
   return s + ' Si je me suis trompé, dis « annule ».';
 }
 // « mon solde est de 950 euros », « solde moins 20 euros » : ce que montre l'appli de ta banque à cet instant
@@ -609,9 +611,9 @@ function blocHero(parent, A, taille, large) {
     gauche(col, attendue(A) ? 'il manque sans ta paye' : 'il manque d’ici la paye', Font.mediumSystemFont(12), couleurs().gris, {min: 0.8});
   } else {
     gauche(col, gros, police, couleurEtat(A.etat), {min: 0.5});
-    gauche(col, 'par jour · ' + plural(A.jours, 'jour'), Font.mediumSystemFont(12), couleurs().gris, {min: 0.8});
+    gauche(col, A.jours === 1 ? 'pour aujourd’hui' : 'par jour · ' + plural(A.jours, 'jour'), Font.mediumSystemFont(12), couleurs().gris, {min: 0.8});
     col.addSpacer(3);
-    gauche(col, eur(A.reste) + ' en tout', Font.semiboldSystemFont(14), couleurs().encre, {min: 0.7});
+    gauche(col, A.jours === 1 ? 'Dernier jour avant la paye' : eur(A.reste) + ' en tout', Font.semiboldSystemFont(14), couleurs().encre, {min: 0.7});
   }
   return col;
 }
@@ -658,7 +660,7 @@ function construire(fam, R, A, info) {
   }
   const vieux = A.vieux || A.decale || enRetard(R.genere);
   if (fam === 'accessoryInline') {
-    txt(w, (vieux ? '⚠︎ ' : '') + (A.vieux ? eurBas(ceJour(A).v) + ' le ' + fnum(A.vu_le) : A.reste < 0 ? 'Il manque ' + eurHaut(-A.reste) + (attendue(A) ? ' sans ta paye' : ' d’ici le ' + fnum(A.paye)) : eur(A.par_jour) + '/j · ' + eurBas(A.reste) + (attendue(A) ? '' : ' → ' + fnum(A.paye))), Font.systemFont(12));
+    txt(w, (vieux ? '⚠︎ ' : '') + (A.vieux ? eurBas(ceJour(A).v) + ' le ' + fnum(A.vu_le) : A.reste < 0 ? 'Il manque ' + eurHaut(-A.reste) + (attendue(A) ? ' sans ta paye' : ' d’ici le ' + fnum(A.paye)) : (A.jours === 1 ? '' : eur(A.par_jour) + '/j · ') + eurBas(A.reste) + (attendue(A) ? (A.jours === 1 ? ' sans ta paye' : '') : ' → ' + fnum(A.paye))), Font.systemFont(12));
     return w;
   }
   if (fam === 'accessoryCircular') {
@@ -675,7 +677,7 @@ function construire(fam, R, A, info) {
       gauche(w, 'Donne ton solde à ta page', Font.systemFont(11), null, {min: 0.7});
       return w;
     }
-    gauche(w, A.reste < 0 ? 'Il manque ' + eur(-A.reste) : eur(A.par_jour) + ' par jour', Font.boldSystemFont(15), null, {min: 0.7});
+    gauche(w, A.reste < 0 ? 'Il manque ' + eur(-A.reste) : eur(A.par_jour) + (A.jours === 1 ? ' aujourd’hui' : ' par jour'), Font.boldSystemFont(15), null, {min: 0.7});
     gauche(w, A.reste < 0 ? (A.paye_aujourdhui ? 'si ta paye n’arrive pas' : attendue(A) ? 'en attendant ta paye' : 'd’ici la paye du ' + fjc(A.paye)) : attendue(A) ? eur(A.reste) + ' · ' + nomPaye(A) : eur(A.reste) + ' → ' + fjc(A.paye), Font.systemFont(12), null, {min: 0.7});
     const p = (A.prochains || []).find((o) => o.date >= A.date), rj = p ? (p.prevu ? 'pas passé' : relJour(p.date, A.date).replace(/^le /, '')) : '';
     gauche(w, vieux ? '⚠︎ chiffres ' + courtQuand(R.genere) : p ? rj.charAt(0).toUpperCase() + rj.slice(1) + ' : ' + nomCourt(p) + ' ' + eurC(p.montant) : phraseRythmeCourte(A), Font.systemFont(11), null, {min: 0.7});
@@ -710,7 +712,7 @@ function construire(fam, R, A, info) {
   const hero = ligne(w); hero.bottomAlignContent();
   if (A.vieux) txt(hero, eur(ceJour(A).v), Font.boldRoundedSystemFont(38), couleurs().encre, {min: 0.5});
   else if (A.reste < 0) txt(hero, eur(A.reste), Font.boldRoundedSystemFont(38), couleurs().rouge, {min: 0.5});
-  else { txt(hero, eur(A.par_jour), Font.boldRoundedSystemFont(38), couleurEtat(A.etat), {min: 0.5}); hero.addSpacer(6); txt(hero, 'par jour\npendant ' + plural(A.jours, 'jour'), Font.mediumSystemFont(12), couleurs().gris, {lignes: 2}); }
+  else { txt(hero, eur(A.par_jour), Font.boldRoundedSystemFont(38), couleurEtat(A.etat), {min: 0.5}); hero.addSpacer(6); txt(hero, A.jours === 1 ? 'pour\naujourd’hui' : 'par jour\npendant ' + plural(A.jours, 'jour'), Font.mediumSystemFont(12), couleurs().gris, {lignes: 2}); }
   hero.addSpacer();
   w.addSpacer(2);
   gauche(w, A.vieux ? 'Donne ton solde : tout repart juste' : A.reste < 0 ? 'il manque cette somme ' + (attendue(A) ? 'sans ta paye' : 'd’ici la paye') : eur(A.reste) + ' pour vivre d’ici là', Font.semiboldSystemFont(15), A.vieux ? couleurs().bleu : couleurs().encre, {min: 0.7});
@@ -789,7 +791,7 @@ async function formDepense() {
   const d = {montant, date: addDays(ymd(), -ij), libelle: quoi ? quoi.charAt(0).toUpperCase() + quoi.slice(1) : uniq[ic], categorie: uniq[ic]};
   const {ev, r} = await noterDepense(d, 'iPhone (Scriptable)');
   const A = etatDuJour(R, pend.concat([ev]), ymd());
-  await alerte(r.ok ? 'C’est noté' : 'Gardée sur l’iPhone', eur(montant) + ' en ' + d.categorie + (r.ok ? '.' : ' : ' + r.why + ', elle partira au prochain lancement.') + (A ? '\nIl te reste ' + eur(A.reste) + ' jusqu’à la paye, ' + eur(A.par_jour) + ' par jour.' : ''));
+  await alerte(r.ok ? 'C’est noté' : 'Gardée sur l’iPhone', eur(montant) + ' en ' + d.categorie + (r.ok ? '.' : ' : ' + r.why + ', elle partira au prochain lancement.') + (A ? '\nIl te reste ' + eur(A.reste) + ' jusqu’à la paye' + parJour(A, eur, ', ') + '.' : ''));
 }
 async function formSolde() {
   if (!(await installer(false))) return;
@@ -809,7 +811,7 @@ async function menu() {
   const reg = reglages();
   const m = new Alert();
   m.title = 'Budget';
-  m.message = A ? (A.vieux ? 'Ta banque n’a rien envoyé depuis le ' + fj(A.vu_le) + '. Ce jour-là, ' + phraseCeJour(A, eur) + '.' : A.reste < 0 ? 'Il manque ' + eur(-A.reste) + ' ' + dici(A) + '.' : eur(A.reste) + ' ' + jusqua(A) + ', ' + eur(A.par_jour) + ' par jour.') + (A.decale || enRetard(info.R.genere) ? '\n⚠︎ chiffres ' + deQuand(info.R.genere) : '') : messageErreur(info.err);
+  m.message = A ? (A.vieux ? 'Ta banque n’a rien envoyé depuis le ' + fj(A.vu_le) + '. Ce jour-là, ' + phraseCeJour(A, eur) + '.' : A.reste < 0 ? 'Il manque ' + eur(-A.reste) + ' ' + dici(A) + '.' : eur(A.reste) + ' ' + jusqua(A) + parJour(A, eur, ', ') + '.') + (A.decale || enRetard(info.R.genere) ? '\n⚠︎ chiffres ' + deQuand(info.R.genere) : '') : messageErreur(info.err);
   const choix = ['Combien il me reste ?', 'J’ai dépensé…', 'Annuler ma dernière dépense', 'Voir le widget', 'Notification de 7 h : ' + (reg.matin === false ? 'non' : reg.briefing_vocal ? 'remplacée par le briefing vocal' : 'oui'), 'Mettre à jour le script', 'Changer de jeton', 'Donner mon solde', 'Ouvrir ma page'];
   choix.forEach((c) => m.addAction(c)); m.addCancelAction('Fermer');
   const i = await m.presentSheet();

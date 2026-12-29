@@ -1,6 +1,6 @@
 'use strict';
 /* L'affiche : une image à montrer, dessinée avec tes vraies opérations, et sans un seul montant, sans une enseigne, sans un lieu.
-   Quatre dessins : « D'un seul trait » (un tour par mois, une bosse par jour où tu as payé), « Les marées » (une vague par mois),
+   Quatre dessins : « D'un seul trait » (un tour par mois, une bosse par jour où tu as payé), « Les toits » (une rue par mois),
    « La galaxie » (une étoile par opération), « L'horloge » (un rayon par jour). La taille d'une bosse est un rang, pas une somme : personne ne
    peut remonter au montant. Ici, dans la page, tu peux toucher le dessin : il te dit quel jour c'est. L'image, elle, reste muette. */
 (function () {
@@ -30,11 +30,11 @@
   const TEINTES = {
     nuit: {
       nom: 'Nuit',
-      haut: '#03101b',
-      bas: '#0b3350',
-      encre: '#f3fbff',
-      doux: '#a9c8d8',
-      trait: ['#1c8fb0', '#4fe6cf', '#ffe2a0'],
+      haut: '#0b0a1c',
+      bas: '#2a2160',
+      encre: '#fbf9ff',
+      doux: '#c5bfe0',
+      trait: ['#8b78ff', '#46f0d2', '#ffe2a0'],
       G: SOMBRE
     },
     couchant: {
@@ -46,8 +46,8 @@
       trait: ['#c2487a', '#ff8d6b', '#ffe3a3'],
       G: SOMBRE
     },
-    lagon: {
-      nom: 'Lagon',
+    menthe: {
+      nom: 'Menthe',
       haut: '#e6faf5',
       bas: '#9fe3dc',
       encre: '#063c4b',
@@ -283,9 +283,9 @@
         }
       }
     },
-    marees: {
-      nom: 'Les marées',
-      cle: 'Une vague par mois, du 1er au 31. Plus elle monte, plus la journée a compté.',
+    toits: {
+      nom: 'Les toits',
+      cle: 'Une rue par mois, du 1er au 31, une maison par jour. Plus elle est haute, plus la journée a compté.',
       peindre(g, Z, T, D, p, note, fond) {
         const n = D.mois.length,
           marge = Z.w * (n > 14 ? 0.092 : 0.105),
@@ -293,43 +293,50 @@
           w = Z.w - marge,
           haut = min(3.6, 1.9 + n * 0.06),
           pas = Z.h / (n + haut - 0.6),
-          am = pas * haut,
-          f = min(Z.w * 0.032, pas * 0.94);
+          am = pas * haut * 0.9,
+          f = min(Z.w * 0.032, pas * 0.94),
+          c = w / 31;
         D.mois.forEach((m, im) => {
           const q = max(0, min(1, (p * (n + 6)) / 6 - (im / 6) * (n > 14 ? 0.86 : 0.9))),
-            y0 = Z.y + am + pas * im - pas * 0.4,
+            y0 = Z.y + pas * haut + pas * im - pas * 0.4,
             t = n > 1 ? im / (n - 1) : 1,
-            N = 31 * 7;
+            H = Array(31).fill(0);
           if (q <= 0) return;
-          const jour0 = +m.J[0].d.slice(8) - 1;
-          g.beginPath();
-          for (let s = 0; s <= N; s++) {
-            const u = (s / N) * 31 - jour0,
-              h = u >= 0 && u <= m.J.length ? bosseDe(m.J, u) : 0,
-              x = x0 + (w * s) / N,
-              y = y0 - am * h * q;
-            if (s) g.lineTo(x, y);
-            else g.moveTo(x, y);
-          }
-          g.save();
+          m.J.forEach((j) => (H[+j.d.slice(8) - 1] = j.h || 0));
+          // la ligne des toits : une marche par jour, un petit trait plat les jours sans rien
+          const ligne = () => {
+            g.beginPath();
+            g.moveTo(x0, y0);
+            H.forEach((h, k) => {
+              const y = y0 - am * h * q;
+              g.lineTo(x0 + c * k, y);
+              g.lineTo(x0 + c * (k + 1), y);
+            });
+            g.lineTo(x0 + w, y0);
+          };
+          ligne();
           g.lineTo(x0 + w, y0 + pas * 0.5);
           g.lineTo(x0, y0 + pas * 0.5);
           g.closePath();
           g.fillStyle = fond(y0 - pas * 0.2);
           g.fill();
-          g.restore();
-          g.beginPath();
-          for (let s = 0; s <= N; s++) {
-            const u = (s / N) * 31 - jour0,
-              h = u >= 0 && u <= m.J.length ? bosseDe(m.J, u) : 0,
-              x = x0 + (w * s) / N,
-              y = y0 - am * h * q;
-            if (s) g.lineTo(x, y);
-            else g.moveTo(x, y);
-          }
+          // les fenêtres allumées, tirées du numéro du jour : la même affiche est toujours la même
+          const cx = c / 3.4,
+            cy = max(cx * 1.35, pas * 0.2);
+          g.fillStyle = temps(T, t);
+          g.globalAlpha = 0.5 * q;
+          H.forEach((h, k) => {
+            const r = floor((am * h * q - cy * 0.5) / cy);
+            for (let e = 0; e < r; e++)
+              for (let s = 0; s < 2; s++)
+                if (alea(im * 97 + k * 13 + e * 5 + s) > 0.42)
+                  g.fillRect(x0 + c * k + cx * (0.6 + 1.25 * s), y0 - cy * (e + 0.85), cx * 0.7, cy * 0.48);
+          });
+          g.globalAlpha = 1;
+          ligne();
           g.strokeStyle = temps(T, t);
-          g.lineWidth = max(Z.w * 0.0024, pas * 0.085);
-          g.lineJoin = 'round';
+          g.lineWidth = max(Z.w * 0.0022, pas * 0.07);
+          g.lineJoin = 'miter';
           g.stroke();
           if (note) m.J.forEach((j) => note.push({x: x0 + (w * (+j.d.slice(8) - 0.5)) / 31, y: y0 - am * j.h * 0.7, j: j.i}));
           const mo = +m.m.slice(5),
@@ -455,14 +462,6 @@
       }
     }
   };
-  function bosseDe(J, u) {
-    let v = 0;
-    for (let i = max(0, floor(u) - 2); i <= min(J.length - 1, floor(u) + 2); i++) {
-      const d = (u - i - 0.5) / 0.62;
-      if (J[i].h) v = max(v, J[i].h * exp(-d * d));
-    }
-    return v;
-  }
   const alea = (n) => {
     const x = sin(n * 12.9898 + 78.233) * 43758.5453;
     return x - floor(x);
@@ -571,7 +570,7 @@
     if (ecran) {
       const c = large ? H * 0.78 : W * 0.9,
         z = {x: (W - c) / 2, y: large ? (H - c) / 2 : H * 0.6 - c / 2, w: c, h: c};
-      if (S.dessin === 'marees') {
+      if (S.dessin === 'toits') {
         z.x = W * 0.08;
         z.w = W * 0.84;
         z.y = H * 0.32;

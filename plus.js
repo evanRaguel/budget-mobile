@@ -424,8 +424,8 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         "d'aujourd'hui au " + B.fjj(M.payDate)
       );
       h +=
-        '<p class="note">La paye : tes dernières sont arrivées ' +
-        M.payQuand +
+        '<p class="note">La paye : ' +
+        M.payHabitude +
         '. Une banque ne vire rien le week-end, ni le 1er janvier, à Pâques, le 1er mai ou à Noël : je compte donc en jours ouvrés, et je prends toujours la date la plus tardive, pour ne jamais compter sur un argent pas encore arrivé. Les dépenses occasionnelles (santé, voiture, cadeaux…) ne sont pas dans les ' +
         B.eur(F.parJour) +
         ' : elles se prennent dessus.</p>';
@@ -438,6 +438,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         h:
           "<p>Tout l'argent arrivé sur ton compte depuis le 1er : salaire (" +
           B.eur(s.salaire) +
+          ((x) => (x ? ', ' + x : ''))(B.payesPour(M, [M.cur]).note) +
           ')' +
           (s.aides ? ', aides (' + B.eur(s.aides) + ')' : '') +
           (s.extra ? ', revenus en plus (' + B.eur(s.extra) + ')' : '') +
@@ -489,15 +490,17 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       const P = M.plan;
       if (!P || !P.rows.length) return {t: 'Vie courante tenable', h: "<p>Pas de plan calculable aujourd'hui.</p>"};
       let cum = M.proj.base - 20,
+        mois = 0,
         h =
           "<p>Je pars de ce qu'il te restera à la paye si tu tiens tes enveloppes (" +
           B.eur(M.proj.base) +
-          "), je garde 20 € de sécurité, puis j'ajoute chaque mois ton salaire et j'enlève charges fixes, échéances et dettes. Le montant tenable est le plus petit « disponible par mois » cumulé : c'est le mois le plus dur qui décide.</p>";
+          "), je garde 20 € de sécurité, puis j'ajoute chaque mois ton salaire et j'enlève charges fixes, échéances et dettes. Le montant tenable est le plus petit « disponible par mois » cumulé : c'est le mois le plus dur qui décide. Le premier mois ne compte que depuis ta paye : les jours d'avant sont déjà dans la somme de départ.</p>";
       h +=
         '<div class="scroll"><table class="tbl"><thead><tr><th>Mois</th><th>Salaire</th><th>Fixes</th><th>Éch.</th><th>Dettes</th><th>Dispo/mois</th></tr></thead><tbody>';
-      P.rows.forEach((r, i) => {
+      P.rows.forEach((r) => {
         cum += r.salaire - r.fixe - r.ech - r.det;
-        const x = cum / (i + 1);
+        mois += r.part;
+        const x = cum / mois;
         h +=
           '<tr' +
           (r.m === P.base.worst ? ' class="sel"' : '') +
@@ -525,10 +528,17 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     },
     traj(M) {
       const T = M.traj,
+        // celles qui sont encore à venir : la première commence au mois de ta prochaine paye, la dernière dépasse la fin du calcul
         revs = (M.profil.revenus || [])
+          .filter((r) => !r.au || String(r.au) >= M.payMois)
           .map((r) =>
             B.row(
-              B.fml(String(r.du)) + ' → ' + (r.au ? B.fml(String(r.au)) : '…'),
+              ((du) =>
+                !r.au || String(r.au) > '2034-12'
+                  ? 'à partir ' + B.deM(du)
+                  : String(r.au) === du
+                    ? B.fml(du)
+                    : B.fml(du) + ' → ' + B.fml(String(r.au)))(String(r.du) < M.payMois ? M.payMois : String(r.du)),
               B.eur0(B.n(r.net)) + ' net',
               B.esc(r.statut || r.source || '')
             )
@@ -794,7 +804,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   function simulerFin(M) {
     const S = B.suites(M);
     if (!S) return null;
-    const t = Math.max(0, S.J - 1),
+    const t = Math.max(0, S.J1 - 1),
       L = S.vie.map((l) => S.connu[t] - l[t]).sort((a, b) => a - b);
     // le milieu est ton rythme « comme d'habitude » : un seul chiffre, ici et dans ta fin de mois
     const h = M.fdm.hab,
@@ -854,14 +864,16 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       why('fourchette') +
       '</h2><p class="note">Les ' +
       S.n +
-      " moments de ton passé qui ressemblent le plus à aujourd'hui, et ce que tu as dépensé dans les " +
-      B.plural(S.jours, 'jour') +
-      ' qui ont suivi, imprévus compris.</p>' +
+      " moments de ton passé qui ressemblent le plus à aujourd'hui, et ce que tu as dépensé " +
+      (S.jours > 1 ? 'dans les ' + S.jours + ' jours qui ont suivi' : "le jour d'après") +
+      ', imprévus compris.</p>' +
       '<div class="msg ' +
       niv +
-      '"><b>8 chances sur 10</b> : tu arrives à ta paye du ' +
-      B.fj(M.payDate) +
-      ' avec <b>entre ' +
+      '"><b>8 chances sur 10</b> : ' +
+      (M.payAttendue
+        ? "si ta paye n'est pas là avant le " + B.fj(M.payDate) + ', il te reste'
+        : 'tu arrives à ta paye du ' + B.fj(M.payDate) + ' avec') +
+      ' <b>entre ' +
       B.eur0(S.p10) +
       ' et ' +
       B.eur0(S.p90) +
@@ -913,9 +925,11 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       const d = a - b;
       return '<span class="' + (d > 5 ? 'neg' : d < -5 ? 'pos' : '') + '">' + (d > 0 ? '+' : '') + B.eur0(d) + '</span>';
     };
+    const nom = B.MOISL[+M.cur.slice(5, 7) - 1];
     let h =
       '<h2>' +
-      B.MOISL[+M.cur.slice(5, 7) - 1] +
+      nom.charAt(0).toUpperCase() +
+      nom.slice(1) +
       ' ' +
       M.cur.slice(0, 4) +
       ' contre ' +
@@ -1102,8 +1116,14 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     const P = REG.get('plafonds', {}),
       {d0, d6} = semaine(M),
       resteJ = B.diffDays(M.today, d6) + 1;
+    // seulement ce qui se dépense : un plafond sur un revenu, un virement entre tes comptes ou une opération sans nom n'a pas de sens
     const choix = B.categories(M.D).filter(
-      (c) => INTOUCHABLES.indexOf(c) < 0 && B.groupOf(c).nom !== 'Charges fixes' && c !== 'Remboursement' && B.PROJETS.indexOf(c) < 0
+      (c) =>
+        INTOUCHABLES.indexOf(c) < 0 &&
+        B.groupOf(c).nom !== 'Charges fixes' &&
+        B.kind({cat: c, montant: -1}) === 'depense' &&
+        B.REVENUS.indexOf(c) < 0 &&
+        !/^(?:À identifier|Aides?\b|Chèques encaissés|(?:Virements|Remboursements) reçus)/.test(c)
     );
     let h =
       '<h2>Tes plafonds de la semaine</h2><p class="note">Du lundi ' +
@@ -1215,13 +1235,16 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
           (avant
             ? 'déjà compté dans ton reste pour vivre'
             : memeJour
-              ? '<span class="warnc">tombe à ' +
-                B.plural(B.diffDays(paye, d), 'jour') +
-                ' de la paye du ' +
-                B.fj(paye) +
-                ' : mets ' +
-                B.eur(mt) +
-                " de côté dès la paye d'avant, une paye peut arriver en retard</span>"
+              ? '<span class="warnc">' +
+                (M.payAttendue && mp === M.payMois
+                  ? 'à payer alors que ' + M.payNom + " n'est pas encore là : garde " + B.eur(mt) + ' sur ton compte</span>'
+                  : 'tombe ' +
+                    (B.diffDays(paye, d) ? 'à ' + B.plural(B.diffDays(paye, d), 'jour') : 'le jour') +
+                    ' de la paye du ' +
+                    B.fj(paye) +
+                    ' : mets ' +
+                    B.eur(mt) +
+                    " de côté dès la paye d'avant, une paye peut arriver en retard</span>")
               : 'pris sur la paye du ' +
                 B.fj(paye) +
                 ' · soit ' +
@@ -1481,7 +1504,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     h: "<p><b>Maintenant</b> : je retire le prix de ton compte et je regarde les moments de ton passé qui ressemblent à aujourd'hui. « Oui » si tu as moins de 15 chances sur 100 de passer sous zéro avant ta paye, « très juste » jusqu'à 35, sinon « pas maintenant ». Un petit prix qui rentre dans ton budget du jour passe aussi ; jusqu'à trois jours de budget, c'est « très juste ».</p><p><b>Sans danger dès</b> : le premier mois à partir duquel ta trajectoire (enveloppes tenues, sans aucune aide) ne passe plus jamais sous zéro une fois le prix retiré.</p><p><b>Meilleur jour</b> (à partir de 50 €) : je refais le même calcul pour chaque jour jusqu'à la veille de ta deuxième paye.</p>"
   });
 
-  /* --- « Puis-je me l'acheter ? » : le meilleur jour en plus --- */
+  /* --- « Je peux me l'acheter ? » : le meilleur jour en plus --- */
   function meilleurJourSim() {
     const s = $('sim');
     if (!s || s.dataset.plus) return;
@@ -1587,7 +1610,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         '" style="margin-top:8px">supprimer ce coffre</button></div></details></div>';
     });
     if (!L.length) h += '<p class="note">Aucun coffre pour l\'instant. Commence par un des trois ci-dessous.</p>';
-    const urgence = B.moisNormal(M); // le même mois de dépenses que le coussin de « Mon cap »
+    const urgence = B.moisNormal(M); // le même mois de dépenses que le coussin de « Mes objectifs »
     h +=
       '<div class="chips"><button type="button" data-cp="urgence">Fonds d\'urgence (' +
       B.eur0(urgence) +
@@ -1965,7 +1988,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         B.fml(envL.debut) +
         ' avec ' +
         B.eur0(B.n(envL.budget)) +
-        " de loyer seul (date pas fixée). Le coût complet d'un départ est dans le simulateur de déménagement (Mon cap).</p>";
+        " de loyer seul (date pas fixée). Le coût complet d'un départ est dans le simulateur de déménagement (Mes objectifs).</p>";
     h += '<div class="m12"><div class="r hd"><span>Mois</span><span>Salaire</span><span>Sorties</span><span>Fin de mois</span></div>';
     for (let i = 0; i < k; i++) {
       const m = T.months[i],
@@ -2003,7 +2026,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         '</span><span>' +
         B.eur0(T.S[i]) +
         '</span><span>' +
-        B.eur0(T.O[i] + M.proj.budVar) +
+        B.eur0(T.O[i] + (M.proj.rows[i] ? M.proj.rows[i].varA : M.proj.budVar)) +
         '</span><b class="' +
         (T.A[i] < 0 ? 'neg' : '') +
         '">' +
@@ -2047,7 +2070,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     h:
       '<p>Chaque mois : ton salaire prévu (ta fiche), moins tes prélèvements habituels, tes échéances et dettes datées, moins ta vie courante si tu tiens tes enveloppes (' +
       B.eur0(M.proj.budVar) +
-      '). Le premier mois part de ce qu\'il te restera le jour de ta prochaine paye, enveloppes tenues.</p><p>Sous chaque mois, je n\'écris que ce qui apparaît ou change ; « chaque mois » veut dire que ça revient tous les mois suivants du tableau.</p><p class="note">« Sorties » = charges, échéances, dettes et vie courante. Même moteur que ta trajectoire 2034.</p>'
+      '). Le premier mois part de ce qu\'il te restera le jour de ta prochaine paye, enveloppes tenues, et ne compte ta vie courante que depuis ce jour-là.</p><p>Sous chaque mois, je n\'écris que ce qui apparaît ou change ; « chaque mois » veut dire que ça revient tous les mois suivants du tableau.</p><p class="note">« Sorties » = charges, échéances, dettes et vie courante. Même moteur que ta trajectoire 2034.</p>'
   });
 
   /* ================= 14. jumeau financier : scénarios en un geste ================= */
@@ -3348,7 +3371,8 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     const el = card('conseil', 'p-jeunes', {after: '#p-bqp'});
     // 3 derniers mois complets ; rembourser une dette n'est pas une dépense (c'est de l'épargne au sens de l'Insee)
     const ms = [B.prevM(B.prevM(B.prevM(M.cur))), B.prevM(B.prevM(M.cur)), B.prevM(M.cur)].filter((m) => M.stat[m]);
-    const rev = B.sum(ms, (m) => M.stat[m].salaire + M.stat[m].aides + M.stat[m].extra),
+    const payes = B.payesPour(M, ms),
+      rev = payes.tot + B.sum(ms, (m) => M.stat[m].aides + M.stat[m].extra),
       dep = B.sum(ms, (m) => M.stat[m].dep + M.stat[m].projets);
     const taux = rev > 0 ? (rev - dep) / rev : 0,
       net = M.solde - M.dettes.reste,
@@ -3378,9 +3402,13 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       h +=
         '<p class="mini">Sur ces 3 mois : ' +
         B.eur0(dep) +
-        ' dépensés pour ' +
+        (B.sum(ms, (m) => M.stat[m].dettes) > 0.004 ? ' dépensés, remboursements à part, pour ' : ' dépensés pour ') +
         B.eur0(rev) +
-        ' reçus. La différence venait de ton épargne.</p>';
+        ' reçus. La différence venait de ton épargne' +
+        (B.sum(ms, (m) => M.stat[m].prets) > 0.004 ? " et d'un prêt" : '') +
+        '.' +
+        (payes.dit ? ' ' + payes.dit : '') +
+        '</p>';
     h +=
       '<p>' +
       (quand

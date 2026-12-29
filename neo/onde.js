@@ -429,7 +429,7 @@ void main(){
       g.beginPath();
       g.arc(0, 0, r, 0, 6.2832);
       g.clip();
-      g.fillStyle = 'rgba(200,225,235,.10)';
+      g.fillStyle = 'rgba(222,219,235,.10)';
       g.fillRect(-r, -r, 2 * r, 2 * r);
       g.rotate(Math.atan2(-q[1], q[0]));
       g.fillStyle = 'rgba(238,246,244,' + (0.92 * (1 - 0.6 * Math.max(s, E.x))).toFixed(2) + ')';

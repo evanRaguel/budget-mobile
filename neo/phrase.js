@@ -51,9 +51,16 @@
       const g = X.marchands[m.v[0]],
         K = Object.keys(g.cats)
           .filter((k) => k !== IN)
-          .sort((x, y) => g.cats[y] - g.cats[x]);
+          .sort((x, y) => g.cats[y] - g.cats[x]),
+        // ce que tu envoies à quelqu'un, sans mélanger avec ce qu'il t'envoie
+        N = {};
+      g.L.forEach((x) => x.v < 0 && x.cat !== IN && (N[x.cat] = (N[x.cat] || 0) + 1));
+      const V = Object.keys(N).sort((x, y) => N[y] - N[x]);
       R.nom = g.nom;
       if (K.length === 1) return Object.assign(R, {cat: K[0], p: 0.96, pourquoi: 'toujours ce poste chez ' + g.nom});
+      // une personne n'a pas de prix habituel : le poste où tu ranges le plus souvent ce que tu lui envoies
+      if (V.length && g.L.every((x) => x.type === 'virement'))
+        return Object.assign(R, {cat: V[0], p: 0.7, pourquoi: 'le plus souvent, pour ' + g.nom});
       if (K.length) {
         const r = montant ? NEO.trieur().lire({libelle: g.L[g.L.length - 1].o.libelle, montant: -montant, date}) : null;
         return Object.assign(
@@ -851,7 +858,7 @@
           {
             type: 'solde',
             data: {
-              solde: v,
+              solde: r ? r.lu : v,
               solde_page: B().r2(NEO.M.solde),
               calcule: r ? r.calcule : null,
               ecart: r ? r.ecart : null,
@@ -868,7 +875,7 @@
         at: Date.now(),
         t:
           'Solde enregistré : ' +
-          P(v) +
+          P(r ? r.lu : v) +
           '. ' +
           (r && r.neuves && r.neuves.length ? window.BUDGET_PLUS4_API.phraseComparaison(r, v) : 'Ta page repart de ce chiffre.'),
         ids: [],
@@ -967,7 +974,7 @@
   const PASSE =
     / (?:j ai|je viens de|je viens d|je me suis|on a) (?:encore |juste |deja |aussi )?(?:depense\w*|paye\w*|achete\w*|claque\w*|mis|mettre|pris|prendre|retire\w*|lache\w*|craque\w*|laisse\w*|commande\w*|mange\w*|fait|faire|rempli\w*|recharge\w*|offert|offrir|donne\w*|prete\w*|perdu|perdre|verse\w*|envoye\w*|vire\w*) /;
   const FILTRE =
-    /\b(?:plus|moins|entre|depuis|jusqu|objectif|budget|paiements?|depenses?|achats|operations?|par (?:mois|jour|semaine|an)|en (?:20\d\d|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)|embauche|salaire|net|brut|gagne|gagner|cote|economise|virement|dette|quand|si|chapitres?|paliers?)\b/;
+    /\b(?:plus|moins|entre|depuis|jusqu|objectif|budget|paiements?|depenses?|achats|operations?|par (?:mois|jour|semaine|an)|en (?:20\d\d|janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)|embauche|salaire|net|brut|gagne|gagner|cote|economise|virement|dette|quand|si|droit|besoin|normal|faut|manque|ca (?:passe|tient)|je tiens|jouable|possible|(?:je|on) (?:peux|peut|pourrais|pourrait)|moyen (?:de|d|que|qu)|permettre|chapitres?|paliers?|sur (?:5|10|20|100)|c est (?:vraiment|bien|toujours|encore|seulement|que))\b/;
   // « 100 dollars en euros », « 1 200 € en heures de travail » : une conversion, pas une dépense
   const AUTRE_UNITE =
     /\b\d+(?:\.\d+)? (?:dollars?|livres? sterling|francs?|yens?|roubles?|dirhams?|dinars?)\b|\ben (?:euros?|heures?|temps|dollars?)\b/;
@@ -981,7 +988,16 @@
     possible: (q) => {
       if (!window.SAISIE || !NEO.M) return false;
       const s = window.CERVEAU.norm(q);
-      if (/[$£]/.test(q) || AUTRE_UNITE.test(s)) return false;
+      // « tu as bien pris mes 12 € ? », « c'est quoi les 40 euros d'hier » : une question sur un paiement, rien à noter
+      if (
+        /[$£]/.test(q) ||
+        AUTRE_UNITE.test(s) ||
+        / (?:debite|preleve|facture|compte|paye)e?s? (?:deux|2|trois|3|plusieurs) fois /.test(s) ||
+        /^ (?:est ce que )?(?:(?:tu (?:as|a)|t as|as tu) (?:bien |deja )?(?:pris|compte|note|vu|mis)|c est quoi|c est (?:qui|quand)|pourquoi) /.test(
+          s
+        )
+      )
+        return false;
       const dit = PASSE.test(s);
       if (FILTRE.test(dit ? s.replace(PASSE, ' ') : s)) return false;
       const R = window.SAISIE.lire(q, {jour: NEO.M.today});

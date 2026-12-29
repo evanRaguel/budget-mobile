@@ -81,7 +81,7 @@
               : (F.reste >= 0 ? 'il te restait ' : 'il allait te manquer ') + e(Math.abs(F.reste)) + ' ' + M.payJusqua) +
             '. Donne-moi ton solde et je recale tout.'
           : F.reste >= 0
-            ? 'Tu peux dépenser ' + e(F.parJour) + ' par jour ' + M.payJusqua + '.'
+            ? 'Tu peux dépenser ' + e(F.parJour) + ' ' + b.parJourDit(M) + M.payJusqua + '.'
             : b.manque(M).dire(e(-F.reste))),
       auj,
       'sem',

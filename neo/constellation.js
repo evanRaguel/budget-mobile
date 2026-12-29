@@ -14,7 +14,8 @@
     mixe = (a, b, f) => a + (b - a) * f,
     doux = (t) => t * t * (3 - 2 * t),
     OR = '#ffd36a',
-    GRIS = '#a9b2b7',
+    GRIS = '#b1b0b8',
+    SANS_LIEU = 'Sans lieu',
     TAU = Math.PI * 2,
     OA = 2.399963,
     SOMBRE = 0.11;
@@ -179,6 +180,24 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
     return G;
   };
   const neuf = () => ({x: new Float32Array(N), y: new Float32Array(N), e: new Float32Array(N).fill(1), noms: [], liens: []});
+  // les groupes à nommer, les plus fournis d'abord. Avec « Argent reçu », seulement ceux qui en ont versé : les autres afficheraient tous 0 €
+  function lesGroupes(f, max, garde) {
+    const recu = F.recu(),
+      G = parCle((x) => (recu && x.k !== 'revenu' ? null : f(x)));
+    return {
+      G,
+      C: Object.keys(G)
+        .filter(garde || (() => true))
+        .sort((x, y) => G[y].length - G[x].length)
+        .slice(0, max)
+    };
+  }
+  // toutes les étoiles qui n'ont pas trouvé de groupe
+  const horsGroupe = (G, C) => {
+    const mis = new Uint8Array(N);
+    C.forEach((c) => G[c].forEach((i) => (mis[i] = 1)));
+    return O.map((x, i) => i).filter((i) => !mis[i]);
+  };
   const court = (s, n) => (s.length > n ? s.slice(0, n - 1).trim() + '…' : s);
   const larg = (t) => {
     ctx.font = '650 14px Instrument, system-ui, sans-serif';
@@ -355,7 +374,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
       R.bout = [Math.cos(angle(t1)) * Rm, Math.sin(angle(t1)) * Rm];
       R.fond = (c, X, Y, Z) => {
         c.lineWidth = 1;
-        c.strokeStyle = 'rgba(170,220,250,.16)';
+        c.strokeStyle = 'rgba(215,209,242,.16)';
         c.beginPath();
         for (let t = t0; t <= t1 + 0.001; t += 0.008) {
           const a = angle(t),
@@ -366,7 +385,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
           else c.lineTo(x, y);
         }
         c.stroke();
-        c.strokeStyle = 'rgba(170,220,250,.09)';
+        c.strokeStyle = 'rgba(215,209,242,.09)';
         c.beginPath();
         for (let k = 0; k < 12; k++) {
           const a = angle(k / 12);
@@ -404,7 +423,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
       });
       const X = NEO.base(M),
         T = ms
-          .map((m) => [m, NEO.bilan(X.mois[m] || []).dep])
+          .map((m) => [m, NEO.bilan(X.mois[m] || [])[F.recu() ? 'recu' : 'dep']])
           .sort((x, y) => y[1] - x[1])
           .slice(0, W > 600 ? 3 : 2);
       T.forEach(([m], k) => {
@@ -438,7 +457,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
       });
       R.bandes = {x0: -W / 2, larC, base, ms};
       R.fond = (c, X2, Y) => {
-        c.strokeStyle = 'rgba(170,220,250,.30)';
+        c.strokeStyle = 'rgba(215,209,242,.30)';
         c.lineWidth = 1;
         c.beginPath();
         c.moveTo(X2(-W / 2), Y(base));
@@ -492,7 +511,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
         });
       });
       R.fond = (g, X, Y) => {
-        g.strokeStyle = 'rgba(170,220,250,.28)';
+        g.strokeStyle = 'rgba(215,209,242,.28)';
         g.lineWidth = 1;
         g.beginPath();
         g.moveTo(X(-W / 2), Y(base + 2));
@@ -503,27 +522,20 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
     },
     postes(W, Ht) {
       const R = neuf(),
-        G = parCle((x) => x.cat),
-        max = W > 600 ? 24 : 14,
-        C = Object.keys(G).sort((x, y) => G[y].length - G[x].length),
-        tete = C.slice(0, max),
-        reste = C.slice(max),
-        L = tete.map((c) => ({nom: court(F.nomCourt(c), 21), dim: 'cat', v: c, L: G[c], teinte: teinte(O[G[c][0]])}));
+        {G, C} = lesGroupes((x) => x.cat, W > 600 ? 24 : 14),
+        L = C.map((c) => ({nom: court(F.nomCourt(c), 21), dim: 'cat', v: c, L: G[c], teinte: teinte(O[G[c][0]])}));
       amas(R, L, W, Ht);
-      const l2 = [];
-      reste.forEach((c) => G[c].forEach((i) => l2.push(i)));
-      voieLactee(R, l2, W, Ht);
+      voieLactee(R, horsGroupe(G, C), W, Ht);
       return R;
     },
     enseignes(W, Ht) {
       const X = NEO.base(NEO.M),
         R = neuf(),
-        G = parCle((x) => x.cle),
-        max = W > 600 ? 26 : 14,
-        C = Object.keys(G)
-          .filter((k) => !/^Toi, /.test(X.marchands[k].nom))
-          .sort((x, y) => G[y].length - G[x].length),
-        tete = C.slice(0, max),
+        {G, C: tete} = lesGroupes(
+          (x) => x.cle,
+          W > 600 ? 26 : 14,
+          (k) => !/^Toi, /.test(X.marchands[k].nom)
+        ),
         dans = new Set(tete);
       amas(
         R,
@@ -531,11 +543,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
         W,
         Ht
       );
-      const l2 = [];
-      O.forEach((x, i) => {
-        if (!dans.has(x.cle)) l2.push(i);
-      });
-      voieLactee(R, l2, W, Ht);
+      voieLactee(R, horsGroupe(G, tete), W, Ht);
       // tes circuits : un trait entre deux enseignes où tu passes le même jour
       const J = {},
         Q = {};
@@ -560,18 +568,12 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
     },
     lieux(W, Ht) {
       const R = neuf(),
-        G = parCle((x) => x.ville),
-        max = W > 600 ? 24 : 14,
-        C = Object.keys(G).sort((x, y) => G[y].length - G[x].length),
-        tete = C.slice(0, max),
-        dans = new Set(tete),
-        L = tete.map((c) => ({nom: court(c, 21), dim: 'lieu', v: c, L: G[c], teinte: '#8fceff'}));
+        recu = F.recu(),
+        // un virement n'a pas de lieu : l'argent reçu forme alors un seul groupe, qui le dit
+        {G, C} = lesGroupes((x) => x.ville || (recu ? SANS_LIEU : null), W > 600 ? 24 : 14),
+        L = C.map((c) => ({nom: court(c, 21), dim: c === SANS_LIEU ? null : 'lieu', v: c, L: G[c], teinte: recu ? OR : '#8fceff'}));
       amas(R, L, W, Ht);
-      const l2 = [];
-      O.forEach((x, i) => {
-        if (!dans.has(x.ville)) l2.push(i);
-      });
-      voieLactee(R, l2, W, Ht);
+      voieLactee(R, horsGroupe(G, C), W, Ht);
       return R;
     },
     // du plus petit au plus gros : une étoile par paiement, rangée par hauteur
@@ -614,7 +616,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
         const L = [];
         O.forEach((x, i) => {
           const v = Math.abs(x.v);
-          if (x.v < 0 && (a == null || v >= a) && (z == null || v <= z)) L.push(i);
+          if ((a == null || v >= a) && (z == null || v <= z)) L.push(i);
         });
         const va = a == null ? 1.5 : a * 1.05,
           vz = z == null ? 700 : z,
@@ -640,7 +642,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
         c.textAlign = 'left';
         [1, 10, 100, 1000].forEach((v) => {
           const y = Y(Yv(v));
-          c.strokeStyle = 'rgba(170,220,250,.16)';
+          c.strokeStyle = 'rgba(215,209,242,.16)';
           c.beginPath();
           c.moveTo(X(-W / 2) + 52, y);
           c.lineTo(X(W / 2), y);
@@ -652,13 +654,16 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
       return R;
     }
   };
+  // ces vues nomment d'autres groupes quand on ne regarde que l'argent reçu
+  const nomRange = (m) => m + (F.recu() && /^(mois|postes|enseignes|lieux)$/.test(m) ? ' recu' : '');
   function disposer(m) {
     const cle = [zone.w, zone.h].join();
     if (cle !== cleD) {
       cache = {};
       cleD = cle;
     }
-    return cache[m] || (cache[m] = DISP[m](zone.w, zone.h));
+    const c = nomRange(m);
+    return cache[c] || (cache[c] = DISP[m](zone.w, zone.h));
   }
 
   /* ---------- changer de rangement ---------- */
@@ -675,6 +680,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
     }
     D = nx;
     S.mode = m;
+    S.range = nomRange(m);
     p.bx.set(nx.x);
     p.by.set(nx.y);
     p.be.set(nx.e);
@@ -703,6 +709,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
   // la sélection allume ses étoiles, éteint les autres ; un nom choisi rapproche le regard
   function eclairer() {
     if (!N) return;
+    if (S.range && S.range !== nomRange(S.mode)) ranger(S.mode);
     const act = F.actif(),
       T = temps01V(),
       set = act ? new Set(F.liste().map((x) => x.i)) : null;
@@ -741,7 +748,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
       somme = (n) => {
         const k = n.dim === 'per' ? 'per' : n.dim;
         const st = dims[k] || (dims[k] = new Set(F.liste(k).map((x) => x.i)));
-        const L = n.L.filter((i) => st.has(i)).map((i) => O[i]),
+        const L = n.L.filter((i) => st.has(i) && (n.dim !== 'montant' || F.recu() || O[i].v < 0)).map((i) => O[i]),
           v = F.val(n.dim, L);
         if (F.recu() || !/^(cat|march)$/.test(n.dim)) return v;
         const r = B().sum(
@@ -957,7 +964,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
           a = l.r0 / q,
           z = 1 - l.r1 / q;
         if (z <= a) return;
-        c.strokeStyle = 'rgba(190,232,255,' + (0.2 + (0.5 * l.n) / mx).toFixed(2) + ')';
+        c.strokeStyle = 'rgba(228,223,246,' + (0.2 + (0.5 * l.n) / mx).toFixed(2) + ')';
         c.lineWidth = 1 + (2.2 * l.n) / mx;
         c.beginPath();
         c.moveTo(XE(l.x0 + dx * a), YE(l.y0 + dy * a));
@@ -979,7 +986,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
         }
         c.stroke();
       };
-      c.strokeStyle = 'rgba(160,225,255,.16)';
+      c.strokeStyle = 'rgba(218,212,243,.16)';
       c.lineWidth = 5;
       trace();
       c.strokeStyle = 'rgba(214,242,255,.72)';
@@ -1000,7 +1007,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
           y = YE(pos.by[i]);
         if (x < 0 || x > S.L || y < zone.y || y > zone.y + zone.h) continue;
         n++;
-        c.fillStyle = '#04182b';
+        c.fillStyle = '#0b0a1c';
         c.fillText(NEO.pref.discret ? '•••' : B().eur0(Math.abs(O[i].v)), x, y);
       }
     }
@@ -1039,6 +1046,11 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
       dernier = 0;
       return;
     }
+    if (NEO.enDefil()) {
+      dernier = 0;
+      raf = requestAnimationFrame(image);
+      return;
+    }
     const calme = performance.now() - reveil;
     if (dernier && calme > 2500 && t - dernier < 45) {
       raf = requestAnimationFrame(image);
@@ -1055,7 +1067,7 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
       traitSale = false;
     }
     if (NEO.reduit && !bouge()) return;
-    if (calme > 60000 && !bouge()) return;
+    if (calme > 20000 && !bouge()) return; // personne ne la touche : elle garde sa dernière image
     raf = requestAnimationFrame(image);
   }
   const bouge = () =>

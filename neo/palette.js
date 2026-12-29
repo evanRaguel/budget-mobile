@@ -16,10 +16,14 @@
 
   /* ---------- les écrans ---------- */
   const ESP = {
-    maintenant: ['Maintenant', 'mer accueil solde aujourd hui debut', 'La mer de ton compte, jour par jour.'],
+    maintenant: ['Maintenant', 'ville tours mer accueil solde aujourd hui debut', 'La ville de ton compte : une tour par soir.'],
     explorer: ['Explorer', 'instruments cadrans analyser fouiller', 'Tes trois ans, avec un instrument pour chaque question.'],
-    futur: ['Futur', 'ile avenir prevision 2034', "L'île que ton argent construit jusqu'en 2034."],
-    gagner: ['Gagner', 'carte au tresor argent en plus revenus', 'Ce que tu peux toucher ou économiser, avec la preuve.'],
+    futur: ['Futur', 'ville ile avenir prevision 2034', "La ville que ton argent construit jusqu'en 2034."],
+    gagner: [
+      'Gagner',
+      'rue des gains enseignes carte au tresor argent en plus revenus',
+      'Ce que tu peux toucher ou économiser, avec la preuve.'
+    ],
     agent: ['Agent', 'terre globe claude surveille', 'Ce que je lis, ce que je surveille, et nos échanges.']
   };
   // nom, mots pour le trouver, espace, bloc, ce qu'on y voit
@@ -39,13 +43,19 @@
       'Les prochains jours, avec la vraie chance de passer sous zéro.'
     ],
     [
-      'Je le prends ?',
-      'achat acheter verdict prix envie craquer',
+      "Je peux me l'acheter ?",
+      'je le prends achat acheter verdict prix envie craquer',
       'maintenant',
       'achat',
       "Un prix, et je te dis si c'est possible, et quand."
     ],
-    ["D'où vient ton chiffre par jour", 'recette calcul reste par jour', 'maintenant', 'recette', 'Le calcul, étape par étape.'],
+    [
+      "D'où vient ton chiffre par jour",
+      'recette calcul reste par jour et demain si je depense aujourd hui',
+      'maintenant',
+      'recette',
+      'Le calcul, étape par étape.'
+    ],
     ["Jusqu'à la paye", 'echeances prelevements a venir', 'maintenant', 'avant', 'Tout ce qui doit encore sortir avant la paye.'],
     ['Tes enveloppes', 'budget plafond budgets', 'maintenant', 'enveloppes', 'Ce qui reste dans chaque enveloppe ce mois-ci.'],
     ['Ce que tu dois', 'dettes rembourser remboursement', 'maintenant', 'dettes', 'À qui, combien, et la date de la fin.'],
@@ -71,7 +81,7 @@
     ["L'effet paye", 'salaire debut de mois apres la paye', 'explorer', 'paye', 'Ce que tu dépenses juste après avoir été payé.'],
     ['Ton inflation à toi', 'prix hausse vie chere', 'explorer', 'inflation', 'La hausse des prix sur ce que tu achètes vraiment.'],
     ['Tes enseignes', 'magasins boutiques marchands commerces', 'explorer', 'enseignes', 'Tous les endroits où tu as payé.'],
-    ['Les paliers de ton île', 'etapes 1000 10000', 'futur', 'paliers', 'Quand tu passes chaque palier.'],
+    ['Les paliers de ta ville', 'etapes ile 1000 10000', 'futur', 'paliers', 'Quand tu passes chaque palier.'],
     ['Futurs parallèles', 'scenarios et si simulation', 'futur', 'futurs', "Plusieurs vies possibles, comparées jusqu'en 2034."],
     ['Ma prévision, notée', 'justesse fiable erreurs', 'futur', 'note', 'Mes prévisions passées, face à ce qui est arrivé.'],
     ["Plan d'attaque", 'missions temps libre minutes', 'gagner', 'attaque', 'Tu as 5, 15 ou 60 minutes : quoi faire.'],
@@ -80,11 +90,11 @@
     ['Le levier salaire', 'augmentation salaire negociation', 'gagner', 'levier', 'Ce que change un salaire plus haut.'],
     ['Vérifié, pas pour toi', 'ecartees refuse', 'gagner', 'ecartees', "Ce que j'ai vérifié et écarté, avec la raison."],
     [
-      'Parle à ton agent',
-      'question conversation claude discuter',
+      'Notre discussion',
+      'claude ecrire message parler conversation discuter question photo',
       'agent',
       'conversation',
-      'Une réponse tout de suite, un second regard ensuite.'
+      'Tu écris à Claude ici, et sa réponse arrive au même endroit.'
     ],
     [
       'Et si tu avais…',
@@ -95,7 +105,7 @@
     ],
     [
       'Ton argent en musique',
-      'son musique ecouter morceau melodie mer bruit audio note partition harpe',
+      'son musique ecouter morceau melodie vent bruit audio note partition harpe',
       'explorer',
       'son',
       'Chaque paiement est une goutte, chaque paye une harpe.'
@@ -136,7 +146,14 @@
       'journal',
       'Chaque page lue ce matin, à la seconde près.'
     ],
-    ['Ce que je surveille', 'veilleurs alertes regles', 'agent', 'veilleurs', "Chaque veilleur, et s'il a eu raison jusqu'ici."]
+    ['Ce que je surveille', 'veilleurs alertes regles', 'agent', 'veilleurs', "Chaque veilleur, et s'il a eu raison jusqu'ici."],
+    [
+      'Le chantier',
+      'fait reste a faire avancement notes defauts bugs idees audit versions',
+      'agent',
+      'chantier',
+      'Ce qui est fait, ce qui reste, et la note de chaque partie.'
+    ]
   ];
   // les cartes rangées dans les dossiers : nom, mots pour les trouver, dossier, ancre, ce qu'on y voit
   const CARTES = [
@@ -279,14 +296,14 @@
       'Point du jour'
     ],
     [
-      'Le mode phare',
-      'phare plein ecran horloge heure veille ecran de veille bureau rade bateaux ambiance pc',
+      'Le mode bureau',
+      'bureau plein ecran horloge heure veille ecran de veille phare ville ambiance pc',
       'z',
-      "Ton écran devient une rade vivante : l'heure, ton chiffre, et tes paiements qui arrivent en bateau.",
-      acte('phare'),
+      "Ta ville en plein écran : ses fenêtres allumées écrivent l'heure, puis ton chiffre.",
+      acte('bureau'),
       'voir',
       0,
-      'Le phare'
+      'Mode bureau'
     ],
     [
       'Le film de ta vie',
@@ -299,14 +316,14 @@
       'Le film'
     ],
     [
-      'La traversée',
-      'jeu jouer simulateur avenir futur bateau saintoise yole mer voile bouee capitaine',
+      'La ligne 2034',
+      'jeu jouer simulateur avenir futur metro train ligne station terminus viaduc traversee bateau mer bouee',
       'y',
-      'Tes 8 prochaines années à la barre, une décision à chaque bouée.',
+      'Tes 8 prochaines années en métro aérien, une décision à chaque station.',
       acte('traversee'),
       'voir',
       0,
-      'La traversée'
+      'La ligne 2034'
     ],
     ['Ton histoire', 'recit story annee', 'g', 'Trois ans racontés, carte après carte.', acte('recit'), 'voir', 0, 'Histoire'],
     ['Comparer deux périodes', 'duel face', 'c', 'Deux mois, deux années, deux époques.', aller('explorer', 'duel'), 'voir', 0, 'Comparer'],
@@ -342,9 +359,9 @@
     ],
     [
       () => (NEO.son && NEO.son.on() ? 'Couper le son' : 'Allumer le son'),
-      'bruit mer musique audio volume muet silence ecouter',
+      'bruit vent musique audio volume muet silence ecouter',
       's',
-      'La mer fait un bruit calculé sur ton compte.',
+      'Un vent calculé sur ton compte, et une note par paiement.',
       () => {
         if (NEO.son.on()) NEO.son.couper();
         else NEO.ACTES['son-etat']({dataset: {v: 'on'}});
@@ -523,7 +540,7 @@
       if (!a.fait)
         plus(
           'dette',
-          String(a.texte).split(/[.:(]/)[0].slice(0, 90),
+          b.enTitre(String(a.texte).split(/[.:(]/)[0], 90),
           'À faire' + (a.echeance ? ' avant le ' + b.fj(String(a.echeance).slice(0, 10)) : ''),
           () => NEO.dossier('accueil', 'actions'),
           {m: 'demarche', d: a.texte, w: 2}
@@ -879,9 +896,9 @@
     GESTES.map((x) => ({k: x[2], n: () => titre(x), d: x[3], f: x[4], g: x[5], court: x[7]}))
   );
   const AUTRES = [
-    ['←→', '← →', 'Voyager dans le temps', 'Sur la mer, un jour à la fois. Avec Maj, une semaine.'],
+    ['←→', '← →', 'Voyager dans le temps', 'Dans la ville, un jour à la fois. Avec Maj, une semaine.'],
     ['+-', '+ −', 'Approcher, reculer', 'De la semaine à toute ta vie.'],
-    ['Home', 'Début', "Revenir à aujourd'hui", 'Où que tu sois sur la mer.'],
+    ['Home', 'Début', "Revenir à aujourd'hui", 'Où que tu sois dans la ville.'],
     ['Enter', 'Entrée', 'Prouver ce chiffre', 'Sur le grand chiffre : le calcul, ligne par ligne.'],
     ['Escape', 'Échap', 'Fermer, revenir', 'Un écran à la fois.']
   ];

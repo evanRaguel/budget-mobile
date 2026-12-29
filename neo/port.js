@@ -1,6 +1,6 @@
 'use strict';
-/* Le port : la carte de l'espace Futur d'où part « La traversée ». L'écran lui-même (neo/traversee.js) et son moteur
-   (moteur/traversee.js) ne se chargent qu'ici, quand la carte approche ou quand on lève l'ancre : la page n'attend jamais après eux. */
+/* La gare de départ : la carte de l'espace Futur d'où part « La ligne 2034 ». L'écran lui-même (neo/traversee.js) et son moteur
+   (moteur/traversee.js) ne se chargent qu'ici, quand la carte approche ou quand on monte à bord : la page n'attend jamais après eux. */
 (function () {
   const NEO = window.NEO,
     B = () => window.BUDGET,
@@ -9,12 +9,12 @@
   function partir() {
     if (!NEO.M) return;
     if (NEO.M.aveugle) {
-      B().toast("Il me faut ton solde d'aujourd'hui avant de prendre la mer.");
+      B().toast("Il me faut ton solde d'aujourd'hui avant de prendre la ligne.");
       return;
     }
     charger().then(
       () => NEO.traversee.ouvrir(),
-      () => B().toast("Je n'arrive pas à charger la mer. Vérifie ta connexion, puis réessaie.")
+      () => B().toast("Je n'arrive pas à charger la ligne. Vérifie ta connexion, puis réessaie.")
     );
   }
   function rendre(el, M) {
@@ -27,12 +27,12 @@
       n = Math.round(M.traj.months.length / 12),
       P0 = (v) => NEO.prix(v, {rond: 1});
     el.innerHTML =
-      '<div class="n-carte tv-carte"><button type="button" class="tv-vue" data-act="traversee" aria-label="Ouvrir La traversée"><canvas aria-hidden="true"></canvas></button><header><h2>La traversée</h2><p class="n-note">Tes ' +
+      '<div class="n-carte tv-carte"><button type="button" class="tv-vue" data-act="traversee" aria-label="Ouvrir La ligne 2034"><canvas aria-hidden="true"></canvas></button><header><h2>La ligne 2034</h2><p class="n-note">Tes ' +
       n +
-      ' prochaines années à la barre. La mer est ton argent, chaque bouée est un choix, et ton agent navigue à côté de toi.</p></header>' +
+      ' prochaines années en métro aérien. La hauteur de la voie est ton argent, chaque station est un choix, et le train de ton agent roule à côté.</p></header>' +
       (j ? '<p class="tv-der">Ta dernière arrivée : <b>' + P0(j.fin) + '</b>. Ton agent : <b>' + P0(j.agent) + '</b>.</p>' : '') +
       '<div class="d-boutons"><button type="button" class="d-bt fort" data-act="traversee">' +
-      (G.cours ? 'Reprendre la mer' : 'Larguer les amarres') +
+      (G.cours ? 'Reprendre le trajet' : 'Départ') +
       '</button></div></div>';
     const cv = el.querySelector('canvas'),
       z = el.querySelector('.tv-vue'),
@@ -56,9 +56,9 @@
       () => z.remove()
     );
   }
-  // la petite image de la carte rejoue déjà toute une partie de ton agent : ses essais se font d'avance, une bouée à la fois
+  // la petite image de la carte rejoue déjà toute une partie de ton agent : ses essais se font d'avance, une station à la fois
   NEO.avances.push([
-    'la traversée',
+    'la ligne 2034',
     function* (M) {
       yield charger();
       const X = window.TRAVERSEE;
@@ -77,9 +77,9 @@
   NEO.ACTES.traversee = partir;
   if (NEO.trouvables)
     NEO.trouvables.push((M, plus) =>
-      plus('jeu', 'La traversée', 'Tes 8 prochaines années à la barre', partir, {
-        m: 'jeu jouer simulateur simulation avenir futur bateau saintoise mer voile bouee capitaine partie',
-        d: 'Une décision à chaque bouée, et ton agent qui navigue à côté.',
+      plus('jeu', 'La ligne 2034', 'Tes 8 prochaines années en métro aérien', partir, {
+        m: 'jeu jouer simulateur simulation avenir futur metro train ligne station terminus viaduc rail traversee bateau mer bouee partie',
+        d: 'Une décision à chaque station, et le train de ton agent à côté du tien.',
         w: 6
       })
     );

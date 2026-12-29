@@ -1,6 +1,6 @@
 'use strict';
 /* La cité : trois ans de ta vie bâtis le long d'un fleuve. Un paiement est un immeuble, un étage pour 10 €, la couleur du toit dit le type de dépense.
-   L'argent reçu arrive en bateau. Le niveau du fleuve est ton solde. La lumière est celle de 18 h ce jour-là, là où tu étais, face au couchant.
+   L'argent reçu flotte en lanternes. Le niveau du fleuve est ton solde. La lumière est celle de 18 h ce jour-là, là où tu étais, face au couchant.
    CITE.plan(M) range tout (aucun dessin) ; CITE.creer(toile, plan) dessine avec la puce graphique (WebGL 1, sans bibliothèque). */
 (function () {
   const NEO = window.NEO,
@@ -150,19 +150,19 @@
       .forEach((x) => {
         const jour = bor(x.j - T.d0, 0, T.auj),
           z = -jour * PAS,
-          bateau = x.v > 0 || x.k === 'epargne_out';
-        if (bateau) {
+          recu = x.v > 0 || x.k === 'epargne_out';
+        if (recu) {
           const e = 0.62 + sqrt(abs(x.v)) / 17,
             cote = alea() < 0.5 ? -1 : 1;
           L.push({
             x,
             jour,
-            bateau: true,
+            flotte: true,
             bx: milieu(z) + cote * (0.8 + alea() * 3.6),
             bz: z + (alea() - 0.5) * 2,
             e,
-            h: 5.6 * e,
-            larg: 5 * e,
+            h: 4.4 * e,
+            larg: 4 * e,
             source: x.v > 0 ? NEO.sourceDe(x) : 'comptes',
             a: (alea() - 0.5) * 0.7,
             g: 5
@@ -197,7 +197,7 @@
         }
     });
     L.forEach((o) => {
-      if (o.bateau) return;
+      if (o.flotte) return;
       o.bz = -(o.j + o.n / 2 + (o.d || 0) / 2) * CASE;
       o.prof = o.larg + (o.d ? CASE : 0);
       o.bx = milieu(o.bz) + o.cote * (QUAI + (o.c + o.n / 2) * CASE);
@@ -584,34 +584,24 @@ void main(){vec4 t=texture2D(TX,u);if(c>.01&&t.a<.45)discard;vec3 jour=min(vec3(
     G.fut(0, h * 0.94, 0, l * 0.24, 0.3, h * 0.06, 6, t, 0.7);
     G.fut(0, h, 0, 0.45, 0.08, h * 0.1, 4, [0.86, 0.88, 0.92], 0.5);
   }
-  function bateau(G, o) {
-    // l'argent reçu : une voile de la couleur de la source, une lanterne
+  function lanterne(G, o) {
+    // l'argent reçu : une lanterne de papier de la couleur de la source, posée sur l'eau, allumée du dedans
     const c = hex((NEO.SOURCES[o.source] || ['', '#9db6c6'])[1]),
-      coque = [0.42, 0.27, 0.17],
-      clair = [0.96, 0.92, 0.84],
-      K = 4,
-      W = (t) => 1.05 * pow(sin(PI * (0.14 + 0.74 * t)), 0.7),
-      Z = (t) => 2.6 - 5.4 * t;
+      bois = [0.3, 0.2, 0.16],
+      haut = teinte(c, [1, 1, 1], 0.45);
     G.poser(o.bx, 0, o.bz, o.jour, 5, o.a, o.e);
-    for (let k = 0; k < K; k++) {
-      const a = k / K,
-        d = (k + 1) / K,
-        h = (t) => 0.72 + 0.55 * t * t;
-      [1, -1].forEach((s) => {
-        G.quad(
-          [W(a) * s, h(a), Z(a)],
-          [W(d) * s, h(d), Z(d)],
-          [W(d) * 0.4 * s, -0.4, Z(d) * 0.9],
-          [W(a) * 0.4 * s, -0.4, Z(a) * 0.9],
-          coque
-        );
-      });
-      G.quad([W(a), 0.5, Z(a)], [W(d), 0.5, Z(d)], [-W(d), 0.5, Z(d)], [-W(a), 0.5, Z(a)], clair);
+    G.fut(0, -0.35, 0, 1.75, 1.95, 0.6, 8, bois); // le radeau
+    G.fut(0, 0.25, 0, 1.95, 0.02, 0.05, 8, [0.62, 0.45, 0.3], 0.25);
+    G.fut(0, 0.3, 0, 1.05, 1.6, 1.5, 8, teinte(c, [1, 0.8, 0.5], 0.4), 0.95); // le papier, plus chaud près de la flamme
+    G.fut(0, 1.8, 0, 1.6, 1.45, 1.5, 8, c, 0.7);
+    G.fut(0, 3.3, 0, 1.45, 0.95, 0.75, 8, haut, 0.5);
+    for (let k = 0; k < 4; k++) {
+      // quatre baguettes
+      const a = (k / 4) * 2 * PI + 0.39;
+      G.bloc(1.66 * sin(a), 0.3, 1.66 * cos(a), 0.1, 3.05, 0.1, bois);
     }
-    G.fut(0, 0.5, -0.1, 0.09, 0.05, 5.1, 3, coque);
-    G.tri([0.05, 1.1, -0.25], [0.05, 5.4, -0.15], [0.75, 1.25, 2.3], c, 0.42);
-    G.tri([-0.05, 1.1, -0.3], [-0.05, 4.9, -0.2], [-0.5, 1.1, -2.6], teinte(c, [1, 1, 1], 0.35), 0.36);
-    G.bloc(0, 0.6, 1.5, 0.5, 0.55, 0.5, [1, 0.78, 0.42], 1);
+    G.fut(0, 4.05, 0, 1.1, 1.1, 0.16, 8, bois);
+    G.fut(0, 4.21, 0, 0.5, 0.02, 0.05, 6, [1, 0.86, 0.5], 1);
   }
   function arbre(G, x, z, j, sud, r) {
     G.poser(x, 0.6, z, j, 6, r() * 6.28, 0.8 + r() * 0.5);
@@ -710,16 +700,16 @@ void main(){vec4 t=texture2D(TX,u);if(c>.01&&t.a<.45)discard;vec3 jour=min(vec3(
     P.ponts.forEach((p) => {
       ponts[p.jour] = p;
     });
-    // lampe : [x, y, z, taille, r, v, b, jour, genre] ; genre 0 rue, 1 bateau, 2 feu de flèche, 3 couronne d'immeuble
+    // lampe : [x, y, z, taille, r, v, b, jour, genre] ; genre 0 rue, 1 lanterne, 2 feu de flèche, 3 couronne d'immeuble
     const lampe = (x, y, z, t, c, genre) => LAMPES.push([x, y, z, t, c[0], c[1], c[2], j, genre]);
     function unJour() {
       DEB[j] = G.nombre();
       const s = P.lieux[j].sud,
         z = -j * PAS;
       parJour[j].forEach((o) => {
-        if (o.bateau) {
-          bateau(G, o);
-          lampe(o.bx, 1.3 * o.e, o.bz, 7 + 3 * o.e, [1, 0.74, 0.38], 1);
+        if (o.flotte) {
+          lanterne(G, o);
+          lampe(o.bx, 1.9 * o.e, o.bz, 8 + 4 * o.e, [1, 0.74, 0.38], 1);
           return;
         }
         maison(G, o, s);
@@ -906,7 +896,7 @@ void main(){vec4 t=texture2D(TX,u);if(c>.01&&t.a<.45)discard;vec3 jour=min(vec3(
       BU.eto = gl.createBuffer();
       BU.lum = gl.createBuffer();
       BU.signe = tampon(couches());
-      const X = window.MER.textures();
+      const X = window.MATIERES.textures();
       gl.activeTexture(gl.TEXTURE0);
       tex.N = texture(X[0], 256, 256);
       gl.activeTexture(gl.TEXTURE1);
@@ -1360,7 +1350,7 @@ void main(){vec4 t=texture2D(TX,u);if(c>.01&&t.a<.45)discard;vec3 jour=min(vec3(
       e = mix(C.el[i], C.el[k], f),
       a = mix(C.az[i], C.az[k], f) * RAD,
       h = e * RAD;
-    E.c = window.MER.teintes(e);
+    E.c = window.MATIERES.teintes(e);
     E.sol = [sin(a) * cos(h), sin(h), -cos(a) * cos(h)];
     E.nuit = bor((-e - 1) / 11, 0, 1);
     E.soir = bor((7 - e) / 9, 0, 1);

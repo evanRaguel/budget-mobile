@@ -8,8 +8,8 @@
    - un paiement est une goutte : plus il est gros, plus elle est grave ;
    - l'argent qui arrive est une harpe qui monte ;
    - un mois qui finit mieux qu'il n'a commencé est en majeur, les autres sont en mineur ;
-   - sous zéro, tu as la tête sous l'eau : tout devient sourd ;
-   - la mer derrière est calme ou grosse selon ce qu'il va te rester au plus bas. */
+   - sous zéro, tu descends au sous-sol : tout devient sourd ;
+   - le vent derrière est calme ou fort selon ce qu'il va te rester au plus bas. */
 
   const borne = (v, a, z) => Math.min(z, Math.max(a, v)),
     hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -97,10 +97,10 @@
     return {E, mois, pas, duree, jours: J.length, silence: duree + 3.2};
   }
 
-  /* ---------- 2. l'état de la mer ---------- */
+  /* ---------- 2. la force du vent ---------- */
   // marge : au plus bas des deux semaines à venir ; besoin : un mois ordinaire de dépenses ; solde : ce jour-là
-  // chaque mot a un sens exact : gros temps, tu es sous zéro ; mer agitée, tu vas y passer ; houle, il restera moins d'un quart de
-  // mois ordinaire ; petit clapot, moins de 60 % ; mer d'huile, davantage
+  // chaque mot a un sens exact : tempête, tu es sous zéro ; grand vent, tu vas y passer ; vent frais, il restera moins d'un quart de
+  // mois ordinaire ; petite brise, moins de 60 % ; air calme, davantage
   function tension(marge, besoin, solde) {
     const q = marge / Math.max(1, besoin);
     if (solde < 0) return 0.8 + 0.2 * Math.min(1, -solde / 200);
@@ -110,14 +110,14 @@
     return 0.02 + 0.11 * Math.exp(-(q - 0.6) * 2);
   }
   const MOTS = [
-    [0.14, "mer d'huile"],
-    [0.345, 'petit clapot'],
-    [0.56, 'houle'],
-    [0.78, 'mer agitée'],
-    [9, 'gros temps']
+    [0.14, 'air calme'],
+    [0.345, 'petite brise'],
+    [0.56, 'vent frais'],
+    [0.78, 'grand vent'],
+    [9, 'tempête']
   ];
   const mot = (x) => MOTS.find((m) => x < m[0])[1];
-  const periode = (x) => 10.5 - 5.6 * x; // secondes entre deux vagues : lentes quand c'est calme
+  const periode = (x) => 10.5 - 5.6 * x; // secondes entre deux rafales : lentes quand c'est calme
 
   /* ---------- 3. les matières premières ---------- */
   function bruit(ctx, s, genre, alea) {

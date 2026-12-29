@@ -583,7 +583,7 @@
             '" data-act="va-cat" data-c="' +
             e(y.cat) +
             '"><i style="--c:' +
-            (window.HORIZON.TEINTE[y.grp] || '#a9b2b7') +
+            (window.HORIZON.TEINTE[y.grp] || '#b1b0b8') +
             '"></i><span>' +
             e(y.cat) +
             '</span><small>' +
@@ -904,7 +904,7 @@
       )
       .replace(/ +/g, ' ');
     const nu = reste.trim(),
-      c = nu && !/^(?:(?:mes|les|mon|ma|de|des|du|la|le|avec)\s*)+$/.test(nu) ? C.comprendre(nu) : null,
+      c = nu && !/^(?:(?:mes|les|mon|ma|de|des|du|la|le|avec)\s*)+$/.test(nu) ? C.comprendre(nu, null, {tel: 1}) : null,
       M = NEO.M,
       o = {formats: F.length ? F : ['xlsx'], sansNoms: noms.test(s0), per: 'tout', de: null, a: null, cats: null, f: null, p: null};
     if (c && !c.etranger) {

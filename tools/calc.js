@@ -3,8 +3,10 @@
    Usage : node tools/calc.js <dossier du site> <data.json> [--achat 149] [--analyse] [--releve <fichier.csv>]
    --analyse : abonnements, frais bancaires sur 12 mois, dates des 60 prochains jours et fraîcheur (plus4.js de la page).
    --releve  : relevé CSV de la banque comparé ligne par ligne aux opérations (même règle que la carte « Ton relevé »).
-   --annee 2026 : l'année en chiffres (même calcul que la carte « Ton année en chiffres »).
+   --annee 2026 : l'année en chiffres (même calcul que la carte « Ton année en chiffres »). compte_juste = le solde du 1er janvier, plus tout ce
+              qui est entré, moins tout ce qui est sorti, donne le solde de fin au centime ; sinon ecart dit de combien, à expliquer avant d'écrire.
    --mois 2026-12 : le mois en chiffres, poste par poste (prévu, réel, moyenne 12 mois, même mois l'an dernier) et l'audit de sa fin de mois.
+              salaire = arrivé ce mois-là ; salaire_compte_a_son_mois = la paye faite pour ce mois, même arrivée avant lui.
    --trier [reperes.json] : les opérations « À identifier » que le trieur de la page sait ranger presque à coup sûr (il s'est noté sur tout le passé),
               avec la catégorie, sa certitude et ce qui le fait pencher. Les autres restent pour Evan (Explorer → Trier tes tickets).
               selon_ses_regles = les anciennes opérations qui contredisent une règle qu'il a donnée (jamais celles qu'il a corrigées lui-même).
@@ -265,9 +267,11 @@ const r2 = (x) => Math.round(x * 100) / 100;
   }
   if (annee && P4) {
     const Y = P4.anneeChiffres(M, annee), pr = (x) => x ? {mois: x.m, depense: r2(x.dep)} : null;
-    out.annee = {annee: Y.y, mois_comptes: Y.nbMois, salaire: Y.salaire, aides_recues: Y.aides, revenus_en_plus: Y.extra, depense_du_quotidien: Y.dep,
+    const C = P4.compteAnnee ? P4.compteAnnee(Y) : null; // solde du 1er janvier + entrées - sorties = solde de fin : l'écart doit être nul
+    out.annee = {annee: Y.y, mois_comptes: Y.nbMois, salaire: Y.salaire, salaire_compte_a_son_mois: Y.salaireDu, note_salaire: Y.noteSalaire || undefined, aides_recues: Y.aides, revenus_en_plus: Y.extra, prets_recus: Y.prets, depense_du_quotidien: Y.dep,
       depense_annee_d_avant: Y.depP, mois_annee_d_avant: Y.nbMoisP, projets: Y.projets, dettes_remboursees: Y.dettes, pris_sur_l_epargne: Y.epIn, mis_sur_l_epargne: Y.epOut,
-      frais_bancaires: Y.frais, solde_debut: Y.debutSolde, solde_fin: Y.finSolde, operations_de_depense: Y.nbOps, jours_sans_depense: Y.joursSans, jours: Y.nbJours,
+      frais_bancaires: Y.frais, solde_debut: Y.debutSolde, solde_fin: Y.finSolde, compte_juste: C ? Math.abs(C.ecart) < 0.005 : null, ecart: C ? C.ecart : null,
+      operations_de_depense: Y.nbOps, jours_sans_depense: Y.joursSans, jours: Y.nbJours,
       pire_mois: pr(Y.pire), meilleur_mois: pr(Y.mieux), plus_grosse_depense: Y.grosse ? {date: Y.grosse.date, libelle: Y.grosse.libelle, montant: Y.grosse.montant} : null,
       par_categorie: Y.cat.map((x) => ({categorie: x.c, montant: x.v, annee_d_avant: x.p})), commercants: Y.top.map((x) => ({nom: x.nom, fois: x.n, montant: x.v}))};
   }
@@ -295,7 +299,8 @@ const r2 = (x) => Math.round(x * 100) / 100;
         audit = A ? {solde_calcule_fin_de_mois: A.calcule, solde_banque: A.banque, date_banque: A.date, source: A.source, ecart: A.ecart, explique: A.explique,
           pas_encore_debitees_a_cette_date: (A.attente || []).map((t) => ({date: t.date_banque || t.date, libelle: t.libelle, montant: t.montant}))} : {erreur: 'aucun solde de la banque connu pour ce mois'};
       }
-      out.mois = {mois: moisB, salaire: r2(S.salaire), aides: r2(S.aides), revenus_en_plus: r2(S.extra), prets_recus: r2(S.prets || 0), depense_du_quotidien: r2(S.dep), projets: r2(S.projets), dettes_remboursees: r2(S.dettes),
+      const P = B.payesPour ? B.payesPour(M, [moisB]) : {hors: [], avance: []}, paye = (x) => ({date: x.o.date, montant: x.o.montant, paye_du_mois: x.mois});
+      out.mois = {mois: moisB, salaire: r2(S.salaire), salaire_compte_a_son_mois: P.tot, payes_d_un_autre_mois_arrivees_ce_mois: P.hors.length ? P.hors.map(paye) : undefined, paye_de_ce_mois_arrivee_avant: P.avance.length ? P.avance.map(paye) : undefined, aides: r2(S.aides), revenus_en_plus: r2(S.extra), prets_recus: r2(S.prets || 0), depense_du_quotidien: r2(S.dep), projets: r2(S.projets), dettes_remboursees: r2(S.dettes),
         pris_sur_l_epargne: r2(S.epargneIn), mis_sur_l_epargne: r2(S.epargneOut), operations: S.nb, solde_fin_de_mois: M.finMois[moisB] == null ? null : M.finMois[moisB],
         depense_meme_mois_an_dernier: SP ? r2(SP.dep) : null, depense_moyenne_12_mois: avant.length ? r2(B.sum(avant, (x) => x.dep) / avant.length) : null, postes, audit_fin_de_mois: audit};
     }

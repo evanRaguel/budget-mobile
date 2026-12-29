@@ -270,7 +270,7 @@
     lep: [4, 'Et si le LEP passait à 4 % ?'],
     'syntec-23': [2100, 'Et si ce minimum passait à 2 100 € ?']
   };
-  const quiDit = (m) => 'Lu chez ' + liste(m.accord.map((x) => x.nom)) + (m.lu ? ', le ' + B().fj(m.lu.slice(0, 10)) : '') + '.',
+  const quiDit = (m) => 'Lu chez ' + liste(m.accord.map((x) => x.nom)) + (m.lu ? ', le ' + B().fj(X().jourLu(m.lu)) : '') + '.',
     liste = (L) => {
       const U = [...new Set(L)].map((x) => dit(x));
       return U.length > 1 ? U.slice(0, -1).join(', ') + ' et ' + U[U.length - 1] : U[0] || '';
@@ -329,8 +329,8 @@
           m.lectures
             .map((x) =>
               NEO.ligne(dit(x.nom), x.v == null ? 'muette' : dit(X().ecrire(m, x.v)), {
-                puce: m.accord.includes(x) ? V[1] : x.v == null || x.depuisPanne ? '#ff8d78' : '#9db6c6',
-                sous: x.le ? 'lu ' + le(String(x.le).slice(0, 10)) : '',
+                puce: m.accord.includes(x) ? V[1] : x.v == null || x.depuisPanne ? '#ff8d78' : '#b4b0c6',
+                sous: x.le ? 'lu ' + le(X().jourLu(x.le)) : '',
                 act: 'ms-ouvrir',
                 data: ' data-id="' + e(m.id) + '"'
               })

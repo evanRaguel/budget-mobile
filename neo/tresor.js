@@ -1,39 +1,29 @@
 'use strict';
-/* La carte au trésor : chaque piste d'argent est une île. Sa hauteur est ce qu'elle rapporte en un an, sa distance au port le temps qu'elle demande,
-   sa brume le doute. Rien n'est décoratif : les courbes de niveau valent 50 € chacune, les îles coulent quand leur date limite passe,
-   et l'or posé près du port est l'argent vraiment arrivé sur le compte. */
+/* La rue des gains : chaque piste d'argent est une boutique au rez-de-chaussée d'un immeuble. Un étage vaut 100 € par an, la part
+   allumée de l'enseigne est la chance de réussir, et plus on s'éloigne de chez toi, plus la piste demande de temps.
+   Rien n'est décoratif : une enseigne s'éteint quand sa date limite passe, et l'or devant ta porte est l'argent vraiment arrivé.
+   Le dessin est dans neo/maquette.js, comme pour la ville de « Futur ». */
 (function () {
   const NEO = window.NEO,
+    V2 = window.VILLE,
+    MA = window.MAQUETTE,
     B = () => window.BUDGET,
     PT = () => window.PISTES,
     $ = (id) => document.getElementById(id);
-  if (!NEO || !window.PISTES) return;
+  if (!NEO || !MA || !window.PISTES) return;
   const P = (v, o) => NEO.prix(v, o),
     P0 = (v) => P(v, {rond: 1}),
     NB = '\u00a0',
     bor = (v, a, b) => Math.max(a, Math.min(b, v)),
     mix = (a, b, k) => a + (b - a) * k,
     RAD = Math.PI / 180,
-    GWADA = [16.25, -61.55];
+    GWADA = [16.25, -61.55],
+    JMAX = 180;
   const lisse = (a, b, x) => {
-      const t = bor((x - a) / (b - a), 0, 1);
-      return t * t * (3 - 2 * t);
-    },
-    hasard = (g) => window.RELIEF.alea(g);
-  const EU = 95,
-    PAS = 50 / EU,
-    JMAX = 180; // une unité de hauteur = 95 € ; une courbe de niveau = 50 €
-  // les mers, de gauche à droite
-  const MERS = {
-      rh: ['Archipel de', 'ton employeur'],
-      abonnement: ['Passe des', 'abonnements'],
-      banque: ['Mer des', 'banques'],
-      telephone: ['Baie du', 'téléphone'],
-      voiture: ['Golfe de', 'la voiture'],
-      logement: ['Détroit du', 'logement'],
-      aides: ['Mer des', 'aides']
-    },
-    ORDRE = Object.keys(MERS);
+    const t = bor((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+  const ORDRE = ['rh', 'abonnement', 'banque', 'telephone', 'voiture', 'logement', 'aides'];
   const DESSIN = {
     banque: '<path d="M4 9l8-5 8 5zM6 9v8M10 9v8M14 9v8M18 9v8M4 20h16"/>',
     telephone: '<path d="M12 9v12M8 21h8M8.500 5.500a5 5 0 000 7M15.500 5.500a5 5 0 010 7"/><circle cx="12" cy="9" r="1.4"/>',
@@ -46,13 +36,14 @@
   };
   const TEMPS = (m) => (m >= 60 ? Math.floor(m / 60) + NB + 'h' + (m % 60 ? NB + String(m % 60).padStart(2, '0') : '') : m + NB + 'min');
   const chances = (c) => {
-    const q = c * 4,
-      d = c * 10;
-    if (Math.abs(c - 0.5) < 0.01) return '1 chance sur 2';
-    if (Math.abs(c - 0.2) < 0.01) return '1 chance sur 5';
-    return Math.abs(d - Math.round(d)) > 0.05 && Math.abs(q - Math.round(q)) < 0.01
-      ? Math.round(q) + ' chance' + (q > 1.5 ? 's' : '') + ' sur 4'
-      : Math.round(d) + ' chance' + (d > 1.5 ? 's' : '') + ' sur 10';
+    const pile = (x) => Math.abs(x - Math.round(x)) < 0.05,
+      dit = (n, sur) => n + ' chance' + (n > 1 ? 's' : '') + ' sur ' + sur;
+    if (Math.abs(c - 0.5) < 0.01) return dit(1, 2);
+    if (Math.abs(c - 0.2) < 0.01) return dit(1, 5);
+    if (pile(c * 10)) return dit(Math.round(c * 10), 10);
+    if (pile(c * 4)) return dit(Math.round(c * 4), 4);
+    // 0,15 : « 3 chances sur 20 », pas « 2 sur 10 »
+    return pile(c * 20) ? dit(Math.round(c * 20), 20) : dit(Math.round(c * 10), 10);
   };
 
   /* ---------- l'état ---------- */
@@ -61,628 +52,306 @@
     survol: null,
     filtre: 'toutes',
     att: 0,
-    attv: 0,
-    az: 0,
+    az: 0.7,
     el: 0,
     zoom: 1,
     q: 1,
     L: 0,
     H: 0,
     visible: null,
-    touche: 0,
     joue: false,
     film: null,
+    elan: 0,
     cle: ''
   };
-  const E = {
-    T: 20,
-    iles: new Float32Array(32 * 4),
-    rou: [0, 2.6, 0, 1],
-    croix: [0, 0, 1, 0],
-    pas: PAS,
-    encre: 0,
-    port: [0, 0],
-    cam: {az: 0, el: 0.9, dist: 120, cx: 0, cy: 0, cz: 0, fov: 34 * RAD},
-    tx: 0,
-    ty: 0,
-    L: 1,
-    H: 1,
-    d: 1,
-    dir: [0, 1, 0],
-    lum: [1, 1, 1],
-    amb: [0.5, 0.5, 0.5],
-    lampe: [-26, 15, -30],
-    lampeC: [0, 0, 0],
-    fen: [0, 0, 0, 0],
-    jour: 1,
-    feu: 0,
-    sombre: 62,
-    ombres: true,
-    cleOmbre: '',
-    objets: [],
-    verres: [],
-    brume: null,
-    route: null,
-    poudre: null,
-    poudreC: [0, 0, 0, 0],
-    eclat: 1
-  };
+  const E = {P: null, d: 1, dd: 1, et: 1.5, vague: 1e9, etoile: null, cam: {k: 3, ox: 0, oy: 0, el: 0.6}};
   let el = null,
     cv = null,
-    SC = null,
-    FE = null,
-    DE = null,
+    fond = null,
+    MQ = null,
     D = null,
     boucle = 0,
     dernier = 0,
     lents = 0,
+    net = 1, // 1 : dessinée au repos, à pleine finesse
     NOMS = {},
-    plat = null,
     premiere = true,
-    bateau = {x: 0, z: 0, a: 0, L: null, k: 1, vers: null},
-    aig = 0;
+    marche = null; // toi, en route vers une enseigne
   const portrait = () => I.L < I.H * 0.95,
     M = () => NEO.M,
     dansJ = (j) => B().addDays(M().today, j);
 
-  /* ---------- la feuille : où poser chaque île ---------- */
-  // la distance au port suit la racine du temps : 5 minutes tout près, une heure à l'autre bout
-  function geometrie(p) {
-    const g = p ? {W: 62, H: 94, port: [0, 32], r0: 7, r1: 65, bx: 5} : {W: 110, H: 74, port: [0, 25.5], r0: 7, r1: 50, bx: 6};
-    g.p = p;
-    g.ray = (m) => g.r0 + (g.r1 - g.r0) * Math.sqrt(Math.min(m, 75) / 60);
-    const phi = (r) => (p ? mix(80, 40, bor((r - 20) / 44, 0, 1)) : mix(84, 58, bor((r - 16) / 34, 0, 1))) * RAD,
-      X = (r) => (p ? Math.min(g.W / 2 - g.bx, 9 + r * 1.2) : Math.min(g.W / 2 - g.bx, 12 + r * 2.4));
-    g.lieu = (u, m) => {
-      const r = g.ray(m),
-        f = phi(r);
-      return [g.port[0] + (X(r) * Math.sin(u * f)) / Math.sin(f), g.port[1] - r * Math.cos(u * f)];
-    };
-    return g;
+  /* ---------- la rue : où se tient chaque enseigne ---------- */
+  // Chez toi est devant, dans le coin. Plus une piste demande de temps, plus son enseigne est loin : les rangées partent du coin,
+  // et dans une même rangée les enseignes d'un même quartier restent côte à côte.
+  const PAS = 15, // d'une enseigne à la suivante, rue comprise
+    LOT = 4.6,
+    TROT = 6.2,
+    ETAGES = [1.5, 1.2, 0.95, 0.75], // la hauteur d'un étage (100 €), de l'écran haut à l'écran bas
+    AZ = 0.7, // l'angle sous lequel on la regarde, et de combien on peut tourner
+    TOUR = 0.62;
+  function disposer(L) {
+    const n = L.length + 1,
+      C = Math.max(2, Math.ceil(Math.sqrt(n))),
+      R = Math.max(2, Math.ceil(n / C)),
+      cases = [];
+    for (let i = 0; i < C; i++) for (let j = 0; j < R; j++) if (i || j) cases.push({i, j, s: i + j});
+    cases.sort((a, b) => a.s - b.s || a.i - b.i);
+    const Q = L.slice().sort((a, b) => a.effort - b.effort || b.gain - a.gain),
+      iles = [],
+      libres = [];
+    for (let k = 0; k < cases.length;) {
+      const s = cases[k].s,
+        D0 = cases.filter((c) => c.s === s),
+        G = Q.splice(0, D0.length).sort((a, b) => ORDRE.indexOf(a.groupe) - ORDRE.indexOf(b.groupe) || b.gain - a.gain);
+      // la plus haute tour d'une rangée se met au bout : elle cache moins ce qu'il y a derrière elle
+      const h = G.slice().sort((a, b) => b.gain - a.gain)[0];
+      if (h && h.gain > 1200 && G.length > 1) {
+        const cache = (c) => Math.min(C - 1 - c.i, R - 1 - c.j);
+        G.splice(G.indexOf(h), 1);
+        if (cache(D0[0]) <= cache(D0[Math.min(D0.length, G.length + 1) - 1])) G.unshift(h);
+        else G.push(h);
+      }
+      D0.forEach((c, q) => {
+        c.x = -c.i * PAS;
+        c.z = -c.j * PAS;
+        if (G[q]) iles.push(poste(G[q], c));
+        else libres.push(c);
+      });
+      k += D0.length;
+    }
+    return {iles, libres, C, R, x0: -(C - 1) * PAS - 9.2, x1: 9.2, z0: -(R - 1) * PAS - 9.2, z1: 9.2};
   }
-  function disposer(L, g) {
-    const n = {};
-    L.forEach((p) => {
-      n[p.groupe] = (n[p.groupe] || 0) + 1;
-    });
-    const G = ORDRE.filter((k) => n[k]),
-      poids = (k) => Math.pow(n[k], 0.75) + 0.35,
-      tot = B().sum(G, poids),
-      S = {};
-    let a = -1;
-    G.forEach((k) => {
-      const b = a + (2 * poids(k)) / tot;
-      S[k] = [a, b];
-      a = b;
-    });
-    const Q = L.map((p) => {
-      const h = Math.max(p.gain, 0) / EU;
-      let gr = 0;
-      for (const c of p.id) gr = (gr * 31 + c.charCodeAt(0)) % 997;
-      return {
-        id: p.id,
-        p,
-        h0: h,
-        r: 1.95 + 1.36 * Math.sqrt(h),
-        m: p.effort,
-        graine: 1 + (gr % 97) + gr / 1000,
-        s: S[p.groupe],
-        h: 0,
-        hv: 0,
-        vis: 0,
-        br: 0,
-        pale: 0,
-        or: 0,
-        ne: 0
-      };
-    }).sort((x, y) => y.r - x.r);
-    const cout = (q, u) => {
-      const c = g.lieu(u, q.m);
-      let v = 0;
-      Q.forEach((o) => {
-        if (o === q || o.u == null) return;
-        const d = Math.hypot(o.x - c[0], o.z - c[1]),
-          t = o.r * 1.12 + q.r * 1.12 + 1.1;
-        if (d < t) v += (t - d) * (t - d) * 6;
-      });
-      const hors = Math.max(0, q.s[0] - u, u - q.s[1]),
-        mil = u - (q.s[0] + q.s[1]) / 2;
-      v += hors * hors * 90 + mil * mil * 0.8;
-      const bo = Math.abs(c[0]) + q.r * 1.1 - (g.W / 2 - g.bx + 1.5);
-      if (bo > 0) v += bo * bo * 14;
-      return [v, c];
+  function poste(p, c) {
+    const h = Math.max(p.gain, 0) / 100;
+    let g = 0;
+    for (const x of p.id) g = (g * 31 + x.charCodeAt(0)) % 997;
+    // une tour s'affine : elle laisse voir la rue derrière elle
+    const f = h > 14 ? 0.86 : 1;
+    return {
+      id: p.id,
+      p,
+      c,
+      x: c.x,
+      z: c.z,
+      s: c.s,
+      h0: h,
+      l: LOT * f * (0.92 + (g % 7) * 0.014),
+      st: g % 8,
+      g,
+      h: 0,
+      hv: 0,
+      pale: 0,
+      or: 0,
+      bout: 0,
+      im: {}
     };
-    for (let t = 0; t < 5; t++)
-      Q.forEach((q) => {
-        let bv = 1e9,
-          bu = 0,
-          bc = null;
-        for (let u = -1; u <= 1.0001; u += 0.02) {
-          const c = cout(q, u);
-          if (c[0] < bv) {
-            bv = c[0];
-            bu = u;
-            bc = c[1];
-          }
-        }
-        q.u = bu;
-        q.x = bc[0];
-        q.z = bc[1];
-      });
-    Q.forEach((q) => {
-      const s = hasard(Math.floor(q.graine * 10));
-      q.cote = Math.atan2(g.port[0] - q.x, g.port[1] - q.z) + (s() - 0.5) * 1.1;
-      q.dist = Math.hypot(q.x - g.port[0], q.z - g.port[1]);
-    });
-    return {iles: Q, S, G};
   }
 
-  /* ---------- ce qui est dessiné à la plume ---------- */
-  function encrer(g, dis) {
-    const T = Math.min(2048, I.L * E.d > 700 || I.L > 700 ? 2048 : 1024),
-      c = document.createElement('canvas');
-    c.width = c.height = T;
-    const x = c.getContext('2d'),
-      W = g.W,
-      H = g.H,
-      ink = (a) => 'rgba(58,31,17,' + a + ')';
-    x.setTransform(T / W, 0, 0, T / H, T / 2, T / 2);
-    x.lineCap = 'round';
-    x.lineJoin = 'round';
-    const al = hasard(77),
-      F = (t, i) => (i ? 'italic ' : '') + t + 'px Cartes,Georgia,serif',
-      b = B();
-    const trait = (L, l, a, d) => {
-      x.lineWidth = l;
-      x.strokeStyle = ink(a);
-      x.setLineDash(d || []);
-      x.beginPath();
-      L.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])));
-      x.stroke();
-      x.setLineDash([]);
-    };
-    // le cadre gradué
-    const m1 = 1.7,
-      m2 = 2.5;
-    [m1, m2].forEach((m) => {
-      x.lineWidth = m === m1 ? 0.16 : 0.1;
-      x.strokeStyle = ink(0.75);
-      x.strokeRect(-W / 2 + m, -H / 2 + m, W - 2 * m, H - 2 * m);
-    });
-    x.fillStyle = ink(0.62);
-    for (let k = 0; k * 3 < W - 2 * m2 - 1; k += 2) {
-      x.fillRect(-W / 2 + m2 + k * 3, -H / 2 + m1, 3, m2 - m1);
-      x.fillRect(-W / 2 + m2 + k * 3, H / 2 - m2, 3, m2 - m1);
-    }
-    for (let k = 0; k * 3 < H - 2 * m2 - 1; k += 2) {
-      x.fillRect(-W / 2 + m1, -H / 2 + m2 + k * 3, m2 - m1, 3);
-      x.fillRect(W / 2 - m2, -H / 2 + m2 + k * 3, m2 - m1, 3);
-    }
-    x.save();
-    x.beginPath();
-    x.rect(-W / 2 + m2, -H / 2 + m2, W - 2 * m2, H - 2 * m2);
-    x.clip();
-    // les lignes de vent, depuis le port et deux autres roses
-    [
-      [g.port[0], g.port[1], 32],
-      [-W * 0.42, -H * 0.24, 16],
-      [W * 0.4, -H * 0.02, 16]
-    ].forEach((o) => {
-      for (let k = 0; k < o[2]; k++) {
-        const a = (k / o[2]) * 2 * Math.PI;
-        trait(
-          [
-            [o[0], o[1]],
-            [o[0] + 170 * Math.sin(a), o[1] + 170 * Math.cos(a)]
-          ],
-          k % 4 ? 0.045 : 0.075,
-          k % 4 ? 0.13 : 0.24
-        );
-      }
-    });
-    // les rivages du bas (chez toi) et du haut (le premier vrai salaire)
-    const cote = (z0, s, f) => {
-      const L = [];
-      for (let i = -W / 2 - 1; i <= W / 2 + 1; i += 0.5) L.push([i, z0 + f(i)]);
-      x.beginPath();
-      L.forEach((p, i) => (i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])));
-      x.lineTo(W / 2 + 2, z0 + s * 40);
-      x.lineTo(-W / 2 - 2, z0 + s * 40);
-      x.closePath();
-      x.fillStyle = 'rgba(214,190,130,.55)';
-      x.fill();
-      trait(L, 0.2, 0.9);
-      [0.55, 1.15, 1.9].forEach((k, j) =>
-        trait(
-          L.map((p) => [p[0], p[1] - s * k + 0.12 * Math.sin(p[0] * 1.3 + j)]),
-          0.055,
-          0.42 - j * 0.12
-        )
-      );
-      return L;
-    };
-    const fb = window.RELIEF.fbm,
-      bas = cote(
-        g.port[1] + 1.4,
-        1,
-        (i) =>
-          2.2 * fb(i * 0.09 + 3, 1.7, 3) +
-          0.1 * Math.pow(Math.abs(i - g.port[0]) / 9, 1.5) * (Math.abs(i) < 20 ? 1 : 0.8) -
-          Math.max(0, 1.3 - Math.abs(i) * 0.35)
-      ),
-      haut = cote(-H / 2 + (g.p ? 10 : 8.6), -1, (i) => 3.0 * fb(i * 0.075 + 9, 4.2, 4) + 0.6 * Math.sin(i * 0.21));
-    // des montagnes et des bois sur le continent, des maisons chez toi
-    const mont = (a, z, s) => {
-        trait(
-          [
-            [a - s, z],
-            [a - s * 0.15, z - s * 1.25],
-            [a, z - s * 1.38],
-            [a + s * 0.95, z]
-          ],
-          0.13,
-          0.85
-        );
-        for (let k = 0; k < 4; k++)
-          trait(
-            [
-              [a + s * (0.06 + k * 0.17), z - s * (1.24 - k * 0.26)],
-              [a + s * (0.22 + k * 0.15), z - s * (0.62 - k * 0.18)]
-            ],
-            0.06,
-            0.6
-          );
-      },
-      arbre = (a, z, s) => {
-        x.lineWidth = 0.09;
-        x.strokeStyle = ink(0.75);
-        x.beginPath();
-        x.arc(a, z - s, s * 0.55, 0.4, 5.9);
-        x.stroke();
-        trait(
-          [
-            [a, z - s * 0.45],
-            [a, z]
-          ],
-          0.09,
-          0.75
-        );
-      },
-      maison = (a, z, s) => {
-        trait(
-          [
-            [a - s, z],
-            [a - s, z - s],
-            [a, z - s * 1.7],
-            [a + s, z - s],
-            [a + s, z],
-            [a - s, z]
-          ],
-          0.1,
-          0.8
-        );
-        trait(
-          [
-            [a - s * 0.2, z],
-            [a - s * 0.2, z - s * 0.55],
-            [a + s * 0.2, z - s * 0.55],
-            [a + s * 0.2, z]
-          ],
-          0.07,
-          0.7
-        );
-      };
-    const yH = (i) => haut[bor(Math.round((i + W / 2 + 1) / 0.5), 0, haut.length - 1)][1],
-      yB = (i) => bas[bor(Math.round((i + W / 2 + 1) / 0.5), 0, bas.length - 1)][1];
-    for (let i = -W / 2 + 5; i < W / 2 - 4; i += 3.1 + al() * 2.2) {
-      if (Math.abs(i) < (g.p ? 15 : 20)) {
-        if (al() < 0.4) arbre(i, yH(i) - 1.1, 0.55 + al() * 0.25);
-        continue;
-      }
-      if (al() < 0.72) mont(i, yH(i) - 1.2 - al() * 0.8, 1.1 + al() * 0.9);
-      else arbre(i, yH(i) - 1.2, 0.6 + al() * 0.4);
-    }
-    for (let i = -W / 2 + 6; i < W / 2 - 5; i += 2.4 + al() * 2.6) {
-      if (Math.abs(i) < 6.5) continue;
-      const z = yB(i) + 2.6 + al() * 1.2;
-      if (al() < 0.42) maison(i, z, 0.55 + al() * 0.2);
-      else arbre(i, z, 0.6 + al() * 0.35);
-    }
-    // les anneaux de temps
-    x.fillStyle = ink(0.88);
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    [5, 15, 30, 60].forEach((mi) => {
-      const L = [];
-      for (let u = -1.12; u <= 1.121; u += 0.02) L.push(g.lieu(u, mi));
-      trait(L, 0.1, 0.55, [0.8, 0.6]);
-      [-1, 1].forEach((s) => {
-        const u = s * (g.p ? 1.0 : 1.02),
-          a = g.lieu(u, mi),
-          t = mi < 60 ? mi + ' min' : '1 h';
-        x.save();
-        x.translate(bor(a[0], -W / 2 + 5.2, W / 2 - 5.2), a[1]);
-        x.font = F(g.p ? 2.1 : 2.3, 1);
-        const l = x.measureText(t).width;
-        x.globalCompositeOperation = 'destination-out';
-        x.beginPath();
-        x.ellipse(0, 0, l / 2 + 0.7, 1.35, 0, 0, 7);
-        x.fill();
-        x.globalCompositeOperation = 'source-over';
-        x.fillText(t, 0, 0);
-        x.restore();
-      });
-    });
-    // une place libre pour chaque nom de mer
-    const pris = dis.iles.map((q) => [q.x - q.r * 1.2 - 0.6, q.z - q.r * 1.15 - 0.6, q.r * 2.4 + 1.2, q.r * 2.3 + 1.4]);
-    // sur grand écran, le nom de chaque île s'écrit sous elle, plus large que les petites
-    if (!g.p) dis.iles.forEach((q) => pris.push([q.x - q.p.nom.length * 0.31, q.z + q.r, q.p.nom.length * 0.62, 2.1]));
-    const libre = (cx, cz, l, h) => {
-        let v = 0;
-        pris.forEach((r) => {
-          const ox = Math.min(cx + l / 2, r[0] + r[2]) - Math.max(cx - l / 2, r[0]),
-            oz = Math.min(cz + h / 2, r[1] + r[3]) - Math.max(cz - h / 2, r[1]);
-          if (ox > 0 && oz > 0) v += ox * oz;
-        });
-        return v;
-      },
-      zmin = -H / 2 + (g.p ? 15.5 : 13),
-      zmax = g.port[1] - 5;
-    const placer = (cx, cz, l, h, kx) => {
-        let bv = 1e9,
-          bp = null;
-        for (let z = zmin + h / 2; z <= zmax - h / 2; z += 0.7)
-          for (let a = -W / 2 + 4 + l / 2; a <= W / 2 - 4 - l / 2; a += 0.7) {
-            const v = libre(a, z, l, h) * 5 + Math.abs(a - cx) * (kx || 0.5) + Math.abs(z - cz) * (kx ? 0.05 : 0.5);
-            if (v < bv) {
-              bv = v;
-              bp = [a, z, libre(a, z, l, h), Math.hypot((a - cx) * (kx || 0.5) * 2, z - cz)];
-            }
-          }
-        return bp;
-      },
-      garder = (b, l, h) => pris.push([b[0] - l / 2, b[1] - h / 2, l, h]);
-    const ts = g.p ? 2.35 : 3.1;
-    dis.G.forEach((k) => {
-      x.font = F(ts, 1);
-      const L = MERS[k],
-        Q = dis.iles.filter((q) => q.p.groupe === k),
-        cx = B().sum(Q, (q) => q.x) / Q.length,
-        cz = B().sum(Q, (q) => q.z) / Q.length,
-        l = Math.max(...L.map((t) => x.measureText(t).width)) + 0.8,
-        p = placer(cx, cz, l, ts * 2.1);
-      if (!p || p[2] > 1.2 || p[3] > 17) return;
-      garder(p, l, ts * 2.1);
-      D.mers.push([p[0], p[1], l, ts * 2.1]);
-      x.fillStyle = 'rgba(32,62,74,.92)';
-      L.forEach((t, i) => x.fillText(t, p[0], p[1] + (i - 0.5) * ts * 0.96));
-    });
-    // le serpent de mer garde l'eau la plus vide
-    const sp = placer(g.p ? -14 : 30, g.p ? -8 : -6, 12, 5.4, 0.05);
-    if (sp && sp[2] < 1.5) {
-      garder(sp, 12, 5.4);
-      x.save();
-      x.translate(sp[0], sp[1]);
-      if (sp[0] < 0) x.scale(-1, 1);
-      const corps = (f, l) => {
-          [
-            [l, ink(0.92)],
-            [l - 0.24, 'rgba(236,214,160,1)'],
-            [l - 0.24, 'rgba(70,120,104,.55)']
-          ].forEach((o) => {
-            x.lineWidth = o[0];
-            x.strokeStyle = o[1];
-            x.beginPath();
-            f();
-            x.stroke();
-          });
-        },
-        eau = (a, l) => {
-          for (let k = 0; k < 3; k++)
-            trait(
-              [
-                [a - l + k * 0.3, 1.62 + k * 0.32],
-                [a - l * 0.4, 1.46 + k * 0.32],
-                [a + l * 0.3, 1.66 + k * 0.32],
-                [a + l - k * 0.3, 1.52 + k * 0.32]
-              ],
-              0.09,
-              0.7 - k * 0.18
-            );
-        };
-      x.save();
-      x.beginPath();
-      x.rect(-9, -9, 18, 10.5);
-      x.clip();
-      [
-        [3.4, 1.05, 1.9, 0.72],
-        [0.35, 1.35, 2.7, 0.95]
-      ].forEach((b) => {
-        corps(() => x.ellipse(b[0], 1.6, b[1], b[2], 0, Math.PI, 0), b[3]);
-        for (let k = 1; k < 8; k++) {
-          const f = Math.PI + (k / 8) * Math.PI,
-            c = Math.cos(f),
-            v = Math.sin(f);
-          trait(
-            [
-              [b[0] + (b[1] + b[3] * 0.42) * c, 1.6 + (b[2] + b[3] * 0.42) * v],
-              [b[0] + (b[1] + b[3] * 0.95) * c, 1.6 + (b[2] + b[3] * 0.95) * v]
-            ],
-            0.16,
-            0.85
-          );
-        }
-      });
-      corps(() => {
-        x.moveTo(-3.0, 2.2);
-        x.bezierCurveTo(-3.6, -0.2, -2.2, -1.2, -3.0, -2.5);
-      }, 1.05);
-      corps(() => {
-        x.moveTo(5.6, 2.2);
-        x.quadraticCurveTo(5.7, 0.2, 6.3, -0.4);
-      }, 0.45);
-      x.restore();
-      x.fillStyle = 'rgba(150,170,130,1)';
-      x.strokeStyle = ink(0.92);
-      x.lineWidth = 0.13;
-      x.beginPath();
-      x.moveTo(-2.3, -2.5);
-      x.bezierCurveTo(-2.4, -3.5, -3.6, -3.7, -4.2, -3.2);
-      x.lineTo(-5.7, -2.7);
-      x.quadraticCurveTo(-6.0, -2.2, -5.5, -2.1);
-      x.lineTo(-4.3, -2.2);
-      x.lineTo(-5.2, -1.7);
-      x.quadraticCurveTo(-4.0, -1.5, -3.4, -1.9);
-      x.closePath();
-      x.fill();
-      x.stroke();
-      x.beginPath();
-      x.moveTo(6.3, -0.4);
-      x.lineTo(7.1, -1.3);
-      x.lineTo(6.6, 0.0);
-      x.lineTo(5.6, -0.5);
-      x.closePath();
-      x.fill();
-      x.stroke();
-      x.fillStyle = ink(0.95);
-      x.beginPath();
-      x.arc(-3.9, -2.85, 0.16, 0, 7);
-      x.fill();
-      trait(
-        [
-          [-2.5, -3.2],
-          [-1.6, -4.1],
-          [-2.2, -2.7],
-          [-1.2, -3.0],
-          [-2.1, -2.1]
-        ],
-        0.12,
-        0.9
-      );
-      trait(
-        [
-          [-5.6, -2.15],
-          [-6.4, -1.8],
-          [-6.9, -2.0]
-        ],
-        0.09,
-        0.85
-      );
-      trait(
-        [
-          [-6.4, -1.8],
-          [-6.8, -1.5]
-        ],
-        0.09,
-        0.85
-      );
-      eau(-3.0, 1.1);
-      eau(0.35, 2.0);
-      eau(3.6, 1.6);
-      eau(5.7, 0.9);
-      x.restore();
-    }
-    // le port, la date et le continent
-    const [px, pz] = g.port;
-    x.fillStyle = ink(0.92);
-    trait(
-      [
-        [px, pz + 1.2],
-        [px, pz - 2.0]
-      ],
-      0.34,
-      0.75
-    );
-    trait(
-      [
-        [px - 0.9, pz - 0.4],
-        [px + 0.9, pz - 0.4]
-      ],
-      0.16,
-      0.7
-    );
-    trait(
-      [
-        [px - 0.9, pz - 1.4],
-        [px + 0.9, pz - 1.4]
-      ],
-      0.16,
-      0.7
-    );
-    x.save();
-    x.translate(px, pz + 3.6);
-    x.lineWidth = 0.17;
-    x.strokeStyle = ink(0.9);
-    x.beginPath();
-    x.arc(0, -1.55, 0.35, 0, 7);
-    x.moveTo(0, -1.2);
-    x.lineTo(0, 1.1);
-    x.moveTo(-0.7, -0.6);
-    x.lineTo(0.7, -0.6);
-    x.moveTo(-1.25, 0.15);
-    x.quadraticCurveTo(-1.05, 1.1, 0, 1.15);
-    x.quadraticCurveTo(1.05, 1.1, 1.25, 0.15);
-    x.stroke();
-    x.restore();
-    x.font = F(2.2, 1);
-    x.fillText('Ton port', px, pz + 6.1);
-    x.font = F(1.7, 1);
-    x.fillText(b.fj(M().today) + ' ' + M().today.slice(0, 4), px, pz + 7.8);
-    x.font = F(g.p ? 2.15 : 2.6, 1);
-    const h1 = 'Le continent du premier vrai salaire',
-      h2 = B().fml(M().traj.hireM);
-    x.fillText(h1, 0, -H / 2 + (g.p ? 5.0 : 4.4));
-    x.font = F(g.p ? 1.8 : 2.1, 1);
-    x.fillText(h2, 0, -H / 2 + (g.p ? 7.3 : 6.9));
-    x.restore();
-    // un cercle de café et trois gouttes d'encre
-    const tache = (a, z, r) => {
-      for (let k = 0; k < 3; k++) {
-        x.lineWidth = 0.16 + al() * 0.35;
-        x.strokeStyle = 'rgba(120,70,26,' + (0.12 + 0.07 * k) + ')';
-        x.beginPath();
-        x.ellipse(a + al() * 0.12, z + al() * 0.12, r + k * 0.1, r - k * 0.06, 0.3, 0.3 + k * 0.5, 5.6 + k * 0.25);
-        x.stroke();
-      }
-    };
-    tache(g.p ? 17 : 44, g.p ? -14 : 9, 4.1);
-    for (let k = 0; k < 7; k++) {
-      x.fillStyle = ink(0.55);
-      x.beginPath();
-      x.arc(W * 0.27 + al() * 3, H * 0.05 + al() * 3, 0.06 + al() * 0.16, 0, 7);
-      x.fill();
-    }
-    return c;
-  }
-
-  /* ---------- la lumière : le vrai soleil par la fenêtre, une lanterne la nuit ---------- */
+  /* ---------- la lumière : le ciel d'ici, mais ici il fait toujours soir ---------- */
+  const soir = (h) => bor(h, -16, -3.5); // une enseigne ne se lit que le soir
   function lumiere() {
     const A = window.ASTRES,
       t = Date.now(),
-      hs = A ? A.soleil(t, GWADA[0], GWADA[1]).el : 45,
-      l = A ? A.lune(t, GWADA[0], GWADA[1]) : {el: 30, eclat: 1},
-      mt = window.HORIZON && window.HORIZON.S && window.HORIZON.S.meteo,
-      nu = mt ? bor(mt.nuages, 0, 1) : 0.3;
-    const j = lisse(0, 14, hs),
-      n = 1 - lisse(-5, 7, hs),
-      h = bor(hs, 24, 56) * RAD,
-      a = -48 * RAD,
-      S = window.MER ? window.MER.teintes(hs)[2] : [1, 0.95, 0.85];
-    E.jour = hs > 2.5 ? 1 : 0;
-    E.dir = window.SCENE ? window.SCENE.nrm([Math.sin(a) * Math.cos(h), Math.sin(h), -Math.cos(a) * Math.cos(h)]) : [-0.5, 0.6, -0.5];
-    const f = j * (1 - 0.55 * nu * nu);
-    E.lum = [0, 1, 2].map((i) => mix(S[i], 1, 0.25) * 1.42 * f);
-    const jourAmb = mix(0.16, 0.5, lisse(-6, 10, hs));
-    E.amb = [0, 1, 2].map((i) =>
-      mix([0.088, 0.098, 0.15][i] * (0.9 + 0.7 * (l.el > 0 ? l.eclat : 0)), jourAmb * [0.96, 1.0, 1.06][i], 1 - n)
-    );
-    E.nuit = n;
-    E.lampeC0 = [3.0, 1.72, 0.76].map((c) => c * n);
-    E.fen[0] = E.dir[0] / Math.min(-0.08, E.dir[2]);
-    E.fen[1] = E.fen0[0];
-    E.fen[2] = E.fen0[1];
-    E.fen[3] = 0;
-    E.eclat = mix(1, 0.62, n);
+      hs = soir(A ? A.soleil(t, GWADA[0], GWADA[1]).el : -6),
+      w = window.HORIZON && window.HORIZON.S && window.HORIZON.S.meteo,
+      m = w ? {nuages: w.nuages, pluie: w.pluie} : {nuages: 0.3, pluie: 0},
+      cle = [Math.round(hs * 2), Math.round(m.nuages * 8), Math.round(m.pluie * 6), I.L, I.H, Math.round(t / 6e5)].join();
+    if (cle === E.cleL || !I.L) return;
+    E.cleL = cle;
+    E.P = V2.couleurs(hs, m);
+    const l = A ? A.lune(t, GWADA[0], GWADA[1]) : {el: 40, phase: 0.5},
+      yh = I.H * 0.66;
+    V2.ciel(fond, {
+      L: I.L,
+      H: I.H,
+      d: Math.min(E.d, 1.5),
+      P: E.P,
+      rue: I.H + 2,
+      etoiles: A
+        ? A.etoiles(t, GWADA[0], GWADA[1]).map((s) => ({
+            x: ((((s.az % 360) + 360) % 180) / 180) * I.L,
+            y: yh * (1 - s.el / 82),
+            m: Math.max(0, s.mag),
+            c: [236, 238, 255]
+          }))
+        : [],
+      nuages: m.nuages,
+      soleil: null,
+      lune: {
+        on: l.el > 0.5,
+        xy: [I.L * (portrait() ? 0.7 : 0.62), Math.max(I.H * 0.09, yh * (1 - 0.8 * Math.sin(l.el * RAD)))],
+        phase: l.phase
+      }
+    });
+    TE = null;
+    net = 0;
+    if (D)
+      D.iles.forEach((q) => {
+        q.im = {};
+      });
+    reveiller();
+  }
+  let TE = null;
+  function teintes() {
+    if (TE) return TE;
+    const {hex, melange, css} = V2,
+      n = E.P.nuit,
+      c = (a, b) => melange(hex(a), hex(b), n);
+    TE = {
+      rue: css(c('#3a3364', '#1c1838')),
+      pave: css(c('#6a5f97', '#3b3365')),
+      pave2: css(c('#574d84', '#2f2854')),
+      herbe: css(c('#4b7a70', '#2a4c50')),
+      trait: css(c('#9d92c8', '#5a5088')),
+      dessus: c('#4a4178', '#272048'),
+      dessous: c('#2b2450', '#140f2a'),
+      mur: ['#7b6aa8', '#5b6aa6', '#9a6685', '#5f7f9f', '#8a7393', '#6c5aa0', '#5d8a8a', '#8d83a8'].map((x) => c(x, '#2d2656')),
+      vitre: melange(E.P.vitre[0], hex('#3b3a78'), 0.5),
+      gris: c('#6b6590', '#332d58'),
+      creme: hex('#ffeccb'),
+      or: hex('#ffcf6a'),
+      ombre: css([10, 6, 28], 0.4)
+    };
+    return TE;
+  }
+
+  /* ---------- une façade par piste : la part de fenêtres allumées est exactement sa chance ---------- */
+  const TR = 11,
+    HE = 14,
+    CHAUD = ['#ffd98c', '#ffc46c', '#ffeac0', '#ffb877'];
+  function facade(q, sorte) {
+    if (q.im[sorte]) return q.im[sorte];
+    const t = teintes(),
+      {css, hex, melange, hasard, toile} = V2,
+      T = 3,
+      F = Math.max(1, Math.ceil(q.h0 + 0.001)),
+      cv2 = toile(2 * T * TR, F * HE),
+      g = cv2.getContext('2d'),
+      al = hasard(q.g + 5),
+      or = sorte === 'or',
+      base = or ? hex('#e9a94a') : t.mur[q.st],
+      N = 2 * T * F,
+      L = Array.from({length: N}, (x, i) => [al(), i])
+        .sort((a, b) => a[0] - b[0])
+        .map((x) => x[1]),
+      mort = sorte === 'mort',
+      feu = new Set(mort ? [] : L.slice(0, Math.round(q.p.cert * N)));
+    [0, 1].forEach((f) => {
+      g.fillStyle = css((mort ? t.gris : base).map((x) => x * (f ? 0.72 : 1.06)));
+      g.fillRect(f * T * TR, 0, T * TR, F * HE);
+    });
+    for (let e = 0; e < F; e++)
+      for (let i = 0; i < 2 * T; i++) {
+        const on = feu.has(e * 2 * T + i),
+          x = i * TR + 2.4,
+          y = (F - 1 - e) * HE + 3.2,
+          c = on ? hex(CHAUD[Math.floor(al() * 4)]) : t.vitre.map((v) => v * (i < T ? 1 : 0.8));
+        g.fillStyle = css(c);
+        g.fillRect(x, y, TR - 4.8, HE - 6);
+        if (!on) {
+          g.fillStyle = css([255, 255, 255], 0.07);
+          g.fillRect(x, y, 2, HE - 6);
+        }
+      }
+    // un trait par étage : 100 €
+    for (let e = 0; e <= F; e++) {
+      g.fillStyle = css(
+        base.map((x) => Math.min(255, x * 1.35)),
+        0.6
+      );
+      g.fillRect(0, e * HE - 0.8, cv2.width, 1.4);
+    }
+    return (q.im[sorte] = cv2);
+  }
+
+  /* ---------- les enseignes au néon : le dessin du quartier, et un anneau allumé à la mesure de tes chances ---------- */
+  const NEON = {
+    rh: '#ffcf6a',
+    abonnement: '#c9a1ff',
+    banque: '#7db8ff',
+    telephone: '#46f0d2',
+    voiture: '#ff8d78',
+    logement: '#ffb27a',
+    aides: '#b2ec7b'
+  };
+  const TRACES = {};
+  function trace(k) {
+    if (TRACES[k]) return TRACES[k];
+    const L = [];
+    String(DESSIN[k] || DESSIN.aides).replace(/<path d="([^"]+)"|<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g, (m, d, x, y, r) => {
+      const p = d ? new Path2D(d) : new Path2D();
+      if (!d) p.arc(+x, +y, +r, 0, 7);
+      L.push(p);
+      return '';
+    });
+    return (TRACES[k] = L);
+  }
+  function enseigne(q, etat) {
+    const cle = 'e' + etat;
+    if (q.im[cle]) return q.im[cle];
+    const {css, hex, toile, halo} = V2,
+      c = toile(132, 132),
+      g = c.getContext('2d'),
+      mort = etat === 'mort',
+      co = mort ? [120, 112, 160] : etat === 'or' ? hex('#ffd36a') : hex(NEON[q.p.groupe] || '#ffcf6a'),
+      R = 38;
+    g.translate(66, 66);
+    if (!mort)
+      halo(g, 0, 0, 66, [
+        [0, css(co, 0.5)],
+        [0.55, css(co, 0.24)],
+        [1, css(co, 0)]
+      ]);
+    g.fillStyle = mort ? '#221c40' : '#140f2c';
+    g.beginPath();
+    g.arc(0, 0, R + 5, 0, 7);
+    g.fill();
+    g.lineCap = 'round';
+    g.lineWidth = 7;
+    g.strokeStyle = css(co, 0.2);
+    g.beginPath();
+    g.arc(0, 0, R, 0, 7);
+    g.stroke();
+    if (!mort) {
+      const k = etat === 'or' ? 1 : q.p.cert;
+      g.shadowColor = css(co, 0.9);
+      g.shadowBlur = 9;
+      g.strokeStyle = css(co.map((x) => Math.min(255, x * 1.12 + 14)));
+      g.beginPath();
+      g.arc(0, 0, R, -Math.PI / 2, -Math.PI / 2 + k * 2 * Math.PI - (k < 1 ? 0.06 : 0));
+      g.stroke();
+      g.shadowBlur = 0;
+    }
+    if (q.p.inconnu && !mort) {
+      g.fillStyle = '#fff';
+      g.font = '800 44px system-ui,sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('?', 0, 3);
+    } else {
+      g.save();
+      g.scale(1.86, 1.86);
+      g.translate(-12, -12);
+      g.lineJoin = 'round';
+      g.lineWidth = 1.9;
+      g.strokeStyle = mort ? 'rgba(170,164,205,.8)' : '#fff';
+      trace(q.p.groupe).forEach((p) => g.stroke(p));
+      g.restore();
+    }
+    return (q.im[cle] = c);
+  }
+  const LUEUR = {};
+  function lueur(co) {
+    if (LUEUR[co]) return LUEUR[co];
+    const {css, hex, toile, halo} = V2,
+      c = toile(64, 64);
+    halo(c.getContext('2d'), 32, 32, 32, [
+      [0, css(hex(co), 0.55)],
+      [0.45, css(hex(co), 0.2)],
+      [1, css(hex(co), 0)]
+    ]);
+    return (LUEUR[co] = c);
   }
 
   /* ---------- les données ---------- */
@@ -727,162 +396,105 @@
     };
   };
   function cibles() {
-    // ce que chaque île doit devenir
+    // ce que chaque enseigne doit devenir, le jour choisi
     const d = dansJ(Math.round(I.att));
     D.iles.forEach((q) => {
       const p = PT().trouver(M(), q.id) || q.p;
+      if (p.cert !== q.p.cert || p.inconnu !== q.p.inconnu || p.gain !== q.p.gain) q.im = {};
       q.p = p;
       const g = p.statut === 'coulee' ? 0 : Math.max(0, PT().gain(M(), p, d));
-      q.hc = g / EU;
+      q.hc = g / 100;
       q.coule = p.statut === 'coulee' || (p.gain > 0 && g <= 0);
-      q.palec = q.coule ? 1 : !gardee(p) ? 0.92 : p.plusTard && p.statut === 'plustard' ? 0.42 : 0;
-      q.orc = p.vu ? 1 : p.dit ? 0.6 : 0;
-      q.inc = p.inconnu ? 1 : 0;
-      q.brc = q.coule || p.vu ? 0 : I.sel === q.id ? 0.22 : gardee(p) ? 1 : 0.25;
+      q.palec = q.coule ? 1 : !gardee(p) ? 1 : p.plusTard && p.statut === 'plustard' ? 0.45 : 0;
+      q.orc = p.vu || p.dit ? 1 : 0;
     });
   }
 
-  /* ---------- la caméra ---------- */
+  /* ---------- la vue ---------- */
   function zone() {
-    // la place laissée par les textes
+    // la place laissée par les textes, les boutons et la frise
     const t = $('tr-tete'),
       p = $('tr-pied'),
       lu = $('tr-lu');
-    if (portrait())
-      return [
-        6,
-        t.offsetTop + t.offsetHeight + 8,
-        I.L - 12,
-        (lu && !lu.hidden ? lu.offsetTop : p.offsetTop) - t.offsetTop - t.offsetHeight - 14
-      ];
-    const x0 = Math.min(t.offsetLeft + 300, I.L * 0.34);
-    const f = $('n-feuille'),
+    if (portrait()) {
+      const y = t.offsetTop + t.offsetHeight + 4;
+      return [0, y, I.L, (lu && !lu.hidden ? lu.offsetTop : p.offsetTop) - y - 8];
+    }
+    const x0 = Math.min(t.offsetLeft + 300, I.L * 0.34),
+      f = $('n-feuille'),
       pan = f && !f.hidden && f.classList.contains('on') && f.querySelector('.n-pan'),
-      dr = pan && I.sel ? Math.min(pan.offsetWidth + 18, I.L - x0 - 260) : 0;
-    const y0 = NEO.couche() ? 58 : 92;
-    return [x0, y0, I.L - x0 - 24 - dr, p.offsetTop - y0 - 4];
+      dr = pan && I.sel ? Math.min(pan.offsetWidth + 18, I.L - x0 - 260) : 0,
+      y0 = NEO.couche() ? 82 : 74;
+    return [x0, y0, I.L - x0 - 24 - dr, p.offsetTop - y0 - 6];
   }
-  function cadrer(Pts, R, az, el, mini) {
-    // l'œil d'où tous ces points tombent juste dans ce rectangle
-    const f = E.cam.fov,
-      ty = Math.tan(f / 2),
-      a = I.L / I.H,
-      ce = Math.cos(el),
-      se = Math.sin(el),
-      ca = Math.cos(az),
-      sa = Math.sin(az);
-    let cx = 0,
-      cz = 0,
-      d = 130;
-    Pts.forEach((p) => {
-      cx += p[0] / Pts.length;
-      cz += p[2] / Pts.length;
-    });
-    for (let t = 0; t < 26; t++) {
-      const o = [cx + d * ce * sa, d * se, cz + d * ce * ca];
+  const cible = {k: 3, ox: 0, oy: 0, el: 0.6};
+  const hautDe = (q, et) => 3.4 + q.h0 * et + 8.4; // la boutique, ses étages et son enseigne
+  function viser(sec) {
+    if (!D || !I.L) return;
+    const R = zone(),
+      s = I.sel && D.iles.find((q) => q.id === I.sel),
+      e = bor((s ? 0.6 : portrait() ? 0.86 : I.H < 480 ? 0.62 : 0.74) + I.el, 0.2, 1.5), // vue d'assez haut pour qu'aucune enseigne n'en cache une autre
+      ca = Math.cos(I.az),
+      sa = Math.sin(I.az),
+      se = Math.sin(e),
+      ce = Math.cos(e);
+    // tout ce qui doit tenir dans l'écran, vu sous cet angle : le milieu de ce rectangle est posé au milieu de la place libre
+    const cadre = (et) => {
       let x0 = 1e9,
         x1 = -1e9,
         y0 = 1e9,
         y1 = -1e9;
-      Pts.forEach((p) => {
-        const X = p[0] - o[0],
-          Y = p[1] - o[1],
-          Z = p[2] - o[2],
-          w = -(X * ce * sa + Y * se + Z * ce * ca),
-          u = X * ca - Z * sa,
-          v = -X * se * sa + Y * ce - Z * se * ca,
-          sx = (0.5 + (0.5 * u) / (w * ty * a)) * I.L,
-          sy = (0.5 - (0.5 * v) / (w * ty)) * I.H;
-        x0 = Math.min(x0, sx);
-        x1 = Math.max(x1, sx);
-        y0 = Math.min(y0, sy);
-        y1 = Math.max(y1, sy);
-      });
-      const k = Math.max((x1 - x0) / R[2], (y1 - y0) / R[3]),
-        px = (2 * ty * d) / I.H,
-        mx = ((x0 + x1) / 2 - R[0] - R[2] / 2) * px,
-        my = ((y0 + y1) / 2 - R[1] - R[3] / 2) * px;
-      d = Math.max(mini || 0, d * (0.35 + 0.65 * k));
-      cx += mx * ca + (my / se) * sa;
-      cz += -mx * sa + (my / se) * ca;
+      const boite = (a0, c0, a1, c1, h0, h1) => {
+        for (const x of [a0, a1])
+          for (const z of [c0, c1]) {
+            const X = x * ca - z * sa,
+              Y = (x * sa + z * ca) * se;
+            x0 = Math.min(x0, X);
+            x1 = Math.max(x1, X);
+            y0 = Math.min(y0, Y - h1 * ce);
+            y1 = Math.max(y1, Y - h0 * ce);
+          }
+      };
+      if (s) boite(s.x - 9, s.z - 9, s.x + 9, s.z + 9, 0, hautDe(s, et) + 3);
+      else {
+        boite(D.x0, D.z0, D.x1, D.z1, -2, 0);
+        D.iles.forEach((q) => boite(q.x - 3, q.z - 3, q.x + 3, q.z + 3, 0, hautDe(q, et)));
+      }
+      const k = Math.min((R[2] * (s || !portrait() ? 0.98 : 1.07)) / (x1 - x0), (R[3] - (s ? 30 : 16)) / (y1 - y0));
+      return {k, x: (x0 + x1) / 2, y: (y0 + y1) / 2};
+    };
+    // un écran bas prend des étages moins hauts, pour que la plus grande tour n'écrase pas la rue. Choisi une fois, pas pendant un geste
+    if (sec || !E.et) {
+      const t = I.sel;
+      E.et = ETAGES[0];
+      if (!t) {
+        const K = ETAGES.map((x) => cadre(x).k),
+          m = Math.max(...K) * 0.94;
+        E.et = ETAGES[K.findIndex((k) => k >= m)];
+      }
     }
-    return {cx, cz, dist: d, az, el};
-  }
-  const cible = {cx: 0, cz: 0, dist: 130, az: 0, el: 0.9, cy: 0};
-  function viser(net) {
-    if (!D || !I.L) return;
-    const g = D.g,
-      p = portrait(),
-      s = I.sel && D.iles.find((q) => q.id === I.sel),
-      R = zone(),
-      el = bor((p ? 55 : 53) * RAD + I.el, 24 * RAD, 86 * RAD);
-    let Pts;
-    if (s) {
-      const r = s.r * 1.5 + (p ? 4.5 : 7);
-      Pts = [
-        [s.x - r, 0, s.z],
-        [s.x + r, 0, s.z],
-        [s.x, 0, s.z + r * 0.8],
-        [s.x, s.h0 + 2.2, s.z],
-        [s.x, 0, s.z - r * 0.8]
-      ];
-    } else {
-      const zb = g.port[1] + (p ? 4.5 : 5),
-        zt = -g.H / 2 + (p ? (I.L > 700 ? 1 : 7) : 5), // sur une tablette, le titre reste au-dessus de la feuille
-        l = g.W / 2 - 1.5;
-      Pts = [
-        [-l, 0, zb],
-        [l, 0, zb],
-        [-l, 0, zt],
-        [l, 0, zt]
-      ];
-    }
-    const c = cadrer(Pts, R, I.az, el, s ? 46 : 30);
-    if (I.zoom !== 1) {
-      c.dist /= I.zoom;
-    }
-    Object.assign(cible, c);
-    if (net) Object.assign(E.cam, {cx: c.cx, cz: c.cz, dist: c.dist, az: c.az, el: c.el, cy: 0});
+    const c = cadre(E.et),
+      k = s ? Math.min(c.k * I.zoom, 11 * I.zoom) : c.k * I.zoom;
+    Object.assign(cible, {k, el: e, ox: R[0] + R[2] / 2 - k * c.x, oy: R[1] + R[3] / 2 + (s ? 12 : 8) - k * c.y});
+    if (sec) Object.assign(E.cam, cible);
   }
 
-  /* ---------- le bateau et sa route en pointillé ---------- */
-  function chemin(a, k) {
-    // une corde qui se détend en contournant les îles
-    const g = D.g,
-      q = D.iles[k],
-      dx = a[0] - q.x,
-      dz = a[1] - q.z,
-      l0 = Math.hypot(dx, dz) || 1;
-    let r = q.r * 0.7;
-    for (; r < q.r * 2 + 3; r += 0.2) {
-      const v = FE.lire(q.x + (dx / l0) * r, q.z + (dz / l0) * r);
-      if (!v || v.d < -2.9) break;
+  /* ---------- le chemin de chez toi à l'enseigne choisie, par les rues ---------- */
+  function chemin(q) {
+    const {i, j} = q.c,
+      h = PAS / 2,
+      L = [[0, 0]];
+    if (i && j) L.push([-h, 0], [-h, -(j - 0.5) * PAS], [-i * PAS, -(j - 0.5) * PAS]);
+    else if (i) {
+      L.push([-h, 0]);
+      if (i > 1) L.push([-h, h], [-(i - 0.5) * PAS, h], [-(i - 0.5) * PAS, 0]);
+    } else {
+      L.push([0, -h]);
+      if (j > 1) L.push([h, -h], [h, -(j - 0.5) * PAS], [0, -(j - 0.5) * PAS]);
     }
-    const b = [q.x + (dx / l0) * r, q.z + (dz / l0) * r],
-      N = 30,
-      L = [];
-    for (let i = 0; i <= N; i++) L.push([mix(a[0], b[0], i / N), mix(a[1], b[1], i / N)]);
-    for (let t = 0; t < 110; t++)
-      for (let i = 1; i < N; i++) {
-        const c = L[i];
-        c[0] += ((L[i - 1][0] + L[i + 1][0]) / 2 - c[0]) * 0.6;
-        c[1] += ((L[i - 1][1] + L[i + 1][1]) / 2 - c[1]) * 0.6;
-        D.iles.forEach((o) => {
-          const ux = c[0] - o.x,
-            uz = c[1] - o.z,
-            d = Math.hypot(ux, uz) || 0.01,
-            m = o.r * 1.32 + 1.5;
-          if (d < m) {
-            c[0] += (ux / d) * (m - d) * 0.55;
-            c[1] += (uz / d) * (m - d) * 0.55;
-          }
-        });
-        c[0] = bor(c[0], -g.W / 2 + 4, g.W / 2 - 4);
-        c[1] = bor(c[1], -g.H / 2 + 12, g.port[1] - 1);
-      }
     let s = 0;
-    L.forEach((p, i) => {
-      if (i) s += Math.hypot(p[0] - L[i - 1][0], p[1] - L[i - 1][1]);
+    L.forEach((p, k) => {
+      if (k) s += Math.hypot(p[0] - L[k - 1][0], p[1] - L[k - 1][1]);
       p[2] = s;
     });
     L.long = s;
@@ -894,270 +506,330 @@
     const a = L[i - 1],
       b = L[i],
       t = bor((s - a[2]) / Math.max(1e-6, b[2] - a[2]), 0, 1);
-    return [mix(a[0], b[0], t), mix(a[1], b[1], t), Math.atan2(-(b[1] - a[1]), b[0] - a[0])];
+    return [mix(a[0], b[0], t), mix(a[1], b[1], t)];
   }
-  function voguer(id) {
-    const k = D.iles.findIndex((q) => q.id === id);
-    if (k < 0 || bateau.vers === id) return;
-    bateau.vers = id;
-    const quai = [D.g.port[0], D.g.port[1] - 2.6],
-      loin = bateau.L ? [bateau.x, bateau.z] : quai;
-    bateau.L = chemin(loin, k);
-    bateau.s = 0;
-    bateau.k = NEO.reduit ? 1 : 0;
+  function marcher(id) {
+    // tu pars de chez toi, par les rues
+    const q = D.iles.find((x) => x.id === id);
+    if (!q || (marche && marche.id === id)) return;
+    marche = {id, L: chemin(q), k: NEO.reduit ? 1 : 0};
   }
-  function route() {
-    // les tirets rouges déjà parcourus
-    const L = bateau.L;
-    if (!L) {
-      E.route = null;
-      return;
+
+  /* ---------- le dessin ---------- */
+  const TEMPO = [
+      [5, '#46f0d2'],
+      [15, '#ffcf6a'],
+      [30, '#ffa468'],
+      [1e9, '#ff7a86']
+    ],
+    tempo = (m) => TEMPO.find((t) => m <= t[0])[1]; // la couleur du trottoir : le temps que ça demande
+  function boutique(q, t, m) {
+    // le rez-de-chaussée : une vitrine, un store à la couleur du quartier
+    const l = q.l,
+      x = q.x,
+      z = q.z,
+      H = 3.4,
+      mort = q.coule || q.pale > 0.7,
+      co = V2.hex(mort ? '#5f5988' : NEON[q.p.groupe] || '#ffcf6a'),
+      s = Math.sin(I.az),
+      c = Math.cos(I.az),
+      nu = {css: V2.css};
+    MQ.bloc(x - l, z - l, x + l, z + l, 0, H, mort ? t.gris : t.mur[q.st].map((v) => v * 0.86));
+    const face = (n) => {
+      // n : [1,0] ou [0,1], la façade regarde de ce côté
+      const e = l + 0.03,
+        f = l + 1.7,
+        pt = (u, y, d) => (n[0] ? [x + n[0] * d, y, z + u] : [x + u, y, z + n[1] * d]);
+      MQ.quad(
+        [pt(-l * 0.82, 2.35, e), pt(l * 0.82, 2.35, e), pt(l * 0.82, 0.45, e), pt(-l * 0.82, 0.45, e)],
+        mort ? nu.css([58, 52, 92]) : nu.css([255, 224, 160])
+      );
+      if (mort)
+        [0.9, 1.4, 1.9].forEach((y) =>
+          MQ.ligne(pt(-l * 0.82, y, e), pt(l * 0.82, y, e), nu.css([92, 84, 132]), Math.max(0.6, C0.k * 0.12))
+        );
+      else if (C0.k > 2)
+        MQ.quad(
+          [pt(-0.6, 2.35, e + 0.02), pt(0.6, 2.35, e + 0.02), pt(0.6, 0.1, e + 0.02), pt(-0.6, 0.1, e + 0.02)],
+          nu.css([120, 82, 74])
+        );
+      const N = 6;
+      for (let i = 0; i < N; i++) {
+        const a = -l + (2 * l * i) / N,
+          b = -l + (2 * l * (i + 1)) / N;
+        MQ.quad(
+          [pt(a, 3.3, e), pt(b, 3.3, e), pt(b, 2.35, f), pt(a, 2.35, f)],
+          nu.css(i % 2 ? [250, 240, 226].map((v) => v * (mort ? 0.45 : 1)) : co)
+        );
+      }
+    };
+    // de l'arrière vers l'avant : seules les façades qui te regardent
+    const F = [];
+    if (Math.abs(s) > 0.02) F.push([s > 0 ? 1 : -1, 0]);
+    if (Math.abs(c) > 0.02) F.push([0, c > 0 ? 1 : -1]);
+    F.sort((a, b) => a[0] * s + a[1] * c - (b[0] * s + b[1] * c)).forEach(face);
+    return H;
+  }
+  const C0 = {k: 3};
+  function batiment(q, t, m) {
+    const l = q.l,
+      {css} = V2,
+      mort = q.coule || q.pale > 0.7,
+      sorte = q.or > 0.5 ? 'or' : mort ? 'mort' : 'vif',
+      monte = bor(q.bout, 0, 1);
+    if (monte <= 0.01) return;
+    MQ.alpha((mort && !q.coule ? 0.5 : 1) * bor(monte * 3, 0, 1));
+    let y = boutique(q, t, m);
+    const h = q.h * E.et;
+    if (h > 0.02) {
+      const im = facade(q, sorte),
+        sh = Math.min(im.height, q.h * HE),
+        w = im.width / 2;
+      MQ.faces(q.x - l, q.z - l, q.x + l, q.z + l).forEach(([ax, az, bx, bz], i) =>
+        MQ.mur(im, i * w, im.height - sh, w, sh, ax, az, bx, bz, y, h)
+      );
+      y += h;
     }
-    const s1 = bateau.k * L.long,
-      R = [],
-      y = 0.045,
-      e = 0.15;
-    for (let s = 0.4; s < s1 - 0.5; s += 1.5) {
-      const a = surChemin(L, s),
-        b = surChemin(L, Math.min(s1 - 0.4, s + 0.92)),
-        dx = b[0] - a[0],
-        dz = b[1] - a[1],
-        l = Math.hypot(dx, dz) || 1,
-        nx = (-dz / l) * e,
-        nz = (dx / l) * e,
-        q = [
-          [a[0] - nx, a[1] - nz, -1],
-          [a[0] + nx, a[1] + nz, 1],
-          [b[0] + nx, b[1] + nz, 1],
-          [b[0] - nx, b[1] - nz, -1]
+    const c = q.or > 0.5 ? [255, 214, 130] : mort ? t.gris : t.mur[q.st].map((v) => Math.min(255, v * 1.2));
+    MQ.plaque(q.x - l, q.z - l, q.x + l, q.z + l, y, css(c));
+    MQ.plaque(q.x - l * 0.84, q.z - l * 0.84, q.x + l * 0.84, q.z + l * 0.84, y, css(c.map((v) => v * 0.72)));
+    if (q.p.inconnu && !mort) {
+      // personne ne connaît encore le montant : un échafaudage attend
+      const o = css(t.or, 0.75),
+        w = Math.max(0.8, C0.k * 0.14),
+        A = [
+          [q.x - l, q.z - l],
+          [q.x + l, q.z - l],
+          [q.x + l, q.z + l],
+          [q.x - l, q.z + l]
         ];
-      [0, 1, 2, 0, 2, 3].forEach((i) => R.push(q[i][0], y, q[i][1], q[i][2], 0.95));
+      A.forEach((p) => MQ.ligne([p[0], y, p[1]], [p[0], y + 4.5, p[1]], o, w));
+      [1.5, 3, 4.5].forEach((d) =>
+        A.forEach((p, i) => MQ.ligne([p[0], y + d, p[1]], [A[(i + 1) % 4][0], y + d, A[(i + 1) % 4][1]], o, w * 0.8))
+      );
+      y += 1.5;
     }
-    E.route = new Float32Array(R);
+    // l'enseigne, sur ses deux pieds
+    const g = MQ.g,
+      e = enseigne(q, sorte),
+      r = 5.1,
+      w = Math.max(0.8, C0.k * 0.16);
+    MQ.ligne([q.x, y, q.z], [q.x, y + 2, q.z], css(t.trait_, 1), w);
+    const [X, Y] = MQ.proj(q.x, y + 1.6, q.z),
+      R = r * C0.k * (I.sel === q.id || I.survol === q.id ? 1.16 : 1);
+    g.setTransform(E.dd, 0, 0, E.dd, 0, 0);
+    g.drawImage(e, X - R, Y - 2 * R + R * 0.36, 2 * R, 2 * R);
+    q.tete = y + 1.6 + (r * 1.28) / Math.cos(cam().el);
+    // la suite est lancée, ou l'argent est arrivé : un fanion
+    const f = /encours|attente|faite/.test(q.p.statut) ? '#46f0d2' : q.p.statut === 'touchee' ? '#ffd36a' : null;
+    if (f) {
+      const [fx, fy] = MQ.proj(q.x + l * 0.8, y + 5.6, q.z - l * 0.4),
+        k = C0.k;
+      MQ.ligne([q.x + l * 0.8, y, q.z - l * 0.4], [q.x + l * 0.8, y + 5.6, q.z - l * 0.4], css(t.creme), w);
+      g.setTransform(E.dd, 0, 0, E.dd, 0, 0);
+      g.fillStyle = f;
+      g.beginPath();
+      g.moveTo(fx, fy);
+      g.lineTo(fx + 4 * k, fy + 1.1 * k);
+      g.lineTo(fx, fy + 2.3 * k);
+      g.fill();
+    }
+    MQ.alpha(1);
+  }
+  const cam = () => E.cam;
+  function maison(t, m) {
+    // chez toi : ta maison, ta boîte aux lettres, et l'argent déjà arrivé, empilé en lingots
+    const {css, hex} = V2,
+      or = [255, 207, 106];
+    MQ.image(m.palme, -4.4, 0, -4.2, 8.5);
+    MQ.bloc(-4.6, -3.4, 1, 2.2, 0, 3.4, hex('#c98f86'));
+    MQ.pente(-5, -3.8, 1.4, 2.6, 3.4, 2.4, hex('#e4685f'));
+    const z = Math.cos(I.az) > 0 ? 2.23 : -3.43;
+    [-3.6, -1.1].forEach((x) =>
+      MQ.quad(
+        [
+          [x, 2.6, z],
+          [x + 1.5, 2.6, z],
+          [x + 1.5, 1.2, z],
+          [x, 1.2, z]
+        ],
+        css([255, 220, 150])
+      )
+    );
+    const n = Math.min(60, Math.ceil(PT().compteur(M()).total / 10));
+    for (let i = 0; i < n; i++) {
+      const k = i % 4,
+        x = 3 + (k % 2) * 1.5,
+        zz = -2.6 + Math.floor(k / 2) * 2.1,
+        y = Math.floor(i / 4) * 0.62;
+      MQ.bloc(x - 0.66, zz - 0.95, x + 0.66, zz + 0.95, y, 0.56, or);
+    }
+    MQ.lueur(-1.5, 1.5, 3, 7, 0.55);
+  }
+  function dessiner() {
+    const {L, H} = I,
+      C = MQ.C,
+      c = E.cam,
+      m =
+        ((E.dd = E.d * (net ? 1 : I.q)),
+        Object.assign(C, {az: I.az, el: c.el, k: c.k, cx: 0, cy: 0, cz: 0, ox: c.ox, oy: c.oy}),
+        MQ.debut(L, H, E.dd, E.P)),
+      t = teintes(),
+      g = MQ.g,
+      {css, hex} = V2,
+      mi = PT().meilleure(M()),
+      s = Math.sin(I.az),
+      cz = Math.cos(I.az);
+    t.trait_ = t.trait_ || [150, 140, 200];
+    C0.k = c.k;
+    // le plateau
+    const [ax, ay] = MQ.proj((D.x0 + D.x1) / 2, -8, (D.z0 + D.z1) / 2),
+      r = (Math.hypot(D.x1 - D.x0, D.z1 - D.z0) / 2) * c.k;
+    g.save();
+    g.translate(ax, ay + 8);
+    g.scale(1, Math.max(0.14, Math.sin(c.el) * 0.9));
+    V2.halo(g, 0, 0, r * 1.14, [
+      [0, 'rgba(6,3,20,.6)'],
+      [0.7, 'rgba(6,3,20,.44)'],
+      [1, 'rgba(6,3,20,0)']
+    ]);
+    g.restore();
+    MQ.tranche(D.x0, D.z0, D.x1, D.z1, -4.6, -0.9, t.dessous);
+    MQ.tranche(D.x0, D.z0, D.x1, D.z1, -0.9, 0, t.dessus);
+    MQ.plaque(D.x0, D.z0, D.x1, D.z1, 0, t.rue);
+    // le trottoir de chacun, bordé de la couleur du temps qu'il demande
+    const sol = (x, z, co, a, f) => {
+      MQ.plaque(x - TROT, z - TROT, x + TROT, z + TROT, 0, co ? css(hex(co), a) : t.pave2);
+      MQ.plaque(x - TROT + 0.42, z - TROT + 0.42, x + TROT - 0.42, z + TROT - 0.42, 0, f || t.pave);
+    };
+    sol(0, 0, '#ffffff', 0.7);
+    D.libres.forEach((q) => sol(q.x, q.z, null, 1, t.herbe));
+    D.iles.forEach((q) => {
+      const a = bor(q.bout * 2, 0, 1) * (1 - q.pale * 0.75);
+      sol(q.x, q.z, a > 0.05 ? tempo(q.p.effort) : null, 0.25 + 0.7 * a);
+    });
+    // les ombres, puis les lueurs des enseignes sur les pavés
+    D.iles.forEach((q) => {
+      if (q.bout < 0.3 || q.pale > 0.6) return;
+      MQ.lueur(q.x + 3 * (s > 0 ? 1 : -1), 0, q.z + 5 * (cz > 0 ? 1 : -1), 10.5, 0.9 * q.bout, lueur(NEON[q.p.groupe] || '#ffcf6a'));
+    });
+    if (marche) {
+      // le chemin, en pointillé d'or
+      const W = marche.L,
+        fin = marche.k * W.long;
+      for (let d = 0.6; d < fin - 0.4; d += 2.1) {
+        const a = surChemin(W, d),
+          b = surChemin(W, Math.min(fin, d + 1.2));
+        MQ.ligne([a[0], 0.05, a[1]], [b[0], 0.05, b[1]], '#ffd36a', Math.max(1.6, c.k * 0.46));
+      }
+    }
+    // ce qui se dresse, du plus loin au plus près
+    const V = D.iles
+      .map((q) => [MQ.pres(q.x, q.z), () => batiment(q, t, m)])
+      .concat(
+        D.libres.map((q) => [
+          MQ.pres(q.x, q.z),
+          () => {
+            MQ.image(m.arbre, q.x - 2.4, 0, q.z - 2, 7.4);
+            MQ.image(m.palme, q.x + 2.8, 0, q.z - 0.6, 8);
+            MQ.image(m.arbre, q.x + 0.6, 0, q.z + 3, 6);
+          }
+        ])
+      );
+    V.push([MQ.pres(0, 0), () => maison(t, m)]);
+    if (marche) {
+      const p = surChemin(marche.L, marche.k * marche.L.long);
+      V.push([MQ.pres(p[0], p[1]) + 0.2, () => MQ.image(window.MAQUETTE.passant(E.P), p[0], 0, p[1], 4.6)]);
+    }
+    const best = mi && D.iles.find((q) => q.id === mi.id);
+    V.sort((a, b) => a[0] - b[0]).forEach((q) => q[1]());
+    E.etoile = best && best.bout > 0.9 && best.pale < 0.5 ? best : null;
+    vie();
+  }
+  // elle ferme bientôt, vu du jour choisi
+  const ferme = (q) => !!q.urg && !q.coule && I.att < q.urg;
+  // ce qui bouge sans rien redessiner : l'étoile de la meilleure piste, les enseignes qui ferment bientôt
+  let VI = '';
+  function vie() {
+    const z = $('tr-vie'),
+      L = [];
+    if (!z) return;
+    const h = E.etoile;
+    if (h && h.id !== I.sel) {
+      const [x, y] = MQ.proj(h.x, 0, h.z);
+      L.push(['tr-rayon', x, y, (E.cam.k * 10).toFixed(0)]);
+    }
+    D.iles.forEach((q) => {
+      if (!ferme(q) || q.pale > 0.5 || !q.tete || q.bout < 0.7) return;
+      const [x, y] = MQ.proj(q.x, q.tete - 4.6 / Math.cos(E.cam.el), q.z);
+      L.push(['tr-presse', x, y, (E.cam.k * 3.9).toFixed(0)]);
+    });
+    const cle = net ? L.map((q) => q.map((v) => (typeof v === 'number' ? Math.round(v) : v)).join()).join('|') : '';
+    if (cle === VI) return;
+    VI = cle;
+    z.innerHTML = cle
+      ? L.map(
+          (q) =>
+            '<i class="' +
+            q[0] +
+            '" style="--r:' +
+            q[3] +
+            'px;transform:translate(' +
+            q[1].toFixed(1) +
+            'px,' +
+            q[2].toFixed(1) +
+            'px)"></i>'
+        ).join('')
+      : '';
   }
 
   /* ---------- ce qui bouge ---------- */
-  const TB = {boussole: [0, 0], pieces: [0, 0], lanterne: [0, 0], encrier: [0, 0]};
-  function peupler(dt) {
-    const g = D.g,
-      t = E.T,
-      L = E.objets,
-      V = E.verres,
-      n = E.nuit;
-    L.length = 0;
-    V.length = 0;
-    const seuil = E.encre;
-    let bouge = '';
-    D.iles.forEach((q, k) => {
-      const o = k * 4;
-      E.iles[o] = q.h;
-      E.iles[o + 1] = q.or;
-      E.iles[o + 2] = q.pale;
-      E.iles[o + 3] = q.inc;
-      bouge += ((q.h * 40) | 0) + '.';
-      const vu = lisse(0, 1, (seuil - q.dist) / 9) * (1 - 0.85 * lisse(0.5, 1, q.pale));
-      if (vu > 0.02 && DE.poses[k]) {
-        const s = DE.poses[k],
-          e = (q.p.groupe === 'logement' || q.p.groupe === 'aides' ? 0.062 : 0.08) * (0.85 + 0.05 * q.r) * vu;
-        L.push({m: q.p.groupe, x: s[0], y: s[2] * q.h - 0.02, z: s[1], e, a: s[3]});
-      }
-      const f = /encours|attente|faite/.test(q.p.statut) ? [0.2, 0.86, 0.76] : q.p.statut === 'touchee' ? [1, 0.76, 0.26] : null;
-      if (f && vu > 0.5) L.push({m: 'fanion', x: DE.som[k][0], y: q.h - 0.05, z: DE.som[k][1], e: 0.135, a: -0.5, teinte: f});
-    });
-    // le bateau
-    if (bateau.L) {
-      if (bateau.k < 1 && E.encre > 60) {
-        bateau.s = Math.min(1, (bateau.s || 0) + dt / (1.2 + bateau.L.long / 34));
-        bateau.k = bateau.s * bateau.s * (3 - 2 * bateau.s);
-        I.touche = Math.max(I.touche, performance.now() - 5000);
-      }
-      const p = surChemin(bateau.L, bateau.k * bateau.L.long);
-      bateau.x = p[0];
-      bateau.z = p[1];
-      let d = p[2] - bateau.a;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      bateau.a += d * (NEO.reduit || bateau.k === 0 ? 1 : 1 - Math.exp(-dt * 5));
-      if (E.encre > 30)
-        L.push({
-          m: 'navire',
-          x: bateau.x,
-          y: 0.06,
-          z: bateau.z,
-          e: g.p ? 0.092 : 0.108,
-          a: bateau.a,
-          p: 0.03 * Math.sin(t * 1.3),
-          r: 0.05 * Math.sin(t * 0.9 + 1)
-        });
-      bouge += bateau.x.toFixed(1) + bateau.z.toFixed(1);
-      route();
-    }
-    // la boussole montre la meilleure île
-    const mi = PT().meilleure(M()),
-      c = TB.boussole,
-      qi = I.sel ? D.iles.find((q) => q.id === I.sel) : mi && D.iles.find((q) => q.id === mi.id);
-    if (qi) {
-      const v = Math.atan2(qi.x - c[0], qi.z - c[1]);
-      let d = v - aig;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      I.va = (I.va || 0) + d * dt * 26;
-      I.va *= Math.exp(-dt * 2.6);
-      if (NEO.reduit) {
-        aig = v;
-        I.va = 0;
-      } else aig += I.va * dt;
-    }
-    L.push(
-      {m: 'boussole', x: c[0], y: 0.02, z: c[1], e: g.p ? 0.98 : 1.15, a: 0},
-      {m: 'aiguille', x: c[0], y: 0.02, z: c[1], e: g.p ? 0.98 : 1.15, a: aig + (NEO.reduit ? 0 : 0.02 * Math.sin(t * 2.1))}
-    );
-    V.push({m: 'verre', x: TB.lanterne[0], y: 0, z: TB.lanterne[1], e: 1.7});
-    L.push(
-      {m: 'lanterne', x: TB.lanterne[0], y: 0, z: TB.lanterne[1], e: 1.7, sansOmbre: 1},
-      {m: 'encrier', x: TB.encrier[0], y: 0, z: TB.encrier[1], e: 1.25},
-      {m: 'plume', x: TB.encrier[0], y: 0.1, z: TB.encrier[1], e: 1.25, a: g.p ? 0.5 : 0.9}
-    );
-    DE.pieces.forEach((p) => L.push({m: 'piece', x: p[0], y: p[1], z: p[2], e: 1, a: p[3], p: p[4], r: p[5]}));
-    // la flamme
-    const fl = NEO.reduit ? 1 : 0.9 + 0.06 * Math.sin(t * 11.3) * Math.sin(t * 7.1) + 0.05 * Math.sin(t * 3.1 + Math.sin(t * 17));
-    E.feu = n * fl;
-    E.lampeC = E.lampeC0.map((x) => x * fl);
-    const gi = NEO.reduit || n < 0.05 || I.q < 0.75 ? 0 : 0.34;
-    E.lampe = [TB.lanterne[0] + gi * Math.sin(t * 5.3), 25 + gi * 0.6 * Math.sin(t * 7.7), TB.lanterne[1] + gi * Math.cos(t * 4.4)];
-    E.cleOmbre =
-      bouge +
-      E.dir.map((x) => x.toFixed(3)) +
-      (E.jour ? '' : E.lampe.map((x) => x.toFixed(1))) +
-      E.rou[0].toFixed(1) +
-      aig.toFixed(2) +
-      DE.pieces.length;
-    brume();
-    poussiere();
-    E.croix = [0, 0, 1, 0];
-    if (mi) {
-      const q = D.iles.find((z) => z.id === mi.id),
-        k = D.iles.indexOf(q);
-      if (q && q.pale < 0.5) E.croix = [DE.croix[k][0], DE.croix[k][1], 0.85 + 0.1 * q.r, lisse(0.55, 1, (E.encre - 60) / 40)];
-    }
-  }
-  function brume() {
-    // des nappes posées les unes sur les autres : les sommets percent, le doute reste
-    const Q = [];
-    D.iles.forEach((q, k) => {
-      const d = 1 - q.p.cert,
-        a = q.br * lisse(0, 1, (E.encre - q.dist) / 14);
-      if (a < 0.02 || d < 0.05) return;
-      const N = 6,
-        ht = q.inc ? 1.7 : 0.75 + q.h * Math.min(0.92, d * 1.15),
-        R = q.r * 1.55 + 1.3;
-      for (let i = 0; i < N; i++) {
-        const f = i / (N - 1);
-        Q.push([
-          0.2 + ht * f,
-          q.x + 0.5 * Math.sin(E.T * 0.12 + i + k),
-          q.z + 0.4 * Math.cos(E.T * 0.1 + i * 2 + k),
-          R * (1 - 0.16 * f),
-          a * Math.pow(d, 0.9) * 0.56 * (1 - 0.45 * f),
-          q.graine * 0.37 + i * 0.193
-        ]);
-      }
-    });
-    Q.sort((a, b) => a[0] - b[0]);
-    const A = new Float32Array(Q.length * 42);
-    let o = 0;
-    Q.forEach((q) => {
-      [
-        [-1, -1],
-        [1, -1],
-        [1, 1],
-        [-1, -1],
-        [1, 1],
-        [-1, 1]
-      ].forEach((c) => {
-        A[o++] = q[1] + c[0] * q[3];
-        A[o++] = q[0];
-        A[o++] = q[2] + c[1] * q[3];
-        A[o++] = c[0];
-        A[o++] = c[1];
-        A[o++] = q[4];
-        A[o++] = q[5];
-      });
-    });
-    E.brume = A;
-  }
-  let GR = null;
-  function poussiere() {
-    // dans le rayon de soleil, ou autour de la lanterne
-    if (NEO.reduit || I.q < 0.7) {
-      E.poudre = null;
-      return;
-    }
-    if (!GR) {
-      const h = hasard(5);
-      GR = Array.from({length: 46}, () => [h(), h(), h(), h(), h()]);
-    }
-    const g = D.g,
-      t = E.T,
-      nu = E.nuit > 0.5,
-      a = new Float32Array(GR.length * 4);
-    GR.forEach((p, i) => {
-      const x = nu ? TB.lanterne[0] + (p[0] - 0.3) * 44 : (p[0] - 0.5) * g.W,
-        z = nu ? TB.lanterne[1] + (p[2] - 0.2) * 44 : (p[2] - 0.5) * g.H;
-      a[i * 4] = x + 2.4 * Math.sin(t * 0.13 * (1 + p[3]) + p[4] * 6);
-      a[i * 4 + 1] = 2 + 17 * ((p[1] + t * 0.006 * (0.5 + p[4])) % 1);
-      a[i * 4 + 2] = z + 2 * Math.cos(t * 0.11 + p[1] * 9);
-      a[i * 4 + 3] = (0.1 + 0.16 * p[3]) * (0.65 + 0.35 * Math.sin(t * 0.9 + p[0] * 30));
-    });
-    E.poudre = a;
-    const f = nu ? 0.3 : 0.26;
-    E.poudreC = nu ? [1, 0.66, 0.32, f * E.nuit] : [E.lum[0], E.lum[1], E.lum[2] * 0.9, f];
-  }
   function avancer(dt) {
     let b = false;
-    const c = E.cam,
-      va = (o, k, v, f, e) => {
-        const d = v - o[k];
-        if (Math.abs(d) > e) {
-          o[k] += d * (NEO.reduit ? 1 : 1 - Math.exp(-dt * f));
-          b = true;
-        } else o[k] = v;
-      };
+    const va = (o, k, v, f, e) => {
+      const d = v - o[k];
+      if (Math.abs(d) > e) {
+        o[k] += d * (NEO.reduit ? 1 : 1 - Math.exp(-dt * f));
+        b = true;
+      } else if (d) {
+        o[k] = v;
+        b = true;
+      }
+    };
     if (I.film != null) {
-      // le parchemin se déroule, l'encre court, les îles sortent
-      const t = (I.film += dt),
-        H = D.g.H;
-      E.rou[0] = H * 0.06 + H * 1.16 * (1 - Math.pow(1 - bor(t / 1.75, 0, 1), 2.4));
-      E.rou[1] = 2.9 - 1.1 * bor(t / 1.7, 0, 1);
-      E.encre = 118 * Math.pow(bor((t - 0.55) / 2.5, 0, 1), 1.25);
+      // la rue s'allume, du plus rapide au plus long
+      const t = (I.film += dt);
+      E.vague = t * 4.6 - 1.2;
       b = true;
       if (t > 3.3) {
         I.film = null;
-        E.encre = 118;
-        E.rou[0] = H * 1.3;
+        E.vague = 1e9;
       }
       compter(t);
     }
     cibles();
     D.iles.forEach((q) => {
-      const ouvert = E.encre > q.dist + 1;
+      const ouvert = E.vague > q.s;
+      va(q, 'bout', ouvert ? 1 : 0, 9, 0.004);
       if (NEO.reduit) {
         q.h = ouvert ? q.hc : 0;
         q.hv = 0;
       } else {
+        // un ressort : la tour dépasse un peu, puis se pose
         const but = ouvert ? q.hc : 0,
           k = I.joue ? 90 : 62,
-          am = I.joue ? 17 : 9.5,
-          a = (but - q.h) * k - q.hv * am;
-        q.hv += a * Math.min(dt, 0.033);
-        q.h = Math.max(0, q.h + q.hv * Math.min(dt, 0.033));
-        if (Math.abs(but - q.h) > 0.002 || Math.abs(q.hv) > 0.01) b = true;
+          am = I.joue ? 17 : 11,
+          pas = Math.min(dt, 0.033);
+        q.hv += ((but - q.h) * k - q.hv * am) * pas;
+        q.h = Math.max(0, q.h + q.hv * pas);
+        if (Math.abs(but - q.h) > 0.004 || Math.abs(q.hv) > 0.02) b = true;
         else {
           q.h = but;
           q.hv = 0;
         }
       }
-      va(q, 'pale', q.palec, 5, 0.004);
-      va(q, 'or', q.orc, 4, 0.004);
-      va(q, 'br', q.brc, 3, 0.004);
+      va(q, 'pale', q.palec, 6, 0.006);
+      va(q, 'or', q.orc, 5, 0.006);
     });
     if (I.joue) {
       I.att = Math.min(JMAX, I.att + (dt * JMAX) / 6.5);
@@ -1165,25 +837,25 @@
       lire(true);
       b = true;
     }
-    viser(false);
-    const v = I.film != null ? 1.9 : 3.6;
-    va(c, 'cx', cible.cx, v, 0.02);
-    va(c, 'cz', cible.cz, v, 0.02);
-    va(c, 'dist', cible.dist, v, 0.03);
-    va(c, 'el', cible.el, v, 0.0006);
+    if (marche && marche.k < 1 && E.vague > 20) {
+      marche.k = Math.min(1, marche.k + dt / (0.7 + marche.L.long / 70));
+      b = true;
+    }
     if (I.elan) {
-      I.az = bor(I.az + I.elan * dt, -0.75, 0.75);
+      I.az = bor(I.az + I.elan * dt, AZ - TOUR, AZ + TOUR);
       I.elan *= Math.exp(-dt * 3.4);
       if (Math.abs(I.elan) < 0.01) I.elan = 0;
       b = true;
     }
-    c.az = cible.az + (NEO.reduit ? 0 : 0.018 * Math.sin(E.T * 0.23) + (I.px || 0) * 0.05);
+    viser(false);
+    const c = E.cam;
+    ['ox', 'oy'].forEach((k) => va(c, k, cible[k], 6.5, 0.12));
+    va(c, 'k', cible.k, 6.5, cible.k * 6e-4);
+    va(c, 'el', cible.el, 6.5, 0.0008);
     return b;
   }
 
   /* ---------- les noms ---------- */
-  const ou = (x, y, z) =>
-    SC ? SC.projeter(E, x, y, z) : plat ? [plat.x0 + x * plat.k, plat.y0 + z * plat.k - y * plat.k * 0.35, 1] : null;
   function poserNoms() {
     const z = $('tr-noms');
     if (!z) return;
@@ -1191,7 +863,7 @@
       pris = [],
       vus = {},
       b = B(),
-      haut = portrait() ? R[1] - 6 : 66,
+      haut = portrait() ? R[1] - 4 : 62,
       bas = $('tr-pied').offsetTop - 2,
       lu = $('tr-lu'),
       boite = (e, m) => {
@@ -1203,10 +875,9 @@
       const t = $('tr-tete');
       pris.push([0, 0, t.offsetLeft + t.offsetWidth, t.offsetTop + t.offsetHeight + 6]);
     }
-    z.classList.toggle('nuit', E.nuit > 0.5);
     const j = dansJ(Math.round(I.att)),
       rang = (q) =>
-        q.id === I.sel ? -9e9 : q.id === I.survol ? -8e9 : (q.p.active ? 0 : 5e5) - (q.urg ? 4000 : 0) - q.p.attendu * (q.coule ? 0 : 1),
+        q.id === I.sel ? -9e9 : q.id === I.survol ? -8e9 : (q.p.active ? 0 : 5e5) - (ferme(q) ? 4000 : 0) - q.p.attendu * (q.coule ? 0 : 1),
       libre = (x, y, l, h, t) =>
         x > 2 &&
         x + l < I.L - 2 &&
@@ -1214,14 +885,33 @@
         y + h < bas &&
         !pris.some((r) => x < r[0] + r[2] + t && x + l + t > r[0] && y < r[1] + r[3] + t && y + h + t > r[1]),
       L = D.iles
-        .filter((q) => E.encre > q.dist + 6 && (q.id === I.sel || (gardee(q.p) && !(q.coule && q.p.statut === 'coulee'))))
+        .filter((q) => q.bout > 0.7 && q.tete && (q.id === I.sel || (gardee(q.p) && !(q.coule && q.p.statut === 'coulee'))))
         .sort((x, y) => rang(x) - rang(y)),
-      V = [];
-    L.forEach((q) => {
-      // d'abord les montants, au sommet
-      const k = D.iles.indexOf(q),
-        p = ou(DE.som[k][0], q.h, DE.som[k][1]);
-      if (!p) return;
+      V = [],
+      rs = E.cam.k * 3.35, // le rayon d'une enseigne à l'écran, et la place de chacune
+      F = D.iles
+        .filter((q) => q.tete && q.bout > 0.7)
+        .map((q) => {
+          const a = MQ.proj(q.x, q.tete, q.z);
+          return [q.id, a[0] - rs, a[1], 2 * rs, 2 * rs];
+        }),
+      masque = (id, x, y, l, h) => {
+        // la plus grande part d'une autre enseigne que ce mot cacherait
+        let m = 0;
+        for (const o of F)
+          if (o[0] !== id)
+            m = Math.max(
+              m,
+              (Math.max(0, Math.min(x + l, o[1] + o[3]) - Math.max(x, o[1])) *
+                Math.max(0, Math.min(y + h, o[2] + o[4]) - Math.max(y, o[2]))) /
+                (o[3] * o[4])
+            );
+        return m;
+      };
+    L.forEach((q, i) => {
+      // d'abord les montants, au-dessus de l'enseigne. Un « ? » se lit déjà sur l'enseigne elle-même
+      if (q.p.inconnu && q.id !== I.sel && q.id !== I.survol) return;
+      const p = MQ.proj(q.x, q.tete, q.z);
       let n = NOMS[q.id];
       if (!n) {
         n = NOMS[q.id] = {b: document.createElement('button'), n: document.createElement('span')};
@@ -1238,7 +928,7 @@
         n.h = n.n.offsetHeight;
       }
       const g = q.coule ? 0 : PT().gain(M(), q.p, j),
-        t = q.p.vu ? P0(q.p.vu.v) + NEO.svg(NEO.IC.ok, 14) : q.coule ? 'trop tard' : q.p.inconnu ? '?' : P0(g);
+        t = q.p.vu ? P0(q.p.vu.v) + NEO.svg(NEO.IC.ok, 14) : q.coule ? 'trop tard' : q.p.inconnu ? 'à demander' : P0(g);
       if (n.t !== t) {
         n.t = t;
         n.b.innerHTML = t;
@@ -1253,15 +943,15 @@
       c.toggle('on', I.sel === q.id);
       c.toggle('tard', q.p.statut === 'plustard');
       c.toggle('noye', !!q.coule);
-      c.toggle('urg', !!q.urg && !q.coule);
+      c.toggle('urg', ferme(q));
       c.toggle('or', !!q.p.vu);
       const l = n.bl,
         h = n.bh,
         sur = q.id === I.sel || q.id === I.survol;
       let x = bor(p[0] - l / 2, 4, I.L - l - 4),
-        y = p[1] - h - 8;
+        y = p[1] - h - 3;
       if (p[0] < -8 || p[0] > I.L + 8) return;
-      if (!libre(x, y, l, h, n.vb ? -3 : 0)) {
+      if (!libre(x, y, l, h, n.vb ? -3 : 0) || (i > 7 && !ferme(q) && masque(q.id, x, y, l, h) > (n.vb ? 0.46 : 0.36))) {
         if (!sur) return;
         y = bor(y, haut, bas - h);
       }
@@ -1271,58 +961,26 @@
       n.b.style.setProperty('--t', bor(p[0] - x, 9, l - 9).toFixed(0) + 'px');
       V.push([q, n, x, y, l, h]);
     });
-    // les quatre coins de la feuille : un nom posé à côté, sur la table, aurait l'air perdu
-    const g = D.g,
-      K = I.sel ? [] : [ou(-g.W / 2, 0, -g.H / 2), ou(g.W / 2, 0, -g.H / 2), ou(g.W / 2, 0, g.H / 2), ou(-g.W / 2, 0, g.H / 2)],
-      bord = (a, c, Y) => a[0] + (c[0] - a[0]) * bor((Y - a[1]) / (c[1] - a[1] || 1), 0, 1),
-      feuille = (X, Y, l, h) =>
-        K.length !== 4 || K.some((q) => !q) || (X > bord(K[0], K[3], Y + h / 2) + 5 && X + l < bord(K[1], K[2], Y + h / 2) - 5);
-    const F = D.iles
-      .map((q) => {
-        const c = ou(q.x, 0, q.z),
-          d = ou(q.x + q.r * 0.85, 0, q.z),
-          e = ou(q.x, 0, q.z + q.r * 0.85);
-        return c && d && e ? [q.id, c[0] - (d[0] - c[0]), 2 * c[1] - e[1], 2 * (d[0] - c[0]), 2 * (e[1] - c[1]), e[1], c] : null;
-      })
-      .filter(Boolean);
-    const ME = D.mers.map((m) => {
-      const a = ou(m[0] - m[2] / 2, 0, m[1] - m[3] / 2),
-        c = ou(m[0] + m[2] / 2, 0, m[1] + m[3] / 2);
-      return a && c ? [a[0], a[1], c[0], c[1]] : [0, 0, 0, 0];
-    });
+    // puis les noms, là où ils ne cachent aucune enseigne
     V.forEach((v) => {
-      // puis les noms, là où il reste de l'eau
       const [q, n, x, y, l] = v,
-        f = F.find((o) => o[0] === q.id),
-        nom = (X, Y) => !ME.some((o) => X < o[2] && X + n.l > o[0] && Y < o[3] && Y + n.h > o[1]),
-        mer = (X, Y) => !F.some((o) => o[0] !== q.id && X < o[1] + o[3] && X + n.l > o[1] && Y < o[2] + o[4] && Y + n.h > o[2]);
-      if (!f) return;
-      const C = [
-          [f[6][0] - n.l / 2, f[5] + 3],
-          [x + l / 2 - n.l / 2, y - n.h - 1],
-          [f[1] + f[3] + 4, f[6][1] - n.h / 2],
-          [f[1] - n.l - 4, f[6][1] - n.h / 2]
-        ],
-        sur = q.id === I.sel || q.id === I.survol;
+        pied = MQ.proj(q.x, 0, q.z),
+        rang2 = q.id === I.sel || q.id === I.survol,
+        mer = (X, Y) => !F.some((o) => X < o[1] + o[3] && X + n.l > o[1] && Y < o[2] + o[4] && Y + n.h > o[2]),
+        C = [
+          [pied[0] - n.l / 2, pied[1] + E.cam.k * 5.4],
+          [x + l / 2 - n.l / 2, y - n.h - 1]
+        ];
       let c = null;
-      if (
-        n.c != null &&
-        C[n.c] &&
-        libre(C[n.c][0], C[n.c][1], n.l, n.h, -3) &&
-        feuille(C[n.c][0], C[n.c][1], n.l, n.h) &&
-        mer(C[n.c][0], C[n.c][1])
-      )
-        c = n.c;
+      if (n.c != null && C[n.c] && libre(C[n.c][0], C[n.c][1], n.l, n.h, -3) && (mer(C[n.c][0], C[n.c][1]) || rang2)) c = n.c;
       else
-        [1, 0].some((t) =>
-          C.some((o, i) => {
-            if (libre(o[0], o[1], n.l, n.h, 5) && feuille(o[0], o[1], n.l, n.h) && (mer(o[0], o[1]) || sur) && (!t || nom(o[0], o[1]))) {
-              c = i;
-              return true;
-            }
-            return false;
-          })
-        );
+        C.some((o, i) => {
+          if (libre(o[0], o[1], n.l, n.h, 4) && (mer(o[0], o[1]) || rang2)) {
+            c = i;
+            return true;
+          }
+          return false;
+        });
       n.c = c;
       if (c == null) return;
       pris.push([C[c][0], C[c][1], n.l, n.h]);
@@ -1343,106 +1001,17 @@
       }
       if (!v) n.c = null;
     });
+    // chez toi : l'argent déjà arrivé
     const o = $('tr-or'),
-      q = ou(TB.pieces[0], 0, TB.pieces[1] + 2.6);
+      q = MQ.proj(0, 0, 0);
     if (o && q) {
-      const v = q[0] > 0 && q[0] < I.L && q[1] < bas - 34 && !I.sel && E.encre > 40;
+      const X = bor(q[0] - o.offsetWidth / 2, 5, I.L - o.offsetWidth - 5),
+        Y = Math.min(q[1] + E.cam.k * 5, bas - o.offsetHeight - 2),
+        v = !I.sel && E.vague > 6 && libre(X, Y, o.offsetWidth, o.offsetHeight, 0);
       o.classList.toggle('cache', !v);
-      if (v)
-        o.style.transform =
-          'translate(' + bor(q[0] - o.offsetWidth / 2, 5, I.L - o.offsetWidth - 5).toFixed(1) + 'px,' + q[1].toFixed(1) + 'px)';
+      if (v) o.style.transform = 'translate(' + X.toFixed(1) + 'px,' + Y.toFixed(1) + 'px)';
     }
   }
-
-  /* ---------- sans puce graphique : la même carte, vue de dessus ---------- */
-  function peindrePlat() {
-    const c = cv.getContext('2d');
-    if (!c) return;
-    const g = D.g,
-      w = Math.round(I.L * E.d),
-      h = Math.round(I.H * E.d);
-    if (cv.width !== w || cv.height !== h) {
-      cv.width = w;
-      cv.height = h;
-    }
-    const R = zone(),
-      s = I.sel && D.iles.find((q) => q.id === I.sel);
-    let k = Math.min(R[2] / (g.W + 1), R[3] / (g.H + 1)) * I.zoom,
-      x0 = R[0] + R[2] / 2,
-      y0 = R[1] + R[3] / 2;
-    if (s) {
-      k *= 2.1;
-      x0 -= s.x * k;
-      y0 = R[1] + R[3] / 2 - s.z * k;
-    }
-    plat = {k, x0, y0};
-    const j = mix(1, 0.62, E.nuit || 0),
-      q = (v) => 'rgb(' + v.map((x) => Math.round(bor(x * j, 0, 1) * 255)).join() + ')';
-    c.setTransform(E.d, 0, 0, E.d, 0, 0);
-    c.fillStyle = q([0.17, 0.09, 0.05]);
-    c.fillRect(0, 0, I.L, I.H);
-    c.save();
-    c.shadowColor = 'rgba(0,0,0,.55)';
-    c.shadowBlur = 26;
-    c.shadowOffsetY = 9;
-    c.fillStyle = q([0.93, 0.82, 0.6]);
-    c.fillRect(x0 - (g.W / 2) * k, y0 - (g.H / 2) * k, g.W * k, g.H * k);
-    c.restore();
-    if (!plat0) {
-      plat0 = document.createElement('canvas');
-      plat0.width = FE.nx;
-      plat0.height = FE.nz;
-    }
-    const x = plat0.getContext('2d'),
-      im = x.createImageData(FE.nx, FE.nz),
-      d = im.data;
-    for (let v = 0; v < FE.n; v++) {
-      const i = v * 4,
-        di = FE.D[v],
-        I0 = D.iles[FE.Q[v]],
-        y = I0.h * FE.A[v];
-      if (di <= 0) {
-        d[i] = 40;
-        d[i + 1] = 104;
-        d[i + 2] = 120;
-        d[i + 3] = 150 * Math.exp(di * 0.5) + 14;
-        continue;
-      }
-      const o = 1 + bor((FE.F[v * 7 + 4] * 0.6 + FE.F[v * 7 + 5] * 0.6) * I0.h * 0.35, -0.42, 0.35),
-        e = Math.floor(y / PAS),
-        t = e < 3 ? [0.86, 0.86, 0.55] : e < 7 ? [0.93, 0.76, 0.45] : e < 12 ? [0.8, 0.55, 0.38] : [0.95, 0.9, 0.85];
-      if (di < 0.32 || (e > 0 && y / PAS - e < 0.1)) {
-        d[i] = 60;
-        d[i + 1] = 34;
-        d[i + 2] = 20;
-        d[i + 3] = di < 0.32 ? 235 : 130;
-        continue;
-      }
-      for (let z = 0; z < 3; z++) d[i + z] = bor(t[z] * o * j, 0, 1) * 255;
-      d[i + 3] = 255 * (1 - 0.6 * I0.pale);
-    }
-    x.putImageData(im, 0, 0);
-    c.imageSmoothingQuality = 'high';
-    c.globalAlpha = j;
-    c.drawImage(DE.dessin, x0 - (g.W / 2) * k, y0 - (g.H / 2) * k, g.W * k, g.H * k);
-    c.globalAlpha = 1;
-    c.drawImage(plat0, x0 - (g.W / 2) * k, y0 - (g.H / 2) * k, g.W * k, g.H * k);
-    if (bateau.L) {
-      c.strokeStyle = 'rgba(176,28,18,.9)';
-      c.lineWidth = 2.2;
-      c.setLineDash([6, 5]);
-      c.beginPath();
-      bateau.L.forEach((p, i) => {
-        const a = x0 + p[0] * k,
-          b = y0 + p[1] * k;
-        if (i) c.lineTo(a, b);
-        else c.moveTo(a, b);
-      });
-      c.stroke();
-      c.setLineDash([]);
-    }
-  }
-  let plat0 = null;
 
   /* ---------- les mots ---------- */
   function lire(leger) {
@@ -1454,7 +1023,7 @@
       g = $('tr-grand'),
       so = $('tr-sous'),
       pe = $('tr-petit');
-    $('tr-etiq').textContent = j ? 'Si tu commences le ' + b.fj(dansJ(j)) : 'La carte au trésor';
+    $('tr-etiq').textContent = j ? 'Si tu commences le ' + b.fj(dansJ(j)) : 'La rue des gains';
     const h = P0(t.a);
     if (g._h !== h) {
       g._h = h;
@@ -1463,7 +1032,7 @@
     const nb = t.L.filter((p) => p.inconnu).length;
     let s, q;
     if (I.filtre === 'inconnues') {
-      s = b.plural(nb, 'île', 'îles') + ' dont le gain reste à demander';
+      s = b.plural(nb, 'enseigne', 'enseignes') + ' dont le gain reste à demander';
       q = TEMPS(PT().minutesDe(t.L)) + ' pour le savoir';
     } else {
       s = j
@@ -1473,7 +1042,7 @@
         : "à aller chercher d'ici un an";
       q = j
         ? t.coule.length
-          ? b.plural(t.coule.length, 'île a coulé', 'îles ont coulé') +
+          ? b.plural(t.coule.length, 'enseigne éteinte', 'enseignes éteintes') +
             ' : ' +
             b.esc(
               t.coule
@@ -1482,9 +1051,9 @@
                 .join(', ')
             ) +
             (t.coule.length > 3 ? '…' : '')
-          : "Aucune île n'a coulé"
+          : "Aucune enseigne ne s'est éteinte"
         : '<span>' +
-          b.plural(t.n, 'île chiffrée', 'îles chiffrées') +
+          b.plural(t.n, 'enseigne chiffrée', 'enseignes chiffrées') +
           ', ' +
           TEMPS(t.min) +
           ' en tout.</span> <span>' +
@@ -1565,7 +1134,7 @@
         L +
         ' ' +
         H +
-        '" aria-hidden="true"><path d="M' +
+        '" aria-hidden="true"><defs><linearGradient id="tr-or-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd36a" stop-opacity=".5"/><stop offset="1" stop-color="#ff9e5e" stop-opacity=".06"/></linearGradient></defs><path d="M' +
         x(0) +
         ' ' +
         h1 +
@@ -1575,7 +1144,7 @@
         x(JMAX) +
         ' ' +
         h1 +
-        'Z" fill="#ffd36a" fill-opacity=".26"/><path d="M' +
+        'Z" fill="url(#tr-or-g)"/><path d="M' +
         pt +
         '" fill="none" stroke="#ffd36a" stroke-width="2.4" stroke-linejoin="round"/>' +
         Object.keys(LI)
@@ -1593,13 +1162,13 @@
               a +
               '" cy="' +
               (y(V[Math.min(V.length - 1, Math.floor(j / 3))]) - 5).toFixed(1) +
-              '" r="3.4" fill="#ff8d78" stroke="#1c0d06" stroke-width="1.4"/>'
+              '" r="3.4" fill="#ff8d78" stroke="#0b0a1c" stroke-width="1.4"/>'
             );
           })
           .join('') +
         mo
           .filter((m, i) => i % Math.ceil(38 / (x(30) - x(0))) === 0) // une frise étroite nomme un mois sur deux
-          .map((m) => '<text x="' + bor(x(m[0]), 16, L - 16).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle">' + m[1] + '</text>')
+          .map((m) => '<text x="' + bor(x(m[0]), 24, L - 20).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle">' + m[1] + '</text>')
           .join('') +
         '</svg>'
     );
@@ -1659,7 +1228,7 @@
     }
   }
   function fiche() {
-    // l'île choisie, en une ligne qui s'ouvre
+    // l'enseigne choisie, en une ligne qui s'ouvre
     const z = $('tr-lu'),
       p = I.sel && PT().trouver(M(), I.sel);
     if (!p) {
@@ -1680,7 +1249,9 @@
             : TEMPS(p.effort) + (p.inconnu ? ' pour savoir combien' : ', ' + chances(p.cert));
     z.hidden = false;
     const h =
-      '<em>' +
+      '<em style="--c:' +
+      (NEON[p.groupe] || '#ffcf6a') +
+      '">' +
       NEO.svg(DESSIN[p.groupe] || DESSIN.aides, 24) +
       '</em><span><b>' +
       b.esc(p.nom) +
@@ -1706,12 +1277,10 @@
     if (id && !D.iles.some((q) => q.id === id)) id = null;
     I.sel = id === av && !(o && o.garder) ? null : id;
     I.zoom = 1;
-    I.az = 0;
-    I.el = 0;
     I.elan = 0;
     $('tr-tout').hidden = !I.sel;
     fiche();
-    if (I.sel) voguer(I.sel);
+    if (I.sel) marcher(I.sel);
     reveiller();
   }
   function attendre(j, o) {
@@ -1737,47 +1306,25 @@
 
   /* ---------- toucher ---------- */
   function sous(px, py) {
-    // l'île sous le doigt
-    if (!SC) {
-      const x = (px - plat.x0) / plat.k,
-        z = (py - plat.y0) / plat.k;
-      let m = null,
-        d0 = 1e9;
-      D.iles.forEach((q) => {
-        const d = Math.hypot(q.x - x, q.z - z) - q.r;
-        if (d < d0) {
-          d0 = d;
-          m = q;
-        }
-      });
-      return d0 < 1.6 ? m : null;
-    }
-    const d = SC.rayon(E, px, py),
-      o = E.oeil;
-    let t = Math.max(0, (o[1] - 15) / Math.max(0.05, -d[1]));
-    for (let k = 0; k < 160; k++) {
-      const x = o[0] + d[0] * t,
-        y = o[1] + d[1] * t,
-        z = o[2] + d[2] * t,
-        v = FE.lire(x, z),
-        q = v && D.iles[v.k];
-      if (q && v.d > 0 && y <= v.h * q.h + 0.05) return q;
-      if (y <= 0) {
-        if (q && v.d > -1.8) return q;
-        let m = null,
-          d0 = 2.2;
-        D.iles.forEach((i) => {
-          const e = Math.hypot(i.x - x, i.z - z) - i.r;
-          if (e < d0) {
-            d0 = e;
-            m = i;
-          }
-        });
-        return m;
+    // l'enseigne ou l'immeuble sous le doigt : le plus près de toi d'abord, avec un peu de marge pour les petits
+    const L = D.iles.filter((q) => q.bout > 0.5 && q.tete).sort((a, b) => MQ.pres(b.x, b.z) - MQ.pres(a.x, a.z));
+    let m = null,
+      d0 = 1e9;
+    for (const q of L) {
+      const [X, Y] = MQ.proj(q.x, q.tete, q.z),
+        r = E.cam.k * 3.3,
+        d = Math.hypot(px - X, py - (Y + r));
+      if (d < r + 3) return q;
+      const [x0, y0] = MQ.proj(q.x, 0, q.z),
+        l = q.l * E.cam.k * 1.3;
+      if (Math.abs(px - x0) < l && py > Y && py < y0 + l * 0.8) return q;
+      const e = Math.min(d - r, Math.hypot(px - x0, py - y0) - l);
+      if (e < d0) {
+        d0 = e;
+        m = q;
       }
-      t += Math.max(0.12, (y - (q && v.d > 0 ? v.h * q.h : 0)) * 0.35);
     }
-    return null;
+    return d0 < 14 ? m : null;
   }
   function gestes(z, f) {
     let d0 = null,
@@ -1790,7 +1337,7 @@
     z.addEventListener('pointerdown', (ev) => {
       if (ev.target.closest('button')) return;
       const [x, y] = pt(ev);
-      d0 = {x, y, az: I.az, el: I.el, px: x, pt: performance.now(), souris: ev.pointerType === 'mouse'};
+      d0 = {x, y, az: I.az, el: I.el, px: x, pt: NEO.heureDe(ev), souris: ev.pointerType === 'mouse'};
       mv = 0;
       I.elan = 0;
       if (d0.souris)
@@ -1803,23 +1350,23 @@
       (ev) => {
         const [x, y] = pt(ev);
         if (ev.pointerType === 'mouse' && !d0) {
-          I.px = x / I.L - 0.5;
           const b = ev.target.closest('.tr-nom'),
             q = b ? D.iles.find((i) => i.id === b.dataset.id) : sous(x, y);
           if ((q ? q.id : null) !== I.survol) {
             I.survol = q ? q.id : null;
             z.style.cursor = q ? 'pointer' : '';
+            reveiller();
           }
-          reveiller();
         }
         if (!d0 || pince) return;
         const dx = x - d0.x,
           dy = y - d0.y;
         if (!mv && Math.hypot(dx, dy) < 7) return;
         mv = 1;
-        I.az = bor(d0.az - (dx / I.L) * 1.7, -0.75, 0.75);
-        if (d0.souris) I.el = bor(d0.el + (dy / I.H) * 1.3, -0.5, 0.5);
-        const t = performance.now();
+        E.doigt = 1;
+        I.az = bor(d0.az - (dx / I.L) * 1.7, AZ - TOUR, AZ + TOUR);
+        if (d0.souris) I.el = bor(d0.el + (dy / I.H) * 1.3, -0.3, 0.6);
+        const t = NEO.heureDe(ev);
         if (t - d0.pt > 24) {
           d0.v = ((-(x - d0.px) / I.L) * 1.7) / ((t - d0.pt) / 1000);
           d0.px = x;
@@ -1832,9 +1379,11 @@
     const fin = (ev) => {
       const d = d0;
       d0 = null;
+      E.doigt = 0;
       if (!d || pince) return;
       if (mv) {
-        I.elan = NEO.reduit || performance.now() - d.pt > 80 ? 0 : bor(d.v || 0, -2.5, 2.5);
+        I.elan = NEO.reduit || NEO.heureDe(ev) - d.pt > 80 ? 0 : bor(d.v || 0, -2.5, 2.5);
+        reveiller();
         return;
       }
       if (ev.type === 'pointerup') {
@@ -1959,25 +1508,18 @@
   };
 
   /* ---------- la vie de la scène ---------- */
+  // Rien n'est redessiné tant que rien ne bouge. Pendant un geste, l'image s'allège si le téléphone peine ; elle redevient fine dès l'arrêt.
   function mesurer() {
     if (!el || !el.offsetWidth) return;
-    I.L = E.L = el.offsetWidth;
-    I.H = E.H = el.offsetHeight;
-    E.d = Math.min(devicePixelRatio || 1, I.L > 900 ? 1.5 : 2) * I.q;
-    const p = $('tr-pied');
-    el.style.setProperty('--tp', I.H - p.offsetTop + 'px');
+    I.L = el.offsetWidth;
+    I.H = el.offsetHeight;
+    E.d = Math.min(devicePixelRatio || 1, 2);
   }
   const actif = () => I.visible !== false && NEO.espace === 'gagner' && !document.hidden;
-  function peindre(ms, dt) {
-    E.T = NEO.reduit ? 20 : (ms / 1000) % 3600;
-    if (!D) return;
-    if (!E.oeil && SC) {
-      viser(true);
-      SC.camera(E);
-    }
-    peupler(dt || 0.016);
-    if (SC) SC.dessiner(E);
-    else peindrePlat();
+  function peindre() {
+    if (!E.P || !I.L || !D) return;
+    el.classList.toggle('tr-pres', !!I.sel || I.zoom > 1.3); // de près, la rue passe sous les textes : on les détache
+    dessiner();
     poserNoms();
   }
   function image(ms) {
@@ -1986,32 +1528,28 @@
       dernier = 0;
       return;
     }
-    const calme = performance.now() - I.touche;
-    if (dernier && calme > 9000 && !I.joue && I.film == null && ms - dernier < 40) {
-      boucle = requestAnimationFrame(image);
-      return;
-    }
     const duree = dernier ? (ms - dernier) / 1000 : 0,
       dt = duree ? Math.min(duree > 0.25 ? 0.25 : 0.1, duree) : 0.016;
     dernier = ms;
-    const b = avancer(dt);
-    peindre(ms, dt);
-    if (SC && (calme < 9000 || duree > 0.1) && I.film == null) {
-      if (dt > 0.03) lents += NEO.lenteur(duree, I.q <= 0.5);
+    const b = avancer(dt) || !!E.doigt;
+    if (duree) {
+      if (duree > 0.034) lents += NEO.lenteur(duree, I.q <= 0.5);
       else if (lents) lents -= 0.3;
-      if (lents > 16 && I.q > 0.5) {
-        I.q = Math.max(0.5, I.q * (duree > 0.25 ? 0.5 : 0.82));
+      if (lents > 8 && I.q > 0.5) {
+        I.q = Math.max(0.5, I.q * (duree > 0.25 ? 0.6 : 0.8));
         lents = 0;
-        mesurer();
       }
     }
-    if (NEO.reduit && !b) return;
-    if (!SC && !b && I.film == null) return;
-    boucle = requestAnimationFrame(image);
+    net = b ? 0 : 1;
+    peindre();
+    if (b) boucle = requestAnimationFrame(image);
+    else {
+      dernier = 0;
+      lents = 0;
+    }
   }
   function reveiller() {
-    I.touche = performance.now();
-    if (!boucle && actif() && D) boucle = requestAnimationFrame(image);
+    if (!boucle && actif() && D && MQ) boucle = requestAnimationFrame(image);
   }
 
   /* ---------- l'écran ---------- */
@@ -2019,21 +1557,24 @@
     el = n;
     el.className = 'x-heros tr-heros';
     el.innerHTML =
-      '<div class="x-ciel tr-ciel" id="tr-ciel" tabindex="0" role="group" aria-label="La carte : chaque île est une piste d\'argent. Flèches : île suivante. Entrée : ouvrir."><canvas id="tr-gl" aria-hidden="true"></canvas><div class="tr-noms" id="tr-noms"></div><button type="button" class="tr-or cache" id="tr-or" data-act="tr-or"></button></div><div class="x-tete tr-tete" id="tr-tete"><h1 class="n-etiq" id="tr-etiq"></h1><p class="x-grand n-m" id="tr-grand"></p><button type="button" class="x-sous tr-sous" data-act="tr-calcul"><span id="tr-sous"></span><small id="tr-petit"></small></button></div>' +
-      '<div class="tr-outils" id="tr-outils"><button type="button" class="n-rond" data-act="tr-lire" aria-label="Lire la carte">' +
-      NEO.svg('<path d="M3 6.500l6-2.500 6 2.500 6-2.500v13.500l-6 2.500-6-2.500-6 2.500zM9 4v13.500M15 6.500V20"/>', 22) +
-      '</button><button type="button" class="n-rond" data-act="tr-tout" id="tr-tout" aria-label="Voir toute la carte" hidden>' +
+      '<div class="x-ciel tr-ciel" id="tr-ciel" tabindex="0" role="group" aria-label="La rue : chaque enseigne est une piste d\'argent. Flèches : enseigne suivante. Entrée : ouvrir."><canvas id="tr-fond" aria-hidden="true"></canvas><canvas id="tr-rue" aria-hidden="true"></canvas><div class="tr-vie" id="tr-vie" aria-hidden="true"></div><div class="tr-noms" id="tr-noms"></div><button type="button" class="tr-or cache" id="tr-or" data-act="tr-or"></button></div><div class="x-tete tr-tete" id="tr-tete"><h1 class="n-etiq" id="tr-etiq"></h1><p class="x-grand n-m" id="tr-grand"></p><button type="button" class="x-sous tr-sous" data-act="tr-calcul"><span id="tr-sous"></span><small id="tr-petit"></small></button></div>' +
+      '<div class="tr-outils" id="tr-outils"><button type="button" class="n-rond" data-act="tr-lire" aria-label="Lire la rue">' +
+      NEO.svg('<path d="M9.2 9a3 3 0 115 2.300c-1.200 1-2.200 1.500-2.200 3.200M12 18.200v.1"/>', 22) +
+      '</button><button type="button" class="n-rond" data-act="tr-tout" id="tr-tout" aria-label="Voir toute la rue" hidden>' +
       NEO.svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', 22) +
       '</button></div>' +
-      '<button type="button" class="x-lu tr-lu" id="tr-lu" data-act="tr-ouvrir" hidden></button><div class="x-pied tr-pied" id="tr-pied"><div class="x-leg tr-puces" id="tr-puces" role="group" aria-label="Quelles îles montrer"></div><div class="tr-temps"><button type="button" class="r-jouer" id="tr-jouer" data-act="tr-jouer"></button><div class="tr-fil" id="tr-fil" tabindex="0" role="slider" aria-label="Le jour où tu commences" aria-valuemin="0" aria-valuemax="' +
+      '<button type="button" class="x-lu tr-lu" id="tr-lu" data-act="tr-ouvrir" hidden></button><div class="x-pied tr-pied" id="tr-pied"><div class="x-leg tr-puces" id="tr-puces" role="group" aria-label="Quelles enseignes montrer"></div><div class="tr-temps"><button type="button" class="r-jouer" id="tr-jouer" data-act="tr-jouer"></button><div class="tr-fil" id="tr-fil" tabindex="0" role="slider" aria-label="Le jour où tu commences" aria-valuemin="0" aria-valuemax="' +
       JMAX +
       '"><i class="tr-pouce" id="tr-pouce"></i></div></div></div>';
-    cv = $('tr-gl');
+    fond = $('tr-fond');
+    cv = $('tr-rue');
+    MQ = MA.creer(cv);
     gestes($('tr-ciel'), $('tr-fil'));
     if ('IntersectionObserver' in window)
       new IntersectionObserver(
         (L) => {
           I.visible = L[L.length - 1].isIntersecting;
+          el.classList.toggle('vi-dort', !I.visible);
           reveiller();
         },
         {rootMargin: '40px'}
@@ -2044,11 +1585,10 @@
     });
     if ('ResizeObserver' in window)
       new ResizeObserver(() => {
-        if (!el.offsetWidth) return;
-        const p = portrait();
         mesurer();
-        if (D && portrait() !== p) construire();
+        if (!I.L || !D) return;
         fil();
+        lumiere();
         viser(true);
         reveiller();
       }).observe(el);
@@ -2056,200 +1596,171 @@
       if (actif() && D) lumiere();
     }, 60000);
   }
-  function construire() {
-    // la feuille, son encre et ce qui est posé dessus ; refaite si l'écran change de sens ou si les îles changent
-    const pret = avant && avant.cle === cle() ? avant : null, // préparée pendant que tu lisais l'écran d'avant
-      g = pret ? pret.g : geometrie(portrait()),
-      d = pret ? pret.d : disposer(montrees(), g);
-    avant = null;
-    D = Object.assign(d, {g, mers: []});
-    E.port = g.port;
-    E.sombre = g.p ? 58 : 74;
-    TB.boussole = g.p ? [21, 36.5] : [35, 29];
-    TB.pieces = g.p ? [-21, 36.5] : [-34, 29];
-    TB.lanterne = g.p ? [20, -56] : [-65, 0];
-    TB.encrier = g.p ? [44, 0] : [-66, 26];
-    E.fen0 = g.p ? [-46, -50] : [-30, -50];
-    FE = pret ? pret.fe : window.TABLE.feuille(D.iles, g.W, g.H);
-    const poses = D.iles.map((q) => {
-      let r = q.r * 2.2,
-        v;
-      for (; r > 0.2; r -= 0.12) {
-        v = FE.lire(q.x + Math.sin(q.cote) * r, q.z + Math.cos(q.cote) * r);
-        if (v && D.iles[v.k] === q && v.d > Math.min(0.75, q.r * 0.24)) break;
-      }
-      const x = q.x + Math.sin(q.cote) * r,
-        z = q.z + Math.cos(q.cote) * r;
-      return [x, z, v ? v.h : 0, q.cote * 0.35 + 0.25];
-    });
-    const croix = D.iles.map((q) => {
-      const a = q.cote + 1.1;
-      let r = q.r * 0.62;
-      return [q.x + Math.sin(a) * r, q.z + Math.cos(a) * r];
-    });
-    DE = {poses, som: D.iles.map((q) => [q.sx, q.sz]), croix, pieces: pieces(), dessin: encrer(g, D)};
-    D.iles.forEach((q) => {
-      const l = limiteDe(q.p);
-      q.urg = q.p.active && l && B().diffDays(M().today, l) <= PT().URGENT;
-    });
-    NOMS = {};
-    $('tr-noms').innerHTML = '';
-    plat0 = null;
-    bateau = {x: g.port[0], z: g.port[1] - 2.6, a: Math.PI / 2, L: null, k: 1, vers: null};
-    SC = null;
-    try {
-      SC = window.TABLE.creer(cv, FE, DE.dessin);
-    } catch (e) {
-      console.warn(e.message);
-      SC = null;
-    }
-    if (!SC && cv.getContext && !cv.getContext('2d')) {
-      const c = cv.cloneNode();
-      cv.replaceWith(c);
-      cv = c;
-    }
-    el.classList.toggle('tr-plat', !SC);
-    E.oeil = null;
-    I.cle = cle();
-    const mi = PT().meilleure(M());
-    if (mi) voguer(mi.id);
-    if (I.sel && !D.iles.some((q) => q.id === I.sel)) I.sel = null;
-  }
-  let avant = null;
-  const cle = (p) =>
-    ((p === undefined ? portrait() : p) ? 'p' : 'l') +
+  let avant = null; // la rue, préparée pendant que tu lisais l'écran d'avant
+  const cle = () =>
     montrees()
       .map((p) => p.id + ':' + Math.round(p.gain) + ':' + p.effort)
       .sort()
       .join();
-  function pieces() {
-    // une pièce pour 10 € vraiment touchés, soixante au plus
-    const c = PT().compteur(M()),
-      n = Math.min(60, Math.ceil(c.total / 10)),
-      h = hasard(3),
-      L = [],
-      o = TB.pieces;
-    for (let i = 0; i < n; i++) {
-      const t = i % 7,
-        k = Math.floor(i / 7),
-        a = t * 1.05,
-        r = t ? 2.05 : 0;
-      L.push([o[0] + Math.cos(a) * r + (h() - 0.5) * 0.3, 0.03 + k * 0.235, o[1] + Math.sin(a) * r + (h() - 0.5) * 0.3, h() * 6, 0, 0]);
-    }
-    return L;
+  const presse = (p) => {
+    // combien de jours il reste avant une date limite proche ; rien si elle est loin
+    const l = limiteDe(p),
+      j = p.active && l ? B().diffDays(M().today, l) : 1e9;
+    return j <= PT().URGENT ? Math.max(0, j) + 1 : 0;
+  };
+  function construire() {
+    const k = cle();
+    D = avant && avant.cle === k ? avant.D : disposer(montrees());
+    avant = null;
+    D.iles.forEach((q) => {
+      q.urg = presse(q.p);
+    });
+    NOMS = {};
+    $('tr-noms').innerHTML = '';
+    marche = null;
+    I.cle = k;
+    const mi = PT().meilleure(M());
+    if (mi) marcher(mi.id);
+    if (I.sel && !D.iles.some((q) => q.id === I.sel)) I.sel = null;
   }
-  let polices = null;
+  // tout à sa place, sans glisser : au premier regard
+  function poses() {
+    E.vague = 1e9;
+    I.film = null;
+    cibles();
+    D.iles.forEach((q) => {
+      q.h = q.hc;
+      q.hv = 0;
+      q.pale = q.palec;
+      q.or = q.orc;
+      q.bout = 1;
+    });
+    if (marche) marche.k = 1;
+  }
   function entrer(Mo, T0, n) {
     const neuf = el !== n;
     if (neuf) monter(n);
     mesurer();
     if (!FILTRES[I.filtre]) I.filtre = 'toutes';
     if (!el.offsetWidth) return;
-    const o = $('tr-or'),
-      c = PT().compteur(Mo);
-    o.innerHTML = '<b>' + P0(c.total) + '</b> touchés';
-    const suite = () => {
-      if (!D || I.cle !== cle()) construire();
-      else {
-        D.iles.forEach((q) => {
-          const p = PT().trouver(M(), q.id);
-          if (p) {
-            q.p = p;
-            const l = limiteDe(p);
-            q.urg = p.active && l && B().diffDays(M().today, l) <= PT().URGENT;
-          }
-        });
-        DE.pieces = pieces();
-      }
-      lumiere();
-      cibles();
-      jouer(false);
-      puces();
-      fil();
-      lire();
-      viser(true);
-      if (premiere) {
-        premiere = false;
-        if (NEO.reduit || window.SANSFILM || !SC || NEO.filmVu('gagner')) {
-          E.encre = 118;
-          E.rou[0] = D.g.H * 1.3;
-          D.iles.forEach((q) => {
-            q.h = q.hc;
-            q.pale = q.palec;
-            q.or = q.orc;
-            q.br = q.brc;
-          });
-          bateau.k = 1;
-        } else {
-          I.film = 0;
-          E.rou[0] = 0;
-          E.encre = 0;
-          compter(0);
-          E.cam.dist = cible.dist * 1.22;
-          E.cam.el = Math.min(1.45, cible.el + 0.42);
+    $('tr-or').innerHTML = '<b>' + P0(PT().compteur(Mo).total) + '</b> touchés';
+    if (!D || I.cle !== cle()) {
+      construire();
+      if (!premiere) poses();
+    } else
+      D.iles.forEach((q) => {
+        const p = PT().trouver(M(), q.id);
+        if (p) {
+          q.p = p;
+          q.urg = presse(p);
         }
-      }
-      reveiller();
-      if (neuf && NEO.surDefil) NEO.surDefil();
-    };
-    if (!polices && document.fonts && document.fonts.load) {
-      polices = Promise.race([
-        Promise.all([document.fonts.load('italic 20px Cartes'), document.fonts.load('20px Cartes')]),
-        new Promise((r) => setTimeout(r, 900))
-      ]).catch(() => 0);
-      polices.then(suite);
-      $('tr-etiq').textContent = 'La carte au trésor';
-    } else suite();
+      });
+    lumiere();
+    cibles();
+    jouer(false);
+    puces();
+    fil();
+    lire();
+    viser(true);
+    if (premiere) {
+      premiere = false;
+      if (NEO.reduit || window.SANSFILM || NEO.filmVu('gagner')) poses();
+      else film();
+    }
+    // les noms ont été mesurés avec une police de secours : on les remesure quand la vraie arrive
+    if (document.fonts && document.fonts.ready)
+      document.fonts.ready.then(() => {
+        Object.values(NOMS).forEach((q) => {
+          q.t = null;
+          q.l = q.n.offsetWidth;
+          q.h = q.n.offsetHeight;
+        });
+        reveiller();
+      });
+    reveiller();
+    if (neuf && NEO.surDefil) NEO.surDefil();
+  }
+  function film() {
+    // la première fois, la rue s'allume : du plus rapide au plus long
+    I.film = 0;
+    E.vague = -1;
+    D.iles.forEach((q) => {
+      q.h = q.hv = q.bout = 0;
+    });
+    if (marche) marche.k = 0;
+    compter(0);
+    viser(true);
+    E.cam.k = cible.k * 1.12;
   }
   entrer.tient = true;
   NEO.ENTREES.gagner = entrer;
   NEO.avances.push([
-    'la carte au trésor',
+    'la rue des gains',
     function* (M0) {
-      if (D || !window.TABLE) return;
-      const p = innerWidth < innerHeight * 0.95,
-        g = geometrie(p),
-        d = disposer(montrees(), g);
+      if (D) return;
+      const d = disposer(montrees()),
+        k = cle();
       yield;
-      const fe = yield* window.TABLE.sculpter(d.iles, g.W, g.H);
-      if (!D && NEO.M === M0) avant = {cle: cle(p), g, d, fe};
-      if (polices || !document.fonts || !document.fonts.load) return;
-      const F = Promise.all([document.fonts.load('italic 20px Cartes'), document.fonts.load('20px Cartes')]).catch(() => 0);
-      yield F;
-      polices = polices || F;
+      const A = window.ASTRES,
+        hs = soir(A ? A.soleil(Date.now(), GWADA[0], GWADA[1]).el : -6);
+      yield* MA.preparer(V2.couleurs(hs, null));
+      if (!D && NEO.M === M0) avant = {cle: k, D: d};
     },
     3
   ]);
-  NEO.COUVRE.gagner = () => true; // la table va jusqu'en bas de la page : la mer se repose
 
   /* ---------- les fiches ---------- */
   function ficheLire() {
-    const L = [
-      ['La hauteur', "Ce que la piste rapporte en un an, en commençant aujourd'hui. Chaque courbe de niveau vaut 50 €, la grasse 250 €."],
-      ['La distance', "Le temps qu'elle te demande. Les anneaux pointillés marquent 5, 15, 30 minutes et une heure."],
-      [
-        'La brume',
-        "Le doute. Plus elle est épaisse, moins c'est sûr. Elle se lève quand tu choisis l'île, et la fiche dit exactement ce qui n'est pas sûr."
-      ],
-      [
-        'La croix rouge',
-        "La piste qui rapporte le plus par minute parmi celles que tu peux commencer aujourd'hui. Le bateau et la boussole y vont."
-      ],
-      [
-        'Les îles qui coulent',
-        'Glisse la date en bas : une prime périmée disparaît, une économie mensuelle rapetisse à chaque mois perdu.'
-      ],
-      [
-        'Les îles hachurées',
-        "Personne ne connaît encore le montant : il faut poser la question. Dès que tu notes la réponse, l'île prend sa vraie hauteur."
-      ],
-      ["Les pièces d'or", "L'argent vraiment arrivé : une pièce pour 10 € vus sur ton compte ou notés par toi."]
-    ];
+    const q = (k) =>
+        '<span class="tr-q" style="--c:' + NEON[k] + '">' + NEO.svg(DESSIN[k], 22) + B().esc(PT().GROUPES[k] || '') + '</span>',
+      t = (c, x) => '<span class="tr-q" style="--c:' + c + '"><i></i>' + x + '</span>',
+      L = [
+        ['La hauteur', "Ce que la piste rapporte en un an, en commençant aujourd'hui. Un étage au-dessus de la boutique vaut 100 €."],
+        [
+          "L'enseigne",
+          "La part allumée de l'anneau est ta chance de réussir : un anneau plein est sûr, une moitié d'anneau veut dire une chance sur deux. La même part des fenêtres est allumée."
+        ],
+        [
+          'La distance',
+          "Plus tu t'éloignes de chez toi, plus la piste demande de temps. Le bord du trottoir le dit aussi.",
+          '<span class="tr-qs">' +
+            t(TEMPO[0][1], '5 min ou moins') +
+            t(TEMPO[1][1], '15 min ou moins') +
+            t(TEMPO[2][1], '30 min ou moins') +
+            t(TEMPO[3][1], 'plus long') +
+            '</span>'
+        ],
+        [
+          'La couleur',
+          "De qui vient l'argent.",
+          '<span class="tr-qs">' +
+            ORDRE.filter((k) => D.iles.some((i) => i.p.groupe === k))
+              .map(q)
+              .join('') +
+            '</span>'
+        ],
+        [
+          'Le chemin en or',
+          "Il part de chez toi et mène à la piste qui rapporte le plus par minute parmi celles que tu peux commencer aujourd'hui. Touche une autre enseigne : tu y vas."
+        ],
+        [
+          "Les enseignes qui s'éteignent",
+          'Glisse la date en bas : une prime périmée ferme sa boutique, une économie mensuelle rapetisse à chaque mois perdu.'
+        ],
+        [
+          'Les échafaudages',
+          "Personne ne connaît encore le montant : il faut poser la question. Dès que tu notes la réponse, l'immeuble prend sa vraie hauteur."
+        ],
+        [
+          "L'or devant ta porte",
+          "L'argent vraiment arrivé : un lingot pour 10 € vus sur ton compte ou notés par toi. L'immeuble qui l'a payé devient doré."
+        ]
+      ];
     NEO.feuille({
       id: 'tr-lire',
       classe: 'fp-fiche',
-      titre: 'Lire la carte',
-      html: '<dl class="tr-dl">' + L.map((x) => '<dt>' + x[0] + '</dt><dd>' + NEO.texte(x[1]) + '</dd>').join('') + '</dl>'
+      titre: 'Lire la rue',
+      html: '<dl class="tr-dl">' + L.map((x) => '<dt>' + x[0] + '</dt><dd>' + NEO.texte(x[1]) + (x[2] || '') + '</dd>').join('') + '</dl>'
     });
   }
   function ficheCalcul() {
@@ -2261,7 +1772,7 @@
       classe: 'fp-fiche',
       titre: "<span>D'où sortent " + P0(t.a) + '</span>',
       html:
-        "<p class=\"n-note\">Pour chaque île : le gain d'ici un an, multiplié par sa chance de réussir. La somme n'est pas une promesse : c'est ce qu'on touche en moyenne quand on tente tout.</p>" +
+        "<p class=\"n-note\">Pour chaque enseigne : le gain d'ici un an, multiplié par sa chance de réussir. La somme n'est pas une promesse : c'est ce qu'on touche en moyenne quand on tente tout.</p>" +
         L.map((p) =>
           NEO.ligne('<b>' + b.esc(p.nom) + '</b>', P0(p.attendu), {
             sous: NEO.texte(PT().calcul(M(), p)),
@@ -2346,23 +1857,14 @@
   });
   NEO.tresor = {
     une: (t) => {
+      // une image du film, à la seconde demandée
       premiere = false;
-      I.film = 0;
-      E.rou[0] = 0;
-      E.encre = 0;
-      D.iles.forEach((q) => {
-        q.h = q.hv = q.br = 0;
-      });
-      bateau.k = bateau.s = 0;
-      viser(true);
-      for (let k = 0; k * 0.02 < t; k++) {
-        E.T += 0.02;
-        avancer(0.02);
-        peupler(0.02);
-      }
       cancelAnimationFrame(boucle);
+      film();
+      for (let k = 0; k * 0.02 < t; k++) avancer(0.02);
+      net = 1;
+      peindre();
       boucle = 1;
-      peindre(E.T * 1000, 0.02);
     },
     choisir,
     attendre,
@@ -2378,8 +1880,10 @@
       } else f();
     },
     etat: I,
-    scene: () => ({E, D, FE, SC, bateau, DE}),
+    scene: () => ({E, D, MQ, marche}),
+    sous,
     DESSIN,
+    NEON,
     TEMPS,
     chances,
     limiteDe,
@@ -2393,6 +1897,16 @@
     },
     rafraichir: () => {
       if (el && NEO.M) entrer(NEO.M, NEO.T, el);
+    },
+    image: () => {
+      // la rue à cette date, tout de suite et sans glisser
+      if (I.joue) jouer(false);
+      lire();
+      lumiere();
+      poses();
+      viser(true);
+      net = 1;
+      peindre();
     }
   };
 })();

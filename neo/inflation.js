@@ -518,7 +518,7 @@
       ', Guadeloupe le ' +
       b.fj(D.X.zones.D971.maj) +
       '), relus par ton robot le ' +
-      b.fj(D.X.lu_le.slice(0, 10)) +
+      b.fj(window.MESURES ? window.MESURES.jourLu(D.X.lu_le) : D.X.lu_le.slice(0, 10)) +
       '.</p>';
   }
   function fichePoste(cat) {

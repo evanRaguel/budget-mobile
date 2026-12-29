@@ -243,7 +243,7 @@
       '" stroke="#b2e4fa" stroke-opacity=".3" vector-effect="non-scaling-stroke"/>' +
       '<path d="M' +
       a.join('L') +
-      '" fill="none" stroke="#9db6c6" stroke-width="1.4" vector-effect="non-scaling-stroke"/><path d="M' +
+      '" fill="none" stroke="#b4b0c6" stroke-width="1.4" vector-effect="non-scaling-stroke"/><path d="M' +
       t.join('L') +
       '" fill="none" stroke="' +
       c +
@@ -251,7 +251,7 @@
     );
   }
   const legende =
-    '<p class="au-leg"><span><i style="background:#9db6c6"></i>Toi</span><span><i style="background:#ffd36a"></i>L\'autre toi</span></p>';
+    '<p class="au-leg"><span><i style="background:#b4b0c6"></i>Toi</span><span><i style="background:#ffd36a"></i>L\'autre toi</span></p>';
 
   /* ---------- 4. des règles toutes prêtes ---------- */
   let props = null;
@@ -366,7 +366,8 @@
         ? {f: {ents: [{t: 'cat', v: L, nom: 'Tes abonnements'}]}, su: 'pour tes abonnements (' + L.map(e).join(', ') + ')'}
         : {rate: 'abonnements'};
     }
-    const c = C.comprendre('combien j ai ' + (recu ? 'recu ' : 'depense ') + (s.trim() + (borne || '')).trim());
+    // « tel » : un filtre à lire, pas une question posée ; aucune tournure toute faite ne doit la prendre
+    const c = C.comprendre('combien j ai ' + (recu ? 'recu ' : 'depense ') + (s.trim() + (borne || '')).trim(), null, {tel: 1});
     const dit = c && (c.ents.length || c.mots.length || c.min != null || c.max != null || c.wd || c.type || c.enLigne || c.prix != null);
     if (!dit) return {rate: s.trim()};
     const f = {
@@ -404,7 +405,7 @@
     return q.rate ? {rate: q.rate} : {t: 'plafond', max: o.m, u: o.u === 'semaine' ? 'semaine' : undefined, f: q.f, su: q.su};
   }
   function lireRentree(o) {
-    // « 100 € de plus par mois », « 1 000 € par mois », « 500 € en mars », « sans l'aide de ma mère »
+    // « 100 € de plus par mois », « 1 000 € par mois », « 500 € en mars », « sans l'aide de mes parents »
     if (o.neg) {
       const mere = / (?:ma mere|maman) /.test(o.s),
         q = cible(
@@ -928,7 +929,7 @@
     g.lineWidth = 1;
     for (let v = 0; v < S.y[1]; v += pas) {
       const y = Math.round(Y(v)) + 0.5;
-      g.strokeStyle = v ? 'rgba(178,228,250,.10)' : 'rgba(178,228,250,.42)';
+      g.strokeStyle = v ? 'rgba(222,217,244,.10)' : 'rgba(222,217,244,.42)';
       g.beginPath();
       g.moveTo(v ? 0 : 20, y);
       g.lineTo(S.W, y);
@@ -941,9 +942,9 @@
         x = X(k),
         z = J.findIndex((j) => j.iso === a + 1 + '-01-01'),
         w = X(z < 0 ? S.n - 1 : z) - x;
-      g.fillStyle = 'rgba(169,198,214,.5)';
+      g.fillStyle = 'rgba(195,190,214,.5)';
       g.fillRect(x, S.H - G.b, 1, 7);
-      g.fillStyle = '#a9c6d6';
+      g.fillStyle = '#c3bed6';
       if (w > 44) g.fillText(String(a), x + w / 2, S.H - 8);
     }
   }
@@ -955,8 +956,8 @@
     g.textAlign = 'left';
     g.lineJoin = 'round';
     g.lineWidth = 5;
-    g.strokeStyle = 'rgba(5,24,41,.92)';
-    g.fillStyle = '#c3d9e4';
+    g.strokeStyle = 'rgba(12,10,29,.92)';
+    g.fillStyle = '#d7d3e4';
     g.fillText('0', 7, Math.round(Y(0)) + 5);
     for (let v = pas; v < S.y[1]; v += pas) {
       const y = Math.round(Y(v)) - 6;
@@ -1047,7 +1048,7 @@
     g.lineJoin = 'round';
     g.lineCap = 'round';
     g.lineWidth = 1.5;
-    g.strokeStyle = '#9db6c6';
+    g.strokeStyle = '#b4b0c6';
     g.beginPath();
     chemin(g, Q.A, 0, fin, true);
     g.stroke();
@@ -1070,7 +1071,7 @@
       g.stroke();
     }
     [
-      [Q.A[k], '#cfe0ea'],
+      [Q.A[k], '#dedbe9'],
       [V[k], moins ? '#ff8d78' : '#ffd36a']
     ].forEach(([c, coul]) => {
       g.beginPath();
@@ -1078,7 +1079,7 @@
       g.fillStyle = coul;
       g.fill();
       g.lineWidth = 2;
-      g.strokeStyle = '#04182b';
+      g.strokeStyle = '#0b0a1c';
       g.stroke();
     });
     chiffrer(g);
@@ -1166,7 +1167,7 @@
       (der ? "Aujourd'hui" : maj(jourDe(k))) +
       '</b><span>' +
       (der && S.k == null ? '' : PC(S.x.T[k] - Q.A[k], {signe: 1})) +
-      '</span></p><p class="au-d"><span><i style="background:#9db6c6"></i>Toi ' +
+      '</span></p><p class="au-d"><span><i style="background:#b4b0c6"></i>Toi ' +
       PC(Q.A[k]) +
       '</span><span><i style="background:' +
       (S.x.gain < 0 ? '#ff8d78' : '#ffd36a') +

@@ -221,9 +221,10 @@
           ' : ' +
           (part >= 1
             ? 'tout est parti, et ' + P(der.sorti - der.v, {rond: 1}) + " de plus venus d'ailleurs"
-            : '<b>' + Math.round(part * 100) + ' %</b> partis') +
-          ' en ' +
-          b.plural(jd, 'jour') +
+            : part < 0.005
+              ? "rien n'est encore parti"
+              : '<b>' + Math.round(part * 100) + ' %</b> partis') +
+          (part < 0.005 ? '' : jd > 0 ? ' en ' + b.plural(jd, 'jour') : ' le jour même') +
           '. '
         : '') +
       (der.demi != null ? 'La moitié était partie ' + (der.demi === 0 ? 'le jour même' : 'en ' + b.plural(der.demi, 'jour')) + '.' : '') +
@@ -255,12 +256,12 @@
         .reverse()
         .map((s) =>
           NEO.ligne('Paye du ' + b.fj(s.date), P(s.v), {
-            puce: s === der ? '#ffd36a' : '#5d8aa6',
+            puce: s === der ? '#ffd36a' : '#877fa6',
             sous:
               s.demi == null
                 ? "La moitié n'est pas encore partie"
                 : 'La moitié partie ' + (s.demi === 0 ? 'le jour même' : 'en ' + b.plural(s.demi, 'jour')),
-            dsous: Math.round((1 - s.C[s.C.length - 1]) * 100) + ' % partis',
+            dsous: ((x) => (x ? x + ' % partis' : 'encore entière'))(Math.round((1 - s.C[s.C.length - 1]) * 100)),
             act: 'y-paye',
             data: ' data-j="' + s.j + '"'
           })

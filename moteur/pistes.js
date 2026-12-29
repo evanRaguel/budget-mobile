@@ -1,5 +1,5 @@
 'use strict';
-/* Les pistes d'argent : une seule lecture de ta veille pour toute la page (carte au trésor, plan d'attaque, veille classée, vigie, réponses de l'agent).
+/* Les pistes d'argent : une seule lecture de ta veille pour toute la page (rue des gains, plan d'attaque, veille classée, vigie, réponses de l'agent).
    Une piste = un gain possible, une chance que ça marche, un temps à y passer, des étapes datées, une preuve et un doute.
    Rien n'est inventé ici : chaque nombre vient d'une fiche de veille vérifiée et datée, ou de tes opérations. */
 (function () {
@@ -364,9 +364,10 @@
       P = [];
     if (q.poste === 'salaire')
       mois.forEach((m) => {
-        const s = M.stat[m],
+        // la paye de ce mois-là : deux payes le même mois, dont une en avance, ne font pas une augmentation
+        const v = b.payesPour(M, [m]).tot,
           r = ((M.profil || {}).revenus || []).find((x) => String(x.du) <= m && m <= String(x.au || '9999'));
-        if (s && s.salaire && r && s.salaire - b.n(r.net) > 5) P.push({m, v: b.r2(s.salaire - b.n(r.net))});
+        if (v && r && v - b.n(r.net) > 5) P.push({m, v: b.r2(v - b.n(r.net))});
       });
     else if (q.poste && b.n(q.avant) > 0)
       mois.forEach((m) => {

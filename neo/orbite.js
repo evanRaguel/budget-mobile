@@ -462,7 +462,7 @@
     g.addColorStop(0, '#ffffff');
     g.addColorStop(0.22, s.coul);
     g.addColorStop(0.62, s.coul);
-    g.addColorStop(1, '#03131f');
+    g.addColorStop(1, '#090714');
     c.fillStyle = g;
     c.beginPath();
     c.arc(p.x, p.y, t, 0, 7);
@@ -505,7 +505,7 @@
     c.fill();
     places.forEach((p) => {
       c.lineWidth = 1;
-      c.strokeStyle = 'rgba(150,205,235,.17)';
+      c.strokeStyle = 'rgba(200,193,230,.17)';
       anneau(p, 0, Math.PI * 2);
       c.stroke(); // l'orbite, puis la traîne depuis le dernier prélèvement
       for (let i = 0; i < 12; i++) {
@@ -791,7 +791,7 @@
         ? '<h3>Éteints</h3>' +
           F.map((s) =>
             NEO.ligne(NEO.texte(s.nom), P(s.total, {rond: 1}), {
-              puce: '#5d7688',
+              puce: '#756f8c',
               act: 'o-fiche',
               data: ' data-k="' + s.k + '"',
               sous: e(maj(b.deM(s.L[0].date.slice(0, 7)))) + ' à ' + e(moisA(s.L[s.L.length - 1].date)) + ', ' + prixVu(s),

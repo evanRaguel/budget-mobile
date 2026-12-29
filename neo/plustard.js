@@ -37,11 +37,18 @@
     JOURS = 'lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche',
     // une fête : c'est d'ici là qu'on achète
     FETES = [
+      [/ (?:a |pour |au |avant |d ici |le )*(?:le )?reveillon de noel /, (y) => y + '-12-24', "d'ici le réveillon"],
       [/ (?:a |pour |au |avant |d ici )*(?:la )?noel /, (y) => y + '-12-25', "d'ici Noël"],
       [
-        / (?:a |pour |au |avant |d ici |le )*(?:le )?(?:nouvel an|jour de l an|reveillon|31 decembre|saint sylvestre) /,
+        / (?:a |pour |au |avant |d ici |le )*(?:le )?(?:reveillon (?:du (?:nouvel an|jour de l an|31(?: decembre)?)|de l an|de la (?:saint|st) sylvestre)|nouvel an|jour de l an|31 decembre|saint sylvestre) /,
         (y) => y + '-12-31',
         "d'ici le Nouvel An"
+      ],
+      // « le réveillon » tout court : celui de Noël jusqu'au 24 décembre, puis l'autre
+      [
+        / (?:a |pour |au |avant |d ici |le )*(?:le )?reveillon /,
+        (y) => y + (M().today.slice(5) > '12-24' ? '-12-31' : '-12-24'),
+        "d'ici le réveillon"
       ],
       [/ (?:a |pour |avant |d ici )*(?:la )?(?:saint|st) valentin /, (y) => y + '-02-14', "d'ici la Saint-Valentin"],
       [/ (?:a |pour |avant |d ici )*paques /, (y) => iso(B().paques(+y)), "d'ici Pâques"],
@@ -522,7 +529,7 @@
       ops: [],
       due: X.verdict === 'oui' ? [] : X.apres ? b.obligations(m, S.jour(X.t), b.addDays(X.paye, -1)).filter((y) => y.montant > 0) : F.list,
       ligne: [NEO.T.auj, NEO.T.idx(X.paye)],
-      act: ['Voir si je le prends', 'achat', ' data-v="' + v + '" data-n="' + nom + '" data-q="' + X.periode + '"'],
+      act: ["Voir si je peux me l'acheter", 'achat', ' data-v="' + v + '" data-n="' + nom + '" data-q="' + X.periode + '"'],
       suites: suites(c, X),
       n: m.ops.length,
       prevu: true
@@ -702,8 +709,8 @@
           ', en mettant ' +
           P0(pl.s) +
           ' de côté par jour.</b> ' +
-          (quoi ? maj(quoi) + P(v) + ' : ' : '') +
-          'tu dépenserais ' +
+          (quoi ? maj(quoi) + P(v) + ' : tu' : 'Tu') +
+          ' dépenserais ' +
           P(b.r2(pl.pj - pl.s)) +
           ' par jour au lieu de ' +
           P(pl.pj) +

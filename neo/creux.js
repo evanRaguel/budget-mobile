@@ -14,18 +14,20 @@
   // le creux d'un futur, jusqu'à un mois donné (rien : jusqu'au bout)
   function lire(f, jusque) {
     const c = NEO.futurs.calcul(f);
-    return B().creux(c.mois, c.V, jusque, B().nextM(NEO.M.cur));
+    return B().creux(c.mois, c.V, jusque, B().nextM(NEO.M.cur), B().partIci(NEO.M));
   }
   const defaut = () => NEO.futurs.liste()[0];
-  // la somme entre dès le mois prochain, même si ce futur compte déjà un gain qui commence plus tard
+  // la somme entre dès le mois prochain, même si ce futur compte déjà un gain qui commence plus tard ;
+  // quand la paye de ce mois-ci est encore à venir, elle commence aujourd'hui, au prorata des jours qui restent
   const plusDe = (f, v) => {
-    const du = B().nextM(NEO.M.cur);
-    return {
-      S:
+    const du = B().nextM(NEO.M.cur),
+      ici = B().partIci(NEO.M),
+      cur = NEO.M.cur,
+      S =
         f.S.extra && f.S.extraDu > du
           ? Object.assign({}, f.S, {plus: (f.S.plus || []).concat([{du, au: null, v}])})
-          : Object.assign({}, f.S, {extra: (f.S.extra || 0) + v})
-    };
+          : Object.assign({}, f.S, {extra: (f.S.extra || 0) + v});
+    return {S: ici ? Object.assign(S, {plus: (S.plus || []).concat([{v: B().r2(v * ici), du: cur, au: cur, avant: 1}])}) : S};
   };
 
   // d'aujourd'hui au point le plus bas : chaque somme, et le total retombe sur le chiffre affiché
@@ -114,8 +116,8 @@
       AVEC +
       '"><span><b>Avec ' +
       P0(C.plus) +
-      ' de plus par mois</b><small>La plus petite somme ronde qui efface le creux, dès le mois ' +
-      b.deM(c.mois[0]) +
+      ' de plus par mois</b><small>La plus petite somme ronde qui efface le creux, dès ' +
+      (b.partIci(NEO.M) ? "aujourd'hui" : 'le mois ' + b.deM(b.nextM(NEO.M.cur))) +
       '</small></span><i></i></button><h3>Où trouver ces ' +
       P0(C.plus) +
       '</h3>' +
@@ -145,7 +147,7 @@
       NEO.ligne('<b>Fin ' + b.fml(C.m) + '</b>', '<b>' + P0(t.fin) + '</b>') +
       '</div><p class="n-note">Ce chemin ne compte pas les frais que ta banque prend quand tu es sous zéro : en vrai, le creux serait un peu plus profond. Il ne compte pas non plus d\'imprévu.</p>' +
       '<div class="d-boutons">' +
-      (vu ? '<button type="button" class="d-bt fort" data-act="cr-ile">Le voir sur ton île</button>' : '') +
+      (vu ? '<button type="button" class="d-bt fort" data-act="cr-ile">Le voir dans ta ville</button>' : '') +
       '<button type="button" class="d-bt' +
       (vu ? '' : ' fort') +
       '" data-act="cr-pistes">Toutes mes pistes</button></div>'
@@ -207,7 +209,7 @@
       const {f, C} = X;
       NEO.fermer(() => {
         const id = AVEC ? NEO.futurs.accueillir({nom: B().n(C.plus) + NB + '€ de plus par mois', S: plusDe(f, C.plus).S}) : f.id;
-        if (NEO.ile && NEO.ile.montrer) NEO.ile.montrer(id, C.i + 1);
+        if (NEO.ville34 && NEO.ville34.montrer) NEO.ville34.montrer(id, C.i + 1);
       });
     }
   });

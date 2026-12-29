@@ -14,7 +14,7 @@
     bor = (v, a, b) => Math.max(a, Math.min(b, v)),
     mixe = (a, b, f) => a + (b - a) * f;
   const SO = NEO.SOURCES,
-    GRIS = '#a9b2b7',
+    GRIS = '#b1b0b8',
     DUREE = 520;
   const Z = {
     g: [],
@@ -359,10 +359,11 @@
       ctx.fill();
     });
     ctx.globalAlpha = 1;
-    if (!NEO.reduit || bouge) Z.raf = requestAnimationFrame(image);
+    if ((!NEO.reduit && performance.now() - Z.eveil < 20000) || bouge) Z.raf = requestAnimationFrame(image);
     else Z.der = 0;
   }
   function reveiller() {
+    Z.eveil = performance.now();
     if (!Z.raf && Z.vu && !document.hidden) {
       Z.der = 0;
       Z.raf = requestAnimationFrame(image);

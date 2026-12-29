@@ -1,5 +1,5 @@
 'use strict';
-/* Le levier salaire : tu pousses le levier d'un transmetteur d'ordres de navire, le salaire d'embauche change, et la mer de 2034 monte.
+/* Le levier salaire : tu tournes la manette en laiton d'un vieil ascenseur, le salaire d'embauche change, et ta ville de 2034 monte.
    La courbe est celle de tout le site (B.simuler) : même hypothèse, mêmes dates, un seul chiffre bouge. */
 (function () {
   const NEO = window.NEO,
@@ -56,10 +56,9 @@
     brutAn = (v) => A().brutAn(v),
     parEuro = () => B().r2((fin(HI) - fin(LO)) / (HI - LO));
   const atteint = (s, v) => {
-      const i = s.m.findIndex((m, k) => m >= s.hire && s.A[k] >= v);
-      return i < 0 ? null : s.m[i];
-    },
-    ordre = (v) => (v < 1950 ? 'Avant lente' : v < 2300 ? 'Avant demi' : 'Avant toute');
+    const i = s.m.findIndex((m, k) => m >= s.hire && s.A[k] >= v);
+    return i < 0 ? null : s.m[i];
+  };
   function reperes() {
     // les salaires qui comptent, avec d'où ils viennent
     const dix = (brut) => Math.round(A().netVerse(brut * 12) / 10) * 10,
@@ -155,9 +154,9 @@
       });
     };
     [
-      [LO, 1950, 'LENTE'],
-      [1950, 2300, 'DEMI'],
-      [2300, HI, 'TOUTE']
+      [LO, 1950, 'BAS'],
+      [1950, 2300, 'MILIEU'],
+      [2300, HI, 'TOIT']
     ].forEach((s, i) => {
       const a = angle(s[0]),
         z = angle(s[1]);
@@ -195,8 +194,8 @@
   function lumiere(E) {
     const hs = window.ASTRES ? window.ASTRES.soleil(Date.now(), 16.25, -61.55).el : 40,
       n = bor((4 - hs) / 11, 0, 1),
-      c = window.MER
-        ? window.MER.teintes(hs)
+      c = window.MATIERES
+        ? window.MATIERES.teintes(hs)
         : [
             [0.2, 0.45, 0.78],
             [0.72, 0.86, 0.95],
@@ -208,7 +207,7 @@
     E.lampe = [1.02 + 0.1 * n, 0.95 - 0.2 * n, 0.84 - 0.42 * n];
   }
 
-  /* ---------- le transmetteur ---------- */
+  /* ---------- la manette ---------- */
   function monter(z) {
     const cv = z.querySelector('#lv-gl'),
       w = Math.round(cv.clientWidth),
@@ -218,7 +217,7 @@
     cv.width = cv.height = Math.round(w * d);
     G.face = cadran();
     try {
-      G.t = window.TELEGRAPHE ? window.TELEGRAPHE.creer(cv, G.face) : null;
+      G.t = window.MANETTE ? window.MANETTE.creer(cv, G.face) : null;
     } catch (e) {
       G.t = null;
     }
@@ -294,7 +293,7 @@
       G.passe = 99;
     }
     prise();
-    mer();
+    ville();
     if (bouge || (G.t && G.passe < (NEO.reduit || G.lent ? 4 : G.t.PASSES))) RAF = requestAnimationFrame(image);
   }
   function lancer() {
@@ -305,7 +304,7 @@
     const p = $('lv-prise');
     if (!p || !G) return;
     const q = G.t
-      ? window.TELEGRAPHE.projeter(G.E, [Math.sin(G.a) * 1.46, Math.cos(G.a) * 1.46, 0.155], G.w, G.w)
+      ? window.MANETTE.projeter(G.E, [Math.sin(G.a) * 1.46, Math.cos(G.a) * 1.46, 0.155], G.w, G.w)
       : [G.w / 2 + (Math.sin(G.a) * 1.46 * G.w) / 3.5, G.w * 0.53 - (Math.cos(G.a) * 1.46 * G.w) / 3.5];
     p.style.transform = 'translate(' + q[0].toFixed(1) + 'px,' + q[1].toFixed(1) + 'px)';
   }
@@ -368,11 +367,16 @@
     c.restore();
   }
 
-  /* ---------- la mer de 2034 ---------- */
+  /* ---------- ta ville de 2034 : une tour par mois, sa hauteur est ton argent ce mois-là ---------- */
   const X = (i, n, W) => 6 + ((W - 12) * i) / (n - 1),
-    Yv = (v, H) => H - 24 - ((H - 40) * bor(v, -4000, HAUT)) / HAUT;
-  function mer() {
-    const cv = $('lv-eau');
+    Yv = (v, H) => H - 24 - ((H - 40) * bor(v, -4000, HAUT)) / HAUT,
+    // toujours les mêmes fenêtres allumées au même endroit
+    grain = (n) => {
+      const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
+  function ville() {
+    const cv = $('lv-toile');
     if (!cv || !L) return;
     const W = cv.clientWidth,
       H = cv.clientHeight,
@@ -387,40 +391,55 @@
     const s = serie(LO + (G ? (G.a + AM) / 2 / AM : 0) * (HI - LO)),
       r = serie(hypo(), B().n(base().hausse)),
       n = s.A.length,
-      t = NEO.reduit ? 0 : performance.now() / 1000,
-      on = (i) => 1.6 * Math.sin(i * 0.55 + t * 1.3) + 1.1 * Math.sin(i * 0.23 - t * 0.9),
-      y = s.A.map((v, i) => Yv(v, H) + on(i));
+      rue = Yv(0, H),
+      pas = (W - 12) / (n - 1),
+      l = Math.max(1.6, pas - (pas > 5 ? 1.4 : 0.9)),
+      k = mois == null ? n - 1 : mois,
+      y = s.A.map((v) => Yv(v, H));
     c.font = '500 14px ' + (getComputedStyle(cv).fontFamily || 'sans-serif');
     c.textBaseline = 'middle';
     for (let v = 20000; v <= 100000; v += 20000) {
       const q = Math.round(Yv(v, H)) + 0.5;
-      c.strokeStyle = 'rgba(255,222,170,.15)';
+      c.strokeStyle = 'rgba(222,217,244,.16)';
       c.lineWidth = 1;
       c.beginPath();
       c.moveTo(0, q);
       c.lineTo(W, q);
       c.stroke();
-      c.fillStyle = '#d5c3a5';
+      c.fillStyle = '#cecadc';
       if (!document.documentElement.classList.contains('n-discret')) c.fillText(B().eur0(v), 4, q - 10);
     }
-    const g = c.createLinearGradient(0, Yv(HAUT, H), 0, H);
-    g.addColorStop(0, '#4fe3e0');
-    g.addColorStop(0.45, '#1892b4');
-    g.addColorStop(1, '#07344f');
+    // les tours : un seul tracé par couleur
+    const g = c.createLinearGradient(0, Yv(HAUT * 0.75, H), 0, rue);
+    g.addColorStop(0, '#a99bff');
+    g.addColorStop(0.55, '#6f5fd6');
+    g.addColorStop(1, '#3f3390');
+    const tour = (i) => c.rect(X(i, n, W) - l / 2, Math.min(y[i], rue - 1), l, Math.max(1, Math.abs(rue - y[i])));
     c.fillStyle = g;
     c.beginPath();
-    c.moveTo(X(0, n, W) - 6, H);
-    y.forEach((q, i) => c.lineTo(i ? (i === n - 1 ? W : X(i, n, W)) : 0, q));
-    c.lineTo(W, H);
+    y.forEach((q, i) => q <= rue && i !== k && tour(i));
     c.fill();
-    c.strokeStyle = 'rgba(225,255,252,.92)';
-    c.lineWidth = 2;
+    // les fenêtres allumées
+    c.fillStyle = 'rgba(255,222,160,.62)';
     c.beginPath();
-    y.forEach((q, i) => (i ? c.lineTo(i === n - 1 ? W : X(i, n, W), q) : c.moveTo(0, q)));
-    c.stroke();
-    c.save();
-    c.clip();
-    c.restore();
+    y.forEach((q, i) => {
+      for (let f = 0, h = q + 4; h < rue - 3; h += 7, f++)
+        if (grain(i * 57 + f) > 0.52) c.rect(X(i, n, W) - Math.min(1.1, l * 0.3), h, Math.min(2.2, l * 0.6), 2.4);
+    });
+    c.fill();
+    // sous zéro : le sous-sol
+    c.fillStyle = '#ff8d78';
+    c.beginPath();
+    y.forEach((q, i) => q > rue && c.rect(X(i, n, W) - l / 2, rue, l, Math.max(2, q - rue)));
+    c.fill();
+    // la tour du mois regardé
+    c.fillStyle = '#ffc766';
+    c.beginPath();
+    c.rect(X(k, n, W) - Math.max(l, 3) / 2, Math.min(y[k], rue - 1), Math.max(l, 3), Math.max(1, Math.abs(rue - y[k])));
+    c.fill();
+    c.fillStyle = 'rgba(222,217,244,.75)';
+    c.fillRect(0, rue, W, 1.4);
+    // l'hypothèse de la page
     c.strokeStyle = '#ffd36a';
     c.lineWidth = 2;
     c.setLineDash([5, 5]);
@@ -441,34 +460,15 @@
       c.textAlign = 'center';
       c.fillText('embauche', x, H * 0.52 - 11);
     }
-    c.fillStyle = '#e9f7fb';
+    c.fillStyle = '#ebe8f7';
     c.textAlign = 'center';
-    const pas = W < 420 ? 2 : 1;
+    const saut = W < 420 ? 2 : 1;
     s.m.forEach((m, i) => {
-      if (m.slice(5) === '01' && (+m.slice(0, 4) - 2027) % pas === 0) c.fillText(m.slice(0, 4), Math.max(20, X(i, n, W)), H - 10);
+      if (m.slice(5) === '01' && (+m.slice(0, 4) - 2027) % saut === 0) c.fillText(m.slice(0, 4), Math.max(20, X(i, n, W)), H - 10);
     });
     c.textAlign = 'left';
-    const k = mois == null ? n - 1 : mois,
-      b = $('lv-bateau'),
-      xb = bor(X(k, n, W), 20, W - 20),
-      p = Math.atan2(y[Math.min(n - 1, k + 3)] - y[Math.max(0, k - 3)], X(6, n, W) - X(0, n, W));
-    if (b)
-      b.style.transform =
-        'translate(' + xb.toFixed(1) + 'px,' + y[k].toFixed(1) + 'px) rotate(' + (bor(p, -0.5, 0.3) * 0.7).toFixed(3) + 'rad)';
-  }
-  let HOULE = 0;
-  function houle() {
-    clearInterval(HOULE);
-    HOULE = 0;
-    if (NEO.reduit) return;
-    HOULE = setInterval(() => {
-      if (!$('lv-eau')) {
-        clearInterval(HOULE);
-        HOULE = 0;
-        return;
-      }
-      if (G && G.vu && !RAF && !document.hidden) mer();
-    }, 50);
+    const b = $('lv-tete');
+    if (b) b.style.transform = 'translate(' + bor(X(k, n, W), 9, W - 9).toFixed(1) + 'px,' + Math.min(y[k], rue).toFixed(1) + 'px)';
   }
 
   /* ---------- ce qui se lit ---------- */
@@ -506,7 +506,7 @@
     const k = mois == null ? n - 1 : mois,
       m = s.m[k],
       q = b.r2(s.A[k] - r.A[k]),
-      zm = $('lv-mer'),
+      zm = $('lv-ville'),
       txt = b.fml(m).replace(/^./, (c) => c.toUpperCase());
     $('lv-mois').innerHTML =
       '<b>' + txt + '</b><span>' + P0(s.A[k]) + (Math.abs(q) >= 0.5 ? ' <small>' + sig(q) + P0(Math.abs(q)) + '</small>' : '') + '</span>';
@@ -593,11 +593,9 @@
       '</div></div>' +
       '<div class="lv-b"><p class="lv-fin"><b id="lv-fin"></b><span>sur ton compte fin 2034<em id="lv-ec"></em></span></p>' +
       creux() +
-      '<div class="lv-mer" id="lv-mer" tabindex="0" role="slider" aria-label="Le mois regardé" aria-valuemin="0" aria-valuemax="' +
+      '<div class="lv-ville" id="lv-ville" tabindex="0" role="slider" aria-label="Le mois regardé" aria-valuemin="0" aria-valuemax="' +
       (L.A.length - 1) +
-      '"><canvas id="lv-eau"></canvas><i class="lv-bateau" id="lv-bateau">' +
-      NEO.svg('<path d="M3 16h18l-3 4H6zM12 3v11M12 4c4 1 6 5 6 9h-6zM11 6c-3 2-5 4-5 7h5z" fill="currentColor"/>', 32) +
-      '</i></div><p class="lv-mois" id="lv-mois" aria-live="polite"></p><p class="at-cle"><span><i class="lv-k1"></i>avec ton levier</span><span><i class="lv-k2"></i>l\'hypothèse de ta page</span></p></div>' +
+      '"><canvas id="lv-toile"></canvas><i class="lv-tete" id="lv-tete"></i></div><p class="lv-mois" id="lv-mois" aria-live="polite"></p><p class="at-cle"><span><i class="lv-k1"></i>avec ton levier</span><span><i class="lv-k2"></i>l\'hypothèse de ta page</span></p></div>' +
       '<div class="lv-c"><h3>Quand chaque palier est atteint</h3><ul class="lv-av" id="lv-avance"></ul></div><div class="lv-d"><h3>Ton train de vie une fois embauché</h3><p class="n-note">Le vrai piège n\'est pas le salaire, c\'est ce qui augmente avec lui.</p><div class="w-duree at-t" role="group" aria-label="Hausse des dépenses de tous les jours">' +
       VI.map(
         (x) =>
@@ -641,20 +639,19 @@
   }
   function apres(s) {
     const z = s.querySelector('#lv-cad'),
-      m = s.querySelector('#lv-mer');
+      m = s.querySelector('#lv-ville');
     if (!z) return;
     cancelAnimationFrame(RAF);
     RAF = 0;
     monter(z);
     dire();
-    houle();
     let pris = false,
       av = 0;
     const ou = (ev) => {
       const r = G.cv.getBoundingClientRect(),
         x = ev.clientX - r.left,
         y = ev.clientY - r.top,
-        q = G.t ? window.TELEGRAPHE.viser(G.E, x, y, r.width, r.height) : [x - r.width / 2, r.height * 0.53 - y],
+        q = G.t ? window.MANETTE.viser(G.E, x, y, r.width, r.height) : [x - r.width / 2, r.height * 0.53 - y],
         t = Math.atan2(q[0], q[1]);
       return LO + ((HI - LO) * ((Math.abs(t) > AM ? (av > 0 ? AM : -AM) : t) + AM)) / 2 / AM;
     };
@@ -699,7 +696,7 @@
       if (k !== mois) {
         mois = k;
         dire();
-        mer();
+        ville();
       }
     };
     let pm = false;
@@ -729,7 +726,7 @@
       ev.stopPropagation();
       mois = v;
       dire();
-      mer();
+      ville();
     });
     if (OBS) OBS.disconnect();
     if (window.IntersectionObserver) {
@@ -760,7 +757,7 @@
         x.setAttribute('aria-pressed', o);
       });
       dire();
-      mer();
+      ville();
     }
   });
   window.addEventListener('resize', () => {
@@ -775,9 +772,9 @@
       }
       G.passe = 0;
       lancer();
-      mer();
+      ville();
     }, 160);
   });
   NEO.module('gagner', {id: 'levier', ordre: 20, large: true, haut: 900, rendre, apres});
-  NEO.levier = {regler, serie, fin, etat: () => ({net: NET, vie: VIE, mois, G}), reperes, atteint, brutAn, parEuro, ordre};
+  NEO.levier = {regler, serie, fin, etat: () => ({net: NET, vie: VIE, mois, G}), reperes, atteint, brutAn, parEuro};
 })();

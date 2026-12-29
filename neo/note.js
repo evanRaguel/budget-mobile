@@ -366,7 +366,7 @@
       F.slice(0, 5)
         .map((x) =>
           NEO.ligne('Le ' + dit(x.p.date), x.v == null ? 'en cours' : P0(x.v), {
-            puce: x.v == null ? '#9db6c6' : x.v >= x.p.lo && x.v <= x.p.hi ? '#46f0d2' : '#ff8d78',
+            puce: x.v == null ? '#b4b0c6' : x.v >= x.p.lo && x.v <= x.p.hi ? '#46f0d2' : '#ff8d78',
             sous: 'annoncé : ' + entre(x.p.lo, x.p.hi)
           })
         )

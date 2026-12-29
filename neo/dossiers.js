@@ -126,7 +126,7 @@
     'p4-dates': (M, c) => combien(dans(c, '.row, .op'), 'date'),
     'p6-agenda': (M, c) => lu(c, /(\d+ dates) sur les/),
     'p6-deux': (M) => (window.BUDGET_PLUS_API.REG.get('deux', null) ? '' : 'à remplir'),
-    // Mon cap
+    // Mes objectifs
     cap: (M, c) => lu(c, /Jours d'avance (\d+ jours?)/, (m) => m[1] + " d'avance"),
     plan: (M, c) => lu(c, /([\d ]+€ par mois) de vie courante/),
     simu: () => 'à essayer',

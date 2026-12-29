@@ -11,13 +11,13 @@
     esc = (s) => B().esc(s),
     P = (v, o) => NEO.prix(v, o),
     bor = (v, a, b) => Math.max(a, Math.min(b, v));
-  const BLEUS = ['#1b466c', '#2a6a9b', '#4596cd', '#86caff', '#e9f6ff'],
+  const BLEUS = ['#3e3871', '#645aae', '#9286c6', '#86caff', '#e9f6ff'],
     ORS = ['#55441c', '#86702f', '#bd993e', '#ffd36a', '#fff3d4'];
-  const SOLDES = ['#ff8d78', '#a4574c', '#36566d', '#4596cd', '#b5ddff'],
+  const SOLDES = ['#ff8d78', '#a4574c', '#504890', '#9286c6', '#b5ddff'],
     PALIERS = [-200, 0, 100, 500];
   const d2 = (x) => String(x).padStart(2, '0');
-  const RIEN = 'rgba(150,208,236,.10)',
-    AVENIR = 'rgba(150,208,236,.035)',
+  const RIEN = 'rgba(202,196,231,.10)',
+    AVENIR = 'rgba(202,196,231,.035)',
     NOMBRES = [
       'Zéro',
       'Un an',
@@ -221,12 +221,12 @@
     c.textBaseline = 'alphabetic';
     c.textAlign = 'left';
     c.font = '700 15px Instrument,' + pol;
-    c.fillStyle = '#f4fafc';
+    c.fillStyle = '#f9f9fc';
     G.ans.forEach((a, k) => {
       const p = place(Math.max(a.de, G.j0));
       c.fillText(a.an, G.x0 + k * (7 * s + G.vide), p[1] - 8);
     });
-    c.strokeStyle = 'rgba(214,240,255,.42)';
+    c.strokeStyle = 'rgba(237,234,249,.42)';
     c.lineWidth = 1;
     c.beginPath();
     G.ans.forEach((a) => {
@@ -245,7 +245,7 @@
     });
     c.stroke();
     c.font = '600 14px Instrument,' + pol;
-    c.fillStyle = '#a9c6d6';
+    c.fillStyle = '#c3bed6';
     c.textAlign = 'right';
     const a = G.ans[Math.min(1, G.ans.length - 1)];
     e.MOIS.forEach((nom, m) => {
@@ -254,7 +254,7 @@
     });
     if (G.ligne0 < 0) c.fillText(e.MOIS[11].replace('.', ''), G.x0 - 7, G.haut + s * 1.4);
     c.fillStyle = '#ffd36a';
-    c.strokeStyle = '#04182b';
+    c.strokeStyle = '#0b0a1c';
     c.lineWidth = 1.25;
     NEO.base(NEO.M).L.forEach((x) => {
       if (x.k !== 'revenu' || !/^(Revenus|Salaire)$/.test(x.cat)) return;
@@ -272,7 +272,7 @@
       const x = p[0] + 1.5,
         y = p[1] + s - 3; // tes repères de vie : un fanion planté dans le carreau
       c.lineCap = 'round';
-      c.strokeStyle = '#04182b';
+      c.strokeStyle = '#0b0a1c';
       c.lineWidth = 4;
       c.beginPath();
       c.moveTo(x, y);
@@ -285,7 +285,7 @@
       c.lineTo(x, y - 20);
       c.stroke();
       c.fillStyle = '#46f0d2';
-      c.strokeStyle = '#04182b';
+      c.strokeStyle = '#0b0a1c';
       c.lineWidth = 1.25;
       c.beginPath();
       c.moveTo(x, y - 21);
@@ -298,7 +298,7 @@
     if (P0) {
       const ja = Math.max(G.j0, H.num(P0.a)),
         jb = Math.min(G.j1, H.num(P0.b));
-      c.fillStyle = 'rgba(5,26,44,.70)';
+      c.fillStyle = 'rgba(14,12,33,.70)';
       if (jb >= ja && !(ja <= G.j0 && jb >= G.j1)) {
         G.J.forEach((d) => {
           if (d.j >= ja && d.j <= jb) return;
@@ -351,7 +351,7 @@
       ctx.clearRect(0, 0, cv.width, cv.height);
       ctx.drawImage(G.niv, 0, 0);
       ctx.restore();
-      ctx.strokeStyle = 'rgba(200,244,255,' + (0.55 * (1 - k)).toFixed(3) + ')';
+      ctx.strokeStyle = 'rgba(237,234,249,' + (0.55 * (1 - k)).toFixed(3) + ')';
       ctx.lineWidth = 2.5 * G.d;
       ctx.beginPath();
       ctx.arc(x, y, R, 0, 7);

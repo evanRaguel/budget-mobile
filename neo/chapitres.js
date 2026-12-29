@@ -233,7 +233,7 @@
       g.closePath();
       const f = g.createLinearGradient(0, 24, 0, y0);
       f.addColorStop(0, on ? '#46f0d2' : 'rgba(124,196,255,.75)');
-      f.addColorStop(1, on ? 'rgba(70,240,210,.45)' : 'rgba(124,196,255,.25)');
+      f.addColorStop(1, on ? 'rgba(70,240,210,.45)' : 'rgba(192,183,234,.25)');
       g.save();
       g.clip();
       g.fillStyle = f;
@@ -247,7 +247,7 @@
         g.fillRect(x0 - 0.5, 20, 1, h - 20);
       }
       if (x1 - x0 > 15 || on) {
-        g.fillStyle = on ? '#46f0d2' : '#cfe3ee';
+        g.fillStyle = on ? '#46f0d2' : '#e1deed';
         g.font = '700 14px Instrument, system-ui, sans-serif';
         g.textAlign = 'center';
         g.fillText(String(k + 1), bor((x0 + x1) / 2, 7, l - 7), 14);

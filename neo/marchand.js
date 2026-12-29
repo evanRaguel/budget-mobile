@@ -437,7 +437,7 @@
           x.toFixed(1) +
           ' 0V' +
           HT +
-          '" stroke="rgba(178,228,250,.2)"/><text x="' +
+          '" stroke="rgba(222,217,244,.2)"/><text x="' +
           (x + 5).toFixed(1) +
           '" y="' +
           (HT + 18) +
@@ -445,13 +445,13 @@
           y +
           '</text>';
     }
-    s += '<path d="M0 ' + HT + 'H' + W + '" stroke="rgba(178,228,250,.3)"/>';
+    s += '<path d="M0 ' + HT + 'H' + W + '" stroke="rgba(222,217,244,.3)"/>';
     if (O.paliers && O.paliers.length) {
       let d = '';
       L.forEach((x, k) => {
         d += (k ? 'H' : 'M') + Q[k][0].toFixed(1) + (k ? 'V' : ' ') + Q[k][1].toFixed(1);
       });
-      s += '<path d="' + d + '" fill="none" stroke="#4d93c4" stroke-width="2"/>';
+      s += '<path d="' + d + '" fill="none" stroke="#9085bf" stroke-width="2"/>';
     } else
       s +=
         '<path d="M0 ' + Y(O.panier).toFixed(1) + 'H' + W + '" stroke="#ffd98a" stroke-width="1.5" stroke-dasharray="4 4" opacity=".8"/>';
@@ -594,8 +594,14 @@
       b = B(),
       auj = H.num(NEO.M.today);
     $('m-nb').textContent =
-      (q ? (L.length ? b.plural(L.length, 'trouvée') : "Aucune enseigne ne s'appelle comme ça") : b.plural(L.length, 'enseigne')) +
-      (F.actif() ? ' dans ta sélection' : '') +
+      (q
+        ? L.length
+          ? b.plural(L.length, 'trouvée')
+          : "Aucune enseigne ne s'appelle comme ça"
+        : F.recu()
+          ? L.length + (L.length > 1 ? " enseignes ou personnes t'ont versé de l'argent" : " enseigne ou personne t'a versé de l'argent")
+          : b.plural(L.length, 'enseigne')) +
+      (F.actif() && (q || !F.recu()) ? ' dans ta sélection' : '') +
       '.';
     $('m-liste').innerHTML = L.slice(0, nb)
       .map(

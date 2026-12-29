@@ -122,7 +122,7 @@
   );
   const PAYE = /\b(?:(?:ma|mon|la|le) (?:paye|paie|salaire|virement de salaire)|(?:etre|suis|serais?|etais) paye|me paye\w*)\b/,
     RETARD =
-      /\b(?:en retard|du retard|plus tard|pas a l heure|pas a temps|pas a la bonne date|(?:arrive|arrivait|arrivera|tombe|tombait|tombera|vient|venait|est|etait|soit) (?:toujours |encore )?(?:pas|jamais)|est (?:repoussee?|decalee?|retardee?)|tarde\w*)\b/;
+      /\b(?:en retard|du retard|de retard|plus tard|(?:arriv|tomb|vien)\w* que (?:le|dans|la semaine)|pas a l heure|pas a temps|pas a la bonne date|(?:arrive|arrivait|arrivera|tombe|tombait|tombera|vient|venait|est|etait|soit) (?:toujours |encore )?(?:pas|jamais)|est (?:repoussee?|decalee?|retardee?)|tarde\w*)\b/;
   const MALADE =
       /\b(?:(?:suis|serais|etais|tombe|tombais|tomber|etre) (?:\w+ )?malade|(?:en|un|mon|d|l|les?|des) arrets?(?: de travail| maladie)?|arrets? (?:maladie|de travail)|(?:conge|jours?) maladie|(?:j ai|si j ai|avoir) (?:le covid|la grippe|une gastro|une operation)|hospitalis\w*)\b/,
     TRAVAIL = /\baccident (?:du|de|au) (?:travail|trajet|boulot|taf)\b/,
@@ -217,6 +217,12 @@
     if (VAGUE.test(t)) return /dette/.test(x || '') ? {tous: 'dettes'} : {tous: 'tout'};
     const D = E.aPayer(t);
     return D && (D.L || D.paye || D.fini) ? {W: t} : null;
+  }
+  // « ma paye a 3 jours de retard », « ma paye n'arrive que le 10 février » : le nombre de jours après la date où je l'attends
+  function tard(h) {
+    const m = M(),
+      p = C.periodes(' ' + h + ' ', m, true).P.find((x) => x.a === x.b && x.a > (m.payJour || m.payDate));
+    return p ? B().diffDays(m.payJour || m.payDate, p.a) : jours(h);
   }
   function jours(t) {
     const m = t.match(/(\d+) (jours?|semaines?|mois)/),
@@ -385,10 +391,11 @@
     // la paye d'abord : « si ma paye n'arrive pas » n'est pas une facture
     if (
       ((PAYE.test(' ' + h + ' ') && RETARD.test(h)) || (IMPAYE_MOI.test(h) && /\b(?:pas|plus|jamais|rien|doit|retard)\b/.test(h))) &&
-      !/\b(?:impot|combien|quand)\b/.test(n)
+      !/\b(?:impot|combien|quand)\b/.test(n) &&
+      !(NEO.etsi && NEO.etsi.sansPaye(s0))
     )
       // dite sans « si » alors que je ne l'attends pas encore : quand elle doit tomber, pas ce qui se passerait
-      return hyp || M().payAttendue || M().payPerdue ? fait('retard', {n: jours(h) || 7, dit: jours(h) ? 1 : 0}) : vers({q}, 'paye', {s0});
+      return hyp || M().payAttendue || M().payPerdue ? fait('retard', {n: tard(h) || 7, dit: tard(h) ? 1 : 0}) : vers({q}, 'paye', {s0});
     if (TELEPHONE.test(h) && CASSE.test(h) && !/\b(?:achet\w*|prix|combien|numero)\b/.test(n))
       return fait('mobile', {vol: /\b(?:vole|volee|pique|perdu|perds|perte)\b/.test(h) ? 1 : 0});
     if (TRAVAIL.test(h)) return fait('travail');
@@ -534,7 +541,8 @@
       const d = /\bnoel\b/.test(h)
           ? M().today.slice(0, 4) + '-12-25'
           : /\b(?:nouvel an|reveillon)\b/.test(h)
-            ? M().today.slice(0, 4) + '-12-31'
+            ? M().today.slice(0, 4) +
+              (/\breveillon\b/.test(h) && !/\bnouvel an\b/.test(h) && M().today.slice(5) <= '12-24' ? '-12-24' : '-12-31')
             : null,
         k = d ? B().diffDays(M().today, d) + 1 : 0;
       return fait('jeune', {n: k > 0 && k < 31 ? k : jours(h) || (/\b(?:paye|paie|fin du mois)\b/.test(h) ? 0 : 7)});
@@ -1101,8 +1109,9 @@
   function sansPaye(n) {
     const b = B(),
       m = M(),
-      p = m.payJour || m.payDate,
-      d = b.ouvreDes(b.addDays(p, n)),
+      p = m.payAttendue ? m.payPrevue : m.payDate, // le jour où elle devait tomber, même s'il est déjà passé
+      prevu = b.ouvreDes(b.addDays(p, n)),
+      d = prevu > m.today ? prevu : b.ouvreDes(b.addDays(m.today, n)),
       L = b.obligations(m, m.today, d).filter((y) => y.montant > 0),
       reste = b.r2(m.solde - b.sum(L, (y) => y.montant)),
       jours = Math.max(1, b.diffDays(m.today, d) + (m.vieux ? m.sansNouvelles : 0));
@@ -1897,7 +1906,19 @@
         suites: O.suites(c, 'attend', 'jour'),
         n: 1
       };
-    const {i, o} = D.L.slice().sort((y, z) => y.i - z.i)[0],
+    // « ma facture de téléphone » : l'opérateur, puis ce qui porte le même mot (l'assurance du téléphone) se dit à part
+    const nomme1 = qui(D.L[0].o),
+      autres = D.L.filter((y) => qui(y.o) !== nomme1),
+      {i, o} = D.L.filter((y) => qui(y.o) === nomme1).sort((y, z) => y.i - z.i)[0],
+      aussi = autres.length
+        ? 'Sous le même mot, je vois aussi ' +
+          e(qui(autres[0].o)) +
+          ' : ' +
+          PX(Math.abs(autres[0].o.montant)) +
+          ' ' +
+          le(T.date(autres[0].i)) +
+          '.'
+        : '',
       d = T.date(i),
       v = Math.abs(o.montant),
       note = 'Tu viens de la payer ? Touche la ligne en dessous : tu me dis comment, et je recalcule tout.';
@@ -2002,7 +2023,7 @@
               : der
                 ? ' Le dernier : ' + P(-der.montant) + ' ' + le(der.date) + '.'
                 : ''),
-      notes: [der && !ceMois ? '' : note],
+      notes: [der && !ceMois ? '' : note, aussi],
       due: lignes(D),
       ops: L.slice().reverse(),
       opsVu: 3,

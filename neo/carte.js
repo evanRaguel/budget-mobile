@@ -16,7 +16,7 @@
     mixe = (a, b, f) => a + (b - a) * f,
     doux = (t) => t * t * (3 - 2 * t);
   const pas = (a, b, v) => doux(bor((v - a) / (b - a), 0, 1));
-  const COUL = ['#3dacff', '#46f0d2', '#ffd36a', '#8f66ef', '#ff8a72', '#a9b2b7'];
+  const COUL = ['#3dacff', '#46f0d2', '#ffd36a', '#8f66ef', '#ff8a72', '#b1b0b8'];
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
   const S = {vu: false, T: 0, L: 390, H: 560, d: 2, j: null, cam: null, vol: null, jeu: null, sel: -1, al: 0, lent: 0, proche: 0};
   const K = {}; // l'œil : tout ce qui sert à projeter, recalculé à chaque image
@@ -560,7 +560,7 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
       if (i) c.lineTo(s[0], s[1]);
       else c.moveTo(s[0], s[1]);
     }
-    c.fillStyle = '#062238';
+    c.fillStyle = '#161333';
     c.fill();
     c.strokeStyle = 'rgba(120,210,245,.5)';
     c.lineWidth = 1.5;
@@ -586,11 +586,11 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     if (S.cam.d > 0.5 || !A) trace(window.TERRE, 1, 'rgba(120,205,240,.75)', 1);
     else {
       trace(A.cote, A.p, 'rgba(120,205,240,.8)', 1.2);
-      trace(A.bords, A.p, 'rgba(120,180,210,.35)', 1);
+      trace(A.bords, A.p, 'rgba(175,167,209,.35)', 1);
     }
     if (Z && S.cam.d < 0.09) {
       trace(Z.cote, Z.p, 'rgba(130,220,250,.9)', 1.4);
-      trace(Z.bords, Z.p, 'rgba(120,180,210,.28)', 1);
+      trace(Z.bords, Z.p, 'rgba(175,167,209,.28)', 1);
     }
     c.globalCompositeOperation = 'lighter';
     const k2 = tampon;
@@ -646,7 +646,7 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     if (jeu)
       D.vols.forEach((v) => {
         if (D.sej[v.k].ja <= S.j)
-          arc(c, v.a, v.z, v.w, 'rgba(170,226,255,' + ((D.sej[v.k].ja > S.j - 60 ? 0.5 : 0.16) * pl).toFixed(2) + ')', 1.4, 0, 1);
+          arc(c, v.a, v.z, v.w, 'rgba(220,214,244,' + ((D.sej[v.k].ja > S.j - 60 ? 0.5 : 0.16) * pl).toFixed(2) + ')', 1.4, 0, 1);
       });
     else
       D.arcs.forEach((v) =>
@@ -655,7 +655,7 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
           v.a,
           v.z,
           v.w,
-          'rgba(170,226,255,' + (bor(0.18 + 0.08 * v.n, 0, 0.6) * pl).toFixed(2) + ')',
+          'rgba(220,214,244,' + (bor(0.18 + 0.08 * v.n, 0, 0.6) * pl).toFixed(2) + ')',
           (0.9 + 0.35 * v.n) * mixe(0.6, 1, pl),
           0,
           1
@@ -677,7 +677,7 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
         const g = c.createRadialGradient(s[0], s[1], 0, s[0], s[1], 11);
         g.addColorStop(0, 'rgba(255,255,255,.95)');
         g.addColorStop(0.3, 'rgba(190,238,255,.55)');
-        g.addColorStop(1, 'rgba(120,215,255,0)');
+        g.addColorStop(1, 'rgba(206,199,239,0)');
         c.fillStyle = g;
         c.beginPath();
         c.arc(s[0], s[1], 11, 0, 7);
@@ -982,14 +982,18 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     } else {
       const n = D.L.filter((l) => !allumees || allumees.has(l.x.i)).length,
         v = D.villes.filter((w) => w.L.some((x) => !allumees || allumees.has(x.i))).length;
-      g.textContent = B().plural(v, 'ville');
-      t.innerHTML =
-        B().n(n).toLocaleString('fr-FR') +
-        (n > 1 ? ' paiements' : ' paiement') +
-        ' sur place' +
-        (F.actif() ? ' dans ta sélection' : '') +
-        '<br>' +
-        (F.actif() ? '' : D.sej.length + ' séjours, ' + (Math.round(D.km / 1000) * 1000).toLocaleString('fr-FR') + ' km entre eux');
+      // un virement reçu n'a pas d'adresse : la carte le dit, au lieu de compter 0 ville et 0 paiement
+      g.textContent = F.recu() && !n ? 'Sans lieu' : B().plural(v, 'ville');
+      if (F.recu() && !n)
+        t.innerHTML = "Un virement reçu n'a pas d'adresse.<br>Plus bas : ce que tu as reçu à chaque endroit où tu vivais.";
+      else
+        t.innerHTML =
+          B().n(n).toLocaleString('fr-FR') +
+          (n > 1 ? ' paiements' : ' paiement') +
+          ' sur place' +
+          (F.actif() ? ' dans ta sélection' : '') +
+          '<br>' +
+          (F.actif() ? '' : D.sej.length + ' séjours, ' + (Math.round(D.km / 1000) * 1000).toLocaleString('fr-FR') + ' km entre eux');
     }
   }
   function placerTete() {
@@ -1034,6 +1038,11 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
       dernier = 0;
       return;
     }
+    if (NEO.enDefil()) {
+      dernier = 0;
+      raf = requestAnimationFrame(image);
+      return;
+    }
     const calme = performance.now() - reveil;
     if (dernier && calme > 2500 && !bouge() && t - dernier < 45) {
       raf = requestAnimationFrame(image);
@@ -1065,7 +1074,7 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     traits();
     placerNoms();
     if (NEO.reduit && !bouge()) return;
-    if (calme > 45000 && !bouge()) return;
+    if (calme > 20000 && !bouge()) return;
     raf = requestAnimationFrame(image);
   }
   function reveiller() {
@@ -1297,7 +1306,9 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
       mx = Math.max(0.01, ...R.filter((r) => r.z.jours >= 10).map((r) => r.j)),
       su = window.CERVEAU.sujet(F.etat(), F.recu());
     $('t-zones').innerHTML =
-      '<h3>Ce que chaque endroit t\'a coûté par jour</h3><p class="n-note">' +
+      '<h3>' +
+      (F.recu() ? 'Ce que tu as reçu par jour, endroit par endroit' : "Ce que chaque endroit t'a coûté par jour") +
+      '</h3><p class="n-note">' +
       (F.recu() ? 'Ce que tu as reçu' : su ? 'Tes dépenses ' + su : 'Tout ce que tu as dépensé') +
       ' pendant tes séjours, divisé par les jours passés là' +
       (F.recu() ? '' : ". C'est plus que les montants écrits sur la carte : eux ne comptent que ce que tu as payé sur place") +

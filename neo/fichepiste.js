@@ -479,7 +479,7 @@
       '<div class="fp-fin">' +
       horizon(p) +
       '<div class="fp-bts">' +
-      bt('fp-voir', 'Voir sur la carte', {id: p.id}) +
+      bt('fp-voir', 'Voir dans la rue', {id: p.id}) +
       (p.statut === 'coulee' || p.vu ? '' : bt('fp-ecarter', p.etat.stop ? 'La reprendre' : 'Écarter cette piste', {id: p.id})) +
       '</div></div>';
     return h;
@@ -497,7 +497,9 @@
       classe: 'fp-fiche',
       epingle: {k: 'piste', v: p.id},
       entete:
-        '<h2><em>' +
+        '<h2><em style="--c:' +
+        (TR().NEON[p.groupe] || '#ffcf6a') +
+        '">' +
         svg(TR().DESSIN[p.groupe] || TR().DESSIN.aides, 22) +
         '</em><span>' +
         esc(p.nom) +
@@ -597,7 +599,9 @@
     const t = c.parentNode.querySelector('header h2');
     if (t)
       t.innerHTML =
-        '<em>' +
+        '<em style="--c:' +
+        (TR().NEON[p.groupe] || '#ffcf6a') +
+        '">' +
         svg(TR().DESSIN[p.groupe] || TR().DESSIN.aides, 22) +
         '</em><span>' +
         esc(p.nom) +
@@ -748,7 +752,7 @@
       });
       redessiner();
       majPistes();
-      B().toast(stop ? "Écartée. Elle reste en bas de la liste si tu changes d'avis." : 'De retour sur la carte.');
+      B().toast(stop ? "Écartée. Elle reste en bas de la liste si tu changes d'avis." : 'De retour dans la rue.');
     }
   });
   Object.assign(NEO, {

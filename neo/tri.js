@@ -12,8 +12,8 @@
     IN = 'À identifier';
   const MONO = 'Menlo,Consolas,"DejaVu Sans Mono",monospace',
     PAP = '#f7f2e6',
-    ENC = '#1c2631',
-    PALE = '#59626d';
+    ENC = '#1c1a2d',
+    PALE = '#615e74';
   const REG = () => window.BUDGET_PLUS_API.REG;
   const PAQUETS = {
     nom: {nom: 'Sans nom', phrase: "Je ne sais pas ce que c'est.", oui: 'Oui', non: 'Non', rien: 'Je ne sais plus'},
@@ -49,7 +49,7 @@
       G = {};
     NEO.base(NEO.M).L.forEach((x) => {
       // de l'argent reçu sans détail attend le relevé : rien à trier
-      if (x.cat !== IN || !x.v || (x.o.reconnue && x.v > 0) || m.oublies[cleOp(x)] || dejaDit(x)) return;
+      if (x.cat !== IN || !x.v || (x.o.reconnue && x.v > 0) || x.o.precision || m.oublies[cleOp(x)] || dejaDit(x)) return;
       const nu = /^COMMERCE SANS NOM/.test(x.cle) || !x.cle,
         k = nu ? cleOp(x) : x.cle + (x.v < 0 ? '-' : '+');
       (G[k] = G[k] || []).push(x);
@@ -318,7 +318,7 @@
     g.textBaseline = 'alphabetic';
     Q.forEach((q) => {
       if (q.trait) {
-        g.fillStyle = 'rgba(28,38,49,.45)';
+        g.fillStyle = 'rgba(28,26,45,.45)';
         for (let a = m; a < l - m - 4; a += 9) g.fillRect(a, q.trait, 5, 1.6);
         return;
       }
@@ -984,8 +984,19 @@
       nom: 'Trier tes tickets',
       signe: '<path d="M6 3.500h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9.500 8.500h5M9.500 12.500h5"/>',
       lire: () => {
-        const n = sansNom().length;
-        return [String(n), n > 1 ? 'tickets sans nom, à reconnaître' : n ? 'ticket sans nom, à reconnaître' : 'ticket sans nom'];
+        // toute l'histoire est là : les récents sont ceux que comptent « Fiabilité » et « À vérifier avec toi »
+        const L = sansNom(),
+          n = L.length,
+          Q = new Set(B().sansReponse(NEO.M)),
+          r = L.filter((g) => g.L.some((x) => Q.has(x.o))).length;
+        return [
+          String(n),
+          n > 1
+            ? 'tickets sans nom, ' + (r && r < n ? 'dont ' + B().plural(r, 'récent') : 'à reconnaître')
+            : n
+              ? 'ticket sans nom, à reconnaître'
+              : 'ticket sans nom'
+        ];
       }
     },
     rendre: () => {

@@ -1,9 +1,9 @@
 'use strict';
-/* Je le prends ? Un prix, une réponse, et ce qui la fonde.
-   La flotte : chaque bateau est une suite possible de ton compte, tirée d'un moment de ta vie qui ressemble à aujourd'hui
-   (moteur/prevoir.js, puis BUDGET.suites). Sa hauteur, c'est ton solde le plus bas avant la paye suivante. La vitre est à 0 €.
-   Ton achat est une ancre : plus il est cher, plus elle descend, et elle tire toute la flotte du même nombre d'euros.
-   Trois sortes de bateaux : ceux qui passent, ceux que cet achat fait couler, ceux qui coulaient déjà sans lui. */
+/* Je peux me l'acheter ? Un prix, une réponse, et ce qui la fonde.
+   L'immeuble : chaque fenêtre est une suite possible de ton compte, tirée d'un moment de ta vie qui ressemble à aujourd'hui
+   (moteur/prevoir.js, puis BUDGET.suites). Allumée, tu arrives à la paye suivante sans passer sous zéro.
+   Les fenêtres sont rangées par ton solde le plus bas : plus le prix monte, plus l'immeuble s'éteint, étage par étage.
+   Trois sortes : celles qui restent allumées, celles que cet achat éteint, celles qui étaient déjà éteintes sans lui. */
 (function () {
   const NEO = window.NEO,
     B = () => window.BUDGET,
@@ -15,29 +15,15 @@
     PRIX_MAX = 3000,
     HABITUEL = 1,
     COULEUR = {oui: '#46f0d2', juste: '#ffd36a', attends: '#ffd36a', non: '#ff8d78'};
-  const G = 0.6180339887; // le nombre d'or : deux bateaux voisins en hauteur ne sont jamais côte à côte
 
   /* ---------- l'état ---------- */
-  const U = {prix: 50, nom: '', mien: false, quand: 0, f: HABITUEL, sel: null, visible: false, L: 0, H: 0, d: 1, ech: 400};
+  const U = {prix: 50, nom: '', mien: false, quand: 0, f: HABITUEL, sel: null, L: 0, H: 0, d: 1};
   let el = null,
     S = null,
     M0 = null,
     per = [],
     V0 = null,
-    X = null,
-    cur = null,
-    ech = 400,
-    boucle = 0,
-    dernier = 0,
-    ecla = [],
-    anc = 0,
-    large = 100;
-  let cv = null,
-    gl = null,
-    prog = null,
-    tr = null,
-    ctx = null,
-    sprites = null;
+    cv = null;
 
   /* ---------- le calcul ---------- */
   // d'aujourd'hui à la veille de la paye, puis d'une paye à l'autre
@@ -95,6 +81,33 @@
       max: plafond(V0, B().SUR)
     };
   }
+  // la réponse courte du haut de la page : le même calcul, sans toucher à ce qui est réglé ici
+  function essai(prix) {
+    const s = B().suites(NEO.M);
+    if (!s) return null;
+    const av = [S, per, V0, U.prix, U.quand, U.f, U.nom];
+    try {
+      S = s;
+      per = periodes();
+      U.prix = prix;
+      U.quand = 0;
+      U.f = HABITUEL;
+      U.nom = ' '; // « cet achat », et pas « lui »
+      V0 = creux(per[0], 1);
+      const j = juger(),
+        F = NEO.M.fdm;
+      return {
+        mot: j.mot,
+        dit: MOT[j.mot],
+        phrase: phrase(j),
+        jour: (F.reste - prix) / F.jours,
+        max: j.max,
+        apres: j.apres > 0 ? per[j.apres].debut : null
+      };
+    } finally {
+      [S, per, V0, U.prix, U.quand, U.f, U.nom] = av;
+    }
+  }
   const jourDe = (d) => B().fj(d);
   const nomPaye = (d) => (d === NEO.M.payDate ? NEO.M.payNom : 'ta paye du ' + jourDe(d));
   const borne = (p) => nomPaye(p.paye);
@@ -104,7 +117,7 @@
       lui = U.nom ? 'cet achat' : 'lui',
       F = NEO.M.fdm;
     if (!U.quand && NEO.M.payJour && F.reste < 0) return b.manque(NEO.M).dire('<b>' + P(-F.reste) + '</b>');
-    if (j.jour) return maj(b.achatDuJour(NEO.M, U.prix, j.jour, P)) + ' ' + b.achatRythme(NEO.M, {risque: j.r, sans: j.s}, P, j.jour.apres);
+    if (j.jour) return maj(b.achatDuJour(NEO.M, U.prix, j.jour, P)); // le danger de ton rythme se lit dans le conseil : ici, le ciel est court
     let h = maj(b.sousZero(j.r, 1)) + ' ' + (U.quand ? 'entre le ' + jourDe(j.p.debut) + ' et ' : 'avant ') + borne(j.p);
     if (b.chances(j.r) === b.chances(j.s)) h += ', avec ou sans ' + lui + '.';
     else h += ', contre ' + b.chances(j.s) + ' sans ' + lui + '.';
@@ -112,7 +125,8 @@
   }
   function conseil(j) {
     const h = NEO.M.fdm.hab.parJour,
-      b = B();
+      b = B(),
+      rythme = j.jour ? b.achatRythme(NEO.M, {risque: j.r, sans: j.s}, P, j.jour.apres) + ' ' : '';
     if (j.mot === 'oui' && !j.jour)
       return 'À ' + P(parJour()) + " par jour, tu peux aller jusqu'à <b>" + P(Math.floor(j.max), {rond: 1}) + '</b> sans danger.';
     let t =
@@ -122,6 +136,7 @@
         : '');
     if (j.effort != null)
       return (
+        rythme +
         t +
         (j.jour
           ? 'Pour être tranquille ensuite'
@@ -135,7 +150,7 @@
         '.'
       );
     return j.jour
-      ? 'Le reste du temps, garde ta carte au chaud : au moindre imprévu, tu passes sous zéro.'
+      ? rythme + 'Le reste du temps, garde ta carte au chaud : au moindre imprévu, tu passes sous zéro.'
       : t + "Même sans rien dépenser d'autre, il ne passe pas.";
   }
 
@@ -227,28 +242,28 @@
       '<span><i class="u-b1"></i><b>' +
       c.passe +
       '</b> ' +
-      (c.passe > 1 ? 'arrivent' : 'arrive') +
-      ' à la paye</span>' +
+      (c.passe > 1 ? 'restent allumées' : 'reste allumée') +
+      " jusqu'à la paye</span>" +
       '<span><i class="u-b2"></i><b>' +
       c.lui +
       '</b> ' +
-      (c.lui > 1 ? 'coulent' : 'coule') +
+      (c.lui > 1 ? "s'éteignent" : "s'éteint") +
       ' à cause de cet achat</span>' +
       '<span><i class="u-b3"></i><b>' +
       c.deja +
       '</b> ' +
-      (c.deja > 1 ? 'coulaient' : 'coulait') +
-      ' déjà sans lui</span>'
+      (c.deja > 1 ? 'étaient déjà éteintes' : 'était déjà éteinte') +
+      ' sans lui</span>'
     );
   }
-  function bateau() {
-    // le bateau touché : de quel moment de ta vie il vient
+  function fenetre() {
+    // la fenêtre touchée : de quel moment de ta vie elle vient
     const q = U.sel;
     if (q == null)
       return (
         '<p class="n-note">' +
-        B().plural(S.n, 'bateau', 'bateaux') +
-        ", un par moment de ta vie qui ressemble à aujourd'hui. Touche un bateau, ou tire l'ancre pour changer le prix.</p>"
+        B().plural(S.n, 'fenêtre', 'fenêtres') +
+        ", une par moment de ta vie qui ressemble à aujourd'hui. Touche une fenêtre, ou monte la cabine pour changer le prix.</p>"
       );
     const p0 = NEO.M.prev,
       p = per[U.quand],
@@ -264,13 +279,13 @@
       d.slice(0, 4) +
       '.</b> ' +
       (v >= 0
-        ? 'Ce bateau arrive : au plus juste, il te reste ' + P(v, {rond: 1}) + '.'
-        : 'Ce bateau coule le ' +
+        ? 'Tu arrives à la paye : au plus juste, il te reste ' + P(v, {rond: 1}) + '.'
+        : 'Tu passes sous zéro le ' +
           b.fj(S.jour(t)) +
-          " et descend jusqu'à " +
+          " et tu descends jusqu'à " +
           P(v, {rond: 1}) +
           '.' +
-          (V0[q] < 0 ? ' Il coulait déjà sans cet achat.' : '')) +
+          (V0[q] < 0 ? ' Même sans cet achat, tu y passais.' : '')) +
       '</p><button type="button" class="n-lien" data-act="u-ops">Voir ces jours-là</button>'
     );
   }
@@ -519,422 +534,258 @@
       'À <b>' + P(parJour()) + '</b> par jour, le plus que tu peux prendre sans danger : <b>' + P(Math.floor(m), {rond: 1}) + '</b>.';
   }
 
-  /* ---------- la scène : ciel, mer en perspective, vitre à 0 € (WebGL) ---------- */
-  const HZ = 0.405,
-    VT = 0.575; // l'horizon et la vitre, en part de la hauteur
-  const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
-  const FS = `precision highp float;
-uniform vec2 R;uniform float T,hz,vt,nuit,rouge,lune,phase;uniform vec3 cH,cB,cS,e1,e2,cF;uniform vec2 sol;
-float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
-float f3(vec2 p){return n(p)*.55+n(p*2.03+7.1)*.3+n(p*4.1+3.7)*.15;}
-float ra;
-float grain(vec2 p,float s){vec2 i=floor(p),f=fract(p)-.5;float a=h(i),b=h(i+17.3);return step(s,a)*(1.-smoothstep(.05,.20,length(f-(vec2(b,h(i+5.1))-.5)*.5)))*(.45+.55*b);}
-vec4 disque(vec2 d){
- float r=.036,l=length(d);vec2 q=d/r;float dehors=exp(-l*l*42.)*.20+exp(-l*l*420.)*.20;if(l>r*1.04)return vec4(vec3(.70,.80,1.)*dehors,0.);
- float z=sqrt(max(0.,1.-dot(q,q))),an=phase*6.28318;float e=smoothstep(-.10,.16,dot(vec3(q.x,-q.y,z),vec3(sin(an),0.,-cos(an))));
- float m=f3(q*1.7+4.),k=f3(q*5.+1.);vec3 c=vec3(.97,.95,.88)*(.62+.42*smoothstep(.30,.62,m))*(.90+.18*k);
- return vec4(mix(vec3(.05,.07,.12),c,e),(1.-smoothstep(r*.97,r*1.03,l)));}
-vec3 ciel(vec2 v){
- float k=clamp(v.y/hz,0.,1.);vec3 c=mix(cH,cB,pow(k,1.5));vec2 d=(v-sol)*vec2(ra,1.);float g=dot(d,d);
- c+=cS*(exp(-g*22.)*.45+exp(-g*420.)*1.1)*(1.-nuit);
- float nu=smoothstep(.50,.86,f3(vec2(v.x*2.6*ra+T*.010,v.y*8.5+3.)));c=mix(c,mix(cB,vec3(1.),.45)*(1.-.80*nuit),nu*.45*smoothstep(.02,.35,k));
- c+=vec3(.86,.92,1.)*(grain(v*vec2(ra,1.)*62.,.90)+grain(v*vec2(ra,1.)*31.+9.,.93)*1.25)*nuit*(1.-nu*.8)*(1.-k*k)*(.75+.25*sin(T*2.+v.x*90.));
- if(lune>.5){vec4 m=disque(d);c=mix(c+m.rgb*(1.-m.a),m.rgb,m.a);}return c;}
-void main(){
- vec2 v=gl_FragCoord.xy/R;v.y=1.-v.y;ra=R.x/R.y;float x=v.x*ra;
- float w=vt+(sin(x*9.+T*1.1)+sin(x*21.-T*.8)*.45)*.0042;vec3 c;
- if(v.y<hz)c=ciel(v);
- else if(v.y<w){
-  float d=(v.y-hz)/(w-hz),z=1./(d+.045);vec2 q=vec2((v.x-.5)*ra*z,z);
-  float a=f3(q*vec2(3.2,5.2)+vec2(T*.12,T*.55)),b=f3(q*vec2(7.,11.)-vec2(T*.16,-T*.8)),o=(a+b-.98)*smoothstep(0.,.20,d+.05);
-  vec3 r=ciel(vec2(v.x+o*.06,hz*(.96-d*.55)-abs(o)*.05));vec3 eau=mix(e2,e1,clamp(.42+o*1.5,0.,1.));
-  c=mix(eau,r,mix(.80,.24,smoothstep(0.,.9,d))*(.85+o*.5));
-  float s=pow(max(0.,1.-abs(v.x-sol.x)*(4.2-d*1.6)),2.5)*smoothstep(.06,.30,o);c+=mix(cS*1.1,vec3(.75,.85,1.)*lune,nuit)*s*.85;
-  c=mix(c,cB*.95+.03,(1.-smoothstep(0.,.10,d))*.55);
- }else{
-  float y=(v.y-w)/(1.-w);c=mix(mix(e1,e2,.45)*.92,mix(e2,cF,.72),pow(clamp(y,0.,1.),.62));
-  float l=x+y*.34,ry=smoothstep(.36,.80,f3(vec2(l*6.+T*.05,T*.07)))*smoothstep(.20,.75,f3(vec2(l*15.-T*.04,4.)));
-  c+=e1*ry*pow(1.-y,1.6)*mix(.75,.22,nuit);
-  float k=f3(vec2(x*13.+T*.25,y*15.-T*.12));c+=e1*smoothstep(.55,.78,k)*.26*exp(-y*6.5);
-  c=mix(c,vec3(.52,.10,.09)*(.55+.45*(1.-y)),rouge*.20*smoothstep(.05,.9,y));
-  vec2 g=vec2(x*17.+sin(T*.25+y*5.)*.35,y*9.-T*.05);c+=vec3(.7,.95,1.)*(grain(g,.80)*.16+grain(g*2.3+3.,.82)*.11);
-  float so=.935+.022*sin(x*5.+1.)+.012*sin(x*13.);float sa=smoothstep(so,so+.012,y);c=mix(c,mix(vec3(.42,.36,.26),cF*2.2,.60)*(.55+.55*f3(vec2(x*26.,y*70.)))+e1*smoothstep(.55,.8,f3(vec2(x*11.+T*.2,y*26.)))*.05,sa*.80);
- }
- float t=abs(v.y-w)*R.y/R.x*ra;float li=(1.-smoothstep(.0012,.0044,t));c=mix(c,vec3(.93,1.,1.),li*.88);c+=e1*exp(-t*58.)*.20;
- c+=(h(gl_FragCoord.xy+fract(T)*91.)-.5)*.014;gl_FragColor=vec4(c,1.);}`;
-  function initGL() {
-    const O = {antialias: false, alpha: false, powerPreference: 'low-power'};
-    if (window.SANSGL) return false;
-    gl = cv.getContext('webgl', O) || cv.getContext('experimental-webgl', O);
-    if (!gl) return false;
-    const sh = (t, s) => {
-      const q = gl.createShader(t);
-      gl.shaderSource(q, s);
-      gl.compileShader(q);
-      if (!gl.getShaderParameter(q, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(q));
-      return q;
-    };
-    const p = gl.createProgram();
-    gl.attachShader(p, sh(gl.VERTEX_SHADER, VS));
-    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    gl.useProgram(p);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    const a = gl.getAttribLocation(p, 'a');
-    gl.enableVertexAttribArray(a);
-    gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-    prog = {};
-    ['R', 'T', 'hz', 'vt', 'nuit', 'rouge', 'cH', 'cB', 'cS', 'e1', 'e2', 'cF', 'sol', 'lune', 'phase'].forEach((k) => {
-      prog[k] = gl.getUniformLocation(p, k);
+  /* ---------- la scène : un immeuble, une fenêtre par suite possible ---------- */
+  /* Peint une seule fois, toutes fenêtres allumées. Un volet par fenêtre s'ouvre ou se ferme ensuite, et lui seul :
+     changer le prix ne redessine rien. */
+  let rang = null, // rang[r] = la suite à la r-ième fenêtre, de la plus fragile (en bas) à la plus sûre
+    ordre = null, // les mêmes soldes les plus bas, triés
+    peinte = '',
+    G0 = null;
+  function ranger() {
+    rang = Array.from({length: S.n}, (_, q) => q).sort((a, b) => V0[a] - V0[b] || a - b);
+    ordre = rang.map((q) => V0[q]);
+  }
+  // la grille : des fenêtres assez grandes pour un doigt, l'ascenseur à droite, la rue en bas
+  function grille() {
+    const c = U.L < 520 ? 12 : U.L < 760 ? 15 : 20,
+      l = Math.ceil(S.n / c),
+      cage = U.L < 520 ? 52 : 64,
+      x0 = U.L < 520 ? 12 : 26,
+      w = (U.L - x0 - cage - 10) / c,
+      h = Math.min(U.L < 520 ? 27 : 34, w * 1.18),
+      rue = U.H - 30,
+      bas = rue - 40; // le rez-de-chaussée : une entrée et des vitrines
+    return {c, l, cage, x0, w, h, rue, bas, haut: bas - l * h, xa: x0 + c * w + 4};
+  }
+  const caseDe = (r) => {
+    const k = Math.floor(r / G0.c);
+    return [G0.x0 + (r % G0.c) * G0.w, G0.bas - (k + 1) * G0.h];
+  };
+  // la cabine est à la hauteur exacte où l'immeuble s'éteint : entre deux fenêtres, elle avance avec le prix
+  function etage(prix) {
+    let k = 0;
+    while (k < S.n && ordre[k] < prix) k++;
+    if (k >= S.n) return S.n;
+    const a = k ? Math.max(0, ordre[k - 1]) : 0;
+    return k + (ordre[k] > a ? bor((prix - a) / (ordre[k] - a), 0, 1) : 0);
+  }
+  function prixA(e) {
+    const k = bor(Math.floor(e), 0, S.n - 1),
+      a = k ? Math.max(0, ordre[k - 1]) : 0,
+      z = Math.max(0, ordre[k]);
+    return a + (z - a) * bor(e - k, 0, 1);
+  }
+  const yCabine = (e) => G0.bas - (bor(e, 0, S.n) / S.n) * (G0.l * G0.h) - 6;
+  function peindre() {
+    const V = window.VILLE;
+    if (!cv || !U.L || !S || !V) return;
+    G0 = grille();
+    const cle = [U.L, U.H, U.d, S.n].join();
+    if (cle === peinte) return;
+    peinte = cle;
+    const {css, bandeau, hasard, halo} = V,
+      P1 = V.couleurs(-8, {nuages: 0.2}),
+      d = U.d,
+      {L, H} = U,
+      {c, l, x0, w, h, rue, bas, haut, xa, cage} = G0,
+      al = hasard(41),
+      g = cv.getContext('2d');
+    // le soir, toujours : une fenêtre allumée ne se voit bien que là
+    V.ciel(cv, {
+      L,
+      H,
+      d,
+      P: P1,
+      rue,
+      nuages: 0.1,
+      etoiles: Array.from({length: 46}, () => ({x: al() * L, y: al() * rue * 0.6, m: 1 + al() * 3.5, c: [255, 246, 228]}))
     });
-    return true;
-  }
-  let ciel = null,
-    rouge = 0;
-  function heure() {
-    // la vraie lumière de l'heure qu'il est chez toi
-    const s = window.ASTRES ? window.ASTRES.soleil(Date.now(), 16.25, -61.55).el : 30;
-    ciel = {c: window.MER.teintes(s), nuit: bor((-s - 1) / 11, 0, 1), sol: [0.76, HZ * (0.95 - s / 32)]};
-    const l = window.ASTRES ? window.ASTRES.lune(Date.now(), 16.25, -61.55) : null;
-    ciel.lune = l && l.el > 0 && ciel.nuit > 0.3 ? 1 : 0;
-    ciel.phase = l ? l.phase : 0.5;
-    if (ciel.nuit > 0.3) ciel.sol = [0.8, HZ * bor(0.72 - ((l ? Math.max(0, l.el) : 0) / 90) * 0.5, 0.2, 0.72)];
-  }
-  function fond(ms) {
-    if (!ciel) heure();
-    const C = compteR(),
-      cible = C;
-    rouge += (cible - rouge) * 0.06;
-    if (!gl) {
-      secours();
-      return;
-    }
-    if (gl.isContextLost()) return;
-    gl.viewport(0, 0, cv.width, cv.height);
-    gl.uniform2f(prog.R, cv.width, cv.height);
-    gl.uniform1f(prog.T, NEO.reduit ? 20 : (ms / 1000) % 3600);
-    gl.uniform1f(prog.hz, HZ);
-    gl.uniform1f(prog.vt, VT);
-    gl.uniform1f(prog.nuit, ciel.nuit);
-    gl.uniform1f(prog.rouge, rouge);
-    gl.uniform2f(prog.sol, ciel.sol[0], ciel.sol[1]);
-    gl.uniform1f(prog.lune, ciel.lune);
-    gl.uniform1f(prog.phase, ciel.phase);
-    ['cH', 'cB', 'cS', 'e1', 'e2', 'cF'].forEach((k, i) => gl.uniform3fv(prog[k], ciel.c[i]));
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-  }
-  const compteR = () => (V0 ? part(V0, U.prix) : 0);
-  function secours() {
-    // sans 3D : le même décor, peint à plat
-    const c = cv.getContext('2d');
-    if (!c) return;
-    const w = cv.width,
-      h = cv.height,
-      q = (v, k) => 'rgb(' + v.map((x) => Math.round(bor(x * (k || 1), 0, 1) * 255)).join() + ')',
-      de = (a, b, L) => {
-        const g = c.createLinearGradient(0, a, 0, b);
-        L.forEach((x, i) => g.addColorStop(i / (L.length - 1), x));
-        c.fillStyle = g;
-        c.fillRect(0, a, w, b - a + 1);
-      };
-    de(0, h * HZ, [q(ciel.c[0]), q(ciel.c[1])]);
-    de(h * HZ, h * VT, [q(ciel.c[1], 0.8), q(ciel.c[3], 0.9)]);
-    de(h * VT, h, [q(ciel.c[3], 0.85), q(ciel.c[4]), q(ciel.c[5])]);
-    c.fillStyle = 'rgba(235,255,255,.85)';
-    c.fillRect(0, h * VT - 1, w, 2);
-  }
-
-  /* ---------- la flotte ---------- */
-  function dessinerBateau(voile, coque, lisere) {
-    // un voilier, dessiné une fois, posé ensuite 120 fois
-    const c = document.createElement('canvas');
-    c.width = 96;
-    c.height = 112;
-    const g = c.getContext('2d');
-    g.scale(2, 2);
-    g.lineJoin = 'round';
-    g.fillStyle = voile[0];
-    g.beginPath();
-    g.moveTo(25, 6);
-    g.quadraticCurveTo(38, 20, 41, 38);
-    g.lineTo(25, 38);
-    g.closePath();
-    g.fill();
-    g.fillStyle = voile[1];
-    g.beginPath();
-    g.moveTo(21.5, 11);
-    g.quadraticCurveTo(14, 24, 8, 38);
-    g.lineTo(21.5, 38);
-    g.closePath();
-    g.fill();
-    g.strokeStyle = coque;
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(23.3, 4);
-    g.lineTo(23.3, 42);
-    g.stroke();
-    g.fillStyle = coque;
-    g.beginPath();
-    g.moveTo(5, 41);
-    g.lineTo(44, 41);
-    g.quadraticCurveTo(40, 53, 30, 53);
-    g.lineTo(16, 53);
-    g.quadraticCurveTo(8, 52, 5, 41);
-    g.closePath();
-    g.fill();
-    g.fillStyle = lisere;
-    g.fillRect(6, 42.5, 37, 2.6);
-    return c;
-  }
-  function lutins() {
-    sprites = {
-      passe: dessinerBateau(['#ffffff', '#cdf6ee'], '#0b3347', '#46f0d2'),
-      lui: dessinerBateau(['#ff8d78', '#ffb09f'], '#8c2f22', '#ffd9cf'),
-      deja: dessinerBateau(['#86a5b6', '#a3bfcd'], '#3b5566', '#9db6c6')
-    };
-  }
-  const PALIERS = [
-    [100, 50],
-    [150, 50],
-    [200, 50],
-    [300, 100],
-    [400, 100],
-    [600, 200],
-    [800, 200],
-    [1200, 300],
-    [1600, 400],
-    [2400, 600],
-    [3200, 800],
-    [4800, 1200]
-  ];
-  function viserEchelle() {
-    // l'échelle ne change que par paliers : l'ancre reste sous le doigt
-    const T = Float64Array.from(V0).sort(),
-      bas = Math.max(90, -(window.PREVOIR.quantile(T, 0.03) - U.prix) * 1.04, U.prix * 1.12),
-      k = PALIERS.find((x) => x[0] >= bas) || PALIERS[PALIERS.length - 1];
-    U.ech = k[0];
-    U.pas = k[1];
-    const H = Float64Array.from(V0, (v) => v - U.prix)
-      .filter((v) => v > 0)
-      .sort();
-    U.large = H.length ? Math.max(30, window.PREVOIR.quantile(H, 0.75)) : 100; // les bateaux qui passent se répartissent jusqu'à l'horizon
-  }
-  const vitre = () => U.H * VT,
-    profond = () => U.H * (1 - VT) - 22;
-  const yDe = (v) =>
-    v >= 0
-      ? vitre() - (U.H * (VT - HZ) - 4) * (1 - Math.exp((-v * 1.5) / large))
-      : vitre() + 8 + Math.min(1.02, -v / ech) * (profond() - 8);
-  const taille = () => bor((U.L - 70) / 11.5, 21, 34);
-  const onde = (x, t) => (Math.sin((x / U.H) * 9 + t * 1.1) + Math.sin((x / U.H) * 21 - t * 0.8) * 0.45) * 0.0042 * U.H;
-  function places() {
-    // le rang d'un bateau choisit sa place : deux soldes proches tombent loin l'un de l'autre
-    const O = Array.from({length: S.n}, (_, q) => q).sort((a, b) => V0[a] - V0[b] || a - b);
-    X = new Float64Array(S.n);
-    O.forEach((q, r) => {
-      X[q] = (0.31 + r * G) % 1;
+    g.setTransform(d, 0, 0, d, 0, 0);
+    [
+      ['lointain', 186, 0.5],
+      ['milieu', 122, 0]
+    ].forEach(([f, ht, x]) => {
+      const t = document.createElement('canvas'),
+        p = Math.max(360, L);
+      V[f](t, {p, l: L + 2, h: ht * 1.5, d, P: P1, e: 1.5});
+      g.drawImage(t, 0, rue - ht * 1.5, L + 2, ht * 1.5);
+      t.width = 0;
     });
-  }
-  // à droite, la place de l'ancre reste libre sous l'eau
-  const xDe = (q, v) => 16 + X[q] * (U.L - 42 - (v >= 0 ? 0 : 62 * Math.min(1, -v / (ech * 0.07))));
-  function flotte(ms, dt) {
-    if (!ctx || !U.L || !V0) return false;
-    const c = ctx,
-      t = NEO.reduit ? 20 : ms / 1000,
-      k = NEO.reduit ? 1 : 1 - Math.exp(-dt * 7),
-      montre = !NEO.pref.discret;
-    let bouge = false;
-    if (Math.abs(ech - U.ech) > 0.5) {
-      ech += (U.ech - ech) * k;
-      bouge = true;
-    } else ech = U.ech;
-    if (Math.abs(large - U.large) > 0.5) {
-      large += (U.large - large) * k;
-      bouge = true;
-    } else large = U.large;
-    c.setTransform(U.d, 0, 0, U.d, 0, 0);
-    c.clearRect(0, 0, U.L, U.H);
-    if (!cur || cur.length !== S.n) {
-      cur = new Float64Array(S.n);
-      for (let q = 0; q < S.n; q++) cur[q] = NEO.reduit ? V0[q] - U.prix : V0[q];
+    // le corps de l'immeuble, son toit et la cage d'ascenseur en verre
+    const xb = x0 - 6,
+      lb = c * w + 12,
+      yt = haut - 12;
+    halo(g, xb + lb / 2, haut + 40, lb * 0.75, [
+      [0, 'rgba(255,170,110,.20)'],
+      [1, 'rgba(255,170,110,0)']
+    ]);
+    g.fillStyle = bandeau(g, 0, yt, 0, rue, [
+      [0, '#3b2d66'],
+      [0.6, '#2a2050'],
+      [1, '#1a1436']
+    ]);
+    g.fillRect(xb, yt, lb, rue - yt);
+    g.fillStyle = '#57437f';
+    g.fillRect(xb - 3, yt - 5, lb + 6, 6);
+    g.fillStyle = 'rgba(255,214,150,.55)';
+    g.fillRect(xb - 3, yt - 5, lb + 6, 1.2);
+    // sur le toit : un château d'eau, deux blocs d'air, une antenne
+    g.fillStyle = '#2a2050';
+    g.fillRect(xb + lb * 0.14, yt - 13, 20, 9);
+    g.fillRect(xb + lb * 0.14 + 28, yt - 11, 14, 7);
+    g.fillRect(xb + lb * 0.7, yt - 24, 22, 14);
+    [2, 9, 18].forEach((x) => g.fillRect(xb + lb * 0.7 + x, yt - 11, 2, 7));
+    g.beginPath();
+    g.moveTo(xb + lb * 0.7 - 2, yt - 24);
+    g.lineTo(xb + lb * 0.7 + 11, yt - 32);
+    g.lineTo(xb + lb * 0.7 + 24, yt - 24);
+    g.fill();
+    g.fillRect(xb + lb * 0.42, yt - 34, 1.6, 30);
+    halo(g, xb + lb * 0.42 + 0.8, yt - 34, 7, [
+      [0, 'rgba(255,110,90,.95)'],
+      [0.25, 'rgba(255,90,80,.5)'],
+      [1, 'rgba(255,90,80,0)']
+    ]);
+    // les fenêtres, allumées, avec la vie dedans
+    for (let r = 0; r < c * l; r++) {
+      const [x, y] = caseDe(r),
+        a = al(),
+        b = al();
+      if (r % c === 0) {
+        g.fillStyle = 'rgba(8,5,22,.34)'; // la corniche de l'étage
+        g.fillRect(xb, y + h - 2.6, lb, 1.6);
+        g.fillStyle = 'rgba(255,206,160,.10)';
+        g.fillRect(xb, y + h - 1, lb, 1);
+      }
+      const fx = x + w * 0.13,
+        fy = y + h * 0.14,
+        fl = w * 0.74,
+        fh = h * 0.64;
+      g.fillStyle = '#140f2c';
+      g.fillRect(fx - 1.2, fy - 1.2, fl + 2.4, fh + 2.4);
+      if (r >= S.n) continue;
+      const t = a < 0.62 ? ['#ffe9b0', '#ffb65c'] : a < 0.86 ? ['#fff3d2', '#ffd08a'] : ['#ffd9a0', '#ff945c'];
+      g.fillStyle = bandeau(g, 0, fy, 0, fy + fh, [
+        [0, t[0]],
+        [1, t[1]]
+      ]);
+      g.fillRect(fx, fy, fl, fh);
+      g.save();
+      g.beginPath();
+      g.rect(fx, fy, fl, fh);
+      g.clip();
+      g.fillStyle = 'rgba(96,38,28,.62)';
+      if (b < 0.16) {
+        // quelqu'un à sa fenêtre
+        g.beginPath();
+        g.arc(fx + fl * 0.5, fy + fh * 0.46, fh * 0.15, 0, 7);
+        g.fill();
+        g.beginPath();
+        g.arc(fx + fl * 0.5, fy + fh * 1.02, fh * 0.34, 0, 7);
+        g.fill();
+      } else if (b < 0.3) {
+        // une plante
+        g.fillRect(fx + fl * 0.2, fy + fh * 0.78, fl * 0.24, fh * 0.22);
+        g.fillStyle = 'rgba(38,84,58,.78)';
+        [-0.5, 0, 0.5].forEach((k) => {
+          g.beginPath();
+          g.ellipse(fx + fl * (0.32 + k * 0.2), fy + fh * 0.58, fl * 0.07, fh * 0.24, k, 0, 7);
+          g.fill();
+        });
+      } else if (b < 0.38) {
+        // le chat
+        g.beginPath();
+        g.ellipse(fx + fl * 0.64, fy + fh * 0.88, fl * 0.17, fh * 0.18, 0, 0, 7);
+        g.arc(fx + fl * 0.56, fy + fh * 0.66, fh * 0.1, 0, 7);
+        g.fill();
+        g.fillRect(fx + fl * 0.5, fy + fh * 0.52, 1.4, fh * 0.12);
+        g.fillRect(fx + fl * 0.6, fy + fh * 0.52, 1.4, fh * 0.12);
+      } else if (b < 0.62) {
+        // des rideaux
+        g.fillStyle = 'rgba(190,70,60,.34)';
+        g.fillRect(fx, fy, fl * 0.22, fh);
+        g.fillRect(fx + fl * 0.78, fy, fl * 0.22, fh);
+      }
+      g.restore();
+      g.fillStyle = 'rgba(40,24,52,.55)';
+      g.fillRect(fx + fl / 2 - 0.5, fy, 1, fh);
     }
-    for (let q = 0; q < S.n; q++) {
-      const v = V0[q] - U.prix,
-        a = cur[q];
-      if (Math.abs(v - a) > 0.4) {
-        cur[q] += (v - a) * k;
-        bouge = true;
-      } else cur[q] = v;
-      if (a >= 0 !== cur[q] >= 0 && ecla.length < 40) ecla.push({x: xDe(q, 0), t: ms, bas: cur[q] < 0});
-    }
-    if (Math.abs(anc - U.prix) > 0.4) {
-      anc += (U.prix - anc) * (NEO.reduit ? 1 : 1 - Math.exp(-dt * 11));
-      bouge = true;
-    } else anc = U.prix;
-    // la règle : à droite, sous la vitre
-    c.font = '600 14px Instrument, system-ui, sans-serif';
-    c.textAlign = 'right';
-    c.textBaseline = 'middle';
-    const pasR = U.pas;
-    const ecrit = (s, x, y, f) => {
-      c.lineWidth = 4;
-      c.strokeStyle = 'rgba(2,20,36,.75)';
-      c.strokeText(s, x, y);
-      c.fillStyle = f || '#dcecf3';
-      c.fillText(s, x, y);
-    };
-    c.fillStyle = 'rgba(255,255,255,.16)';
-    for (let v = pasR; v <= ech + 1; v += pasR) {
-      const y = yDe(-v);
-      if (y < U.H - 8) c.fillRect(0, y, U.L, 1);
-    }
-    // les bateaux, du plus loin au plus près
-    const O = Array.from({length: S.n}, (_, q) => q).sort(
-        (a, b) => (cur[a] >= 0) - (cur[b] >= 0) || (cur[a] >= 0 ? cur[b] - cur[a] : ((a * G) % 1) - ((b * G) % 1))
-      ),
-      w0 = taille();
-    O.forEach((q) => {
-      const v = cur[q],
-        x = xDe(q, v),
-        y = yDe(v),
-        h = (q * G) % 1,
-        sel = q === U.sel;
-      let w, ang, al, sp;
-      if (v >= 0) {
-        const d = (y - U.H * HZ) / (U.H * (VT - HZ));
-        w = w0 * (0.34 + 0.78 * d);
-        ang = Math.sin(t * 1.2 + q * 1.7) * 0.045;
-        al = 0.62 + 0.38 * d;
-        sp = sprites.passe;
-      } else {
-        const e = Math.min(1, -v / (ech * 0.12)),
-          loin = 0.62 + 0.38 * h;
-        w = w0 * (1 - 0.36 * e) * loin;
-        ang = (h - 0.5) * 1.5 * e + Math.sin(t * 0.7 + q) * 0.05;
-        al = V0[q] < 0 ? 0.42 + 0.3 * loin : 1;
-        sp = V0[q] < 0 ? sprites.deja : sprites.lui;
-      }
-      const o = v >= 0 ? onde(x, t) * (y / vitre()) : Math.sin(t * 0.8 + q * 2.1) * 1.6,
-        ht = (w * 56) / 48;
-      c.save();
-      c.translate(x, y + o);
-      if (v >= 0) {
-        c.globalAlpha = 0.2 * al;
-        c.save();
-        c.scale(1, -0.5);
-        c.drawImage(sp, -w / 2, -ht * 0.95, w, ht);
-        c.restore();
-      }
-      c.rotate(ang);
-      c.globalAlpha = al;
-      c.drawImage(sp, -w / 2, -ht * (v >= 0 ? 0.8 : 0.55), w, ht);
-      if (v >= 0 && ciel && ciel.nuit > 0.4) {
-        c.globalAlpha = 0.9 * al;
-        const g = c.createRadialGradient(0, -ht * 0.76, 0, 0, -ht * 0.76, w * 0.34);
-        g.addColorStop(0, 'rgba(255,226,150,.95)');
-        g.addColorStop(0.25, 'rgba(255,206,110,.5)');
-        g.addColorStop(1, 'rgba(255,190,90,0)');
-        c.fillStyle = g;
-        c.fillRect(-w, -ht * 1.2, 2 * w, ht);
-      }
-      if (sel) {
-        c.globalAlpha = 1;
-        c.rotate(-ang);
-        c.strokeStyle = '#ffd36a';
-        c.lineWidth = 2.5;
-        c.beginPath();
-        c.arc(0, -ht * (v >= 0 ? 0.3 : 0), Math.max(17, w * 0.8), 0, 7);
-        c.stroke();
-      }
-      c.restore();
-    });
-    // ce qui vient de passer la vitre : un rond d'écume, et des bulles pour ceux qui coulent
-    // sans animation, la scène se dessine à l'instant zéro : une éclaboussure d'avant n'y a plus sa place
-    ecla = ecla.filter((s) => ms >= s.t && ms - s.t < 1500);
-    ecla.forEach((s) => {
-      const a = (ms - s.t) / 1500,
-        y = vitre();
-      c.strokeStyle = 'rgba(255,255,255,' + (0.8 * (1 - a)).toFixed(2) + ')';
-      c.lineWidth = 2;
-      c.beginPath();
-      c.ellipse(s.x, y, 5 + a * 26, 1.5 + a * 4, 0, 0, 7);
-      c.stroke();
-      if (s.bas)
-        for (let i = 0; i < 5; i++) {
-          const b = (a * 1.3 + i * 0.17) % 1;
-          c.fillStyle = 'rgba(220,250,255,' + (0.7 * (1 - a)).toFixed(2) + ')';
-          c.beginPath();
-          c.arc(s.x + Math.sin(i * 7 + b * 6) * 6, y + 34 * (1 - b), 1 + (i % 3) * 0.8, 0, 7);
-          c.fill();
+    // le rez-de-chaussée : l'entrée et les vitrines
+    g.fillStyle = '#120d28';
+    g.fillRect(xb, bas + 4, lb, rue - bas - 4);
+    const nv = Math.max(3, Math.round(lb / 74)),
+      lv = lb / nv;
+    for (let k = 0; k < nv; k++) {
+      const x = xb + k * lv + 5,
+        porte = k === Math.floor(nv / 2);
+      g.fillStyle = bandeau(g, 0, bas + 12, 0, rue, [
+        [0, porte ? '#ffe2a6' : ['#ff9e7a', '#ffd98a', '#c9adff', '#8fe0ff'][k % 4]],
+        [1, porte ? '#c9793e' : '#3a2450']
+      ]);
+      g.fillRect(x + (porte ? lv * 0.24 : 0), bas + 14, porte ? lv * 0.4 : lv - 10, rue - bas - 15);
+      if (!porte) {
+        // un store rayé
+        const n = 6,
+          ls = (lv - 6) / n;
+        for (let i = 0; i < n; i++) {
+          g.fillStyle = i % 2 ? '#f6ead8' : ['#e0564f', '#c98a2c', '#7b57c9', '#2c86a8'][k % 4];
+          g.beginPath();
+          g.moveTo(x - 2 + i * ls, bas + 9);
+          g.lineTo(x - 2 + (i + 1) * ls, bas + 9);
+          g.lineTo(x - 2 + (i + 1) * ls, bas + 17);
+          g.arc(x - 2 + (i + 0.5) * ls, bas + 17, ls / 2, 0, Math.PI);
+          g.closePath();
+          g.fill();
         }
-    });
-    if (ecla.length) bouge = true;
-    // l'ancre : le poids de ton achat
-    const xa = U.L - 42,
-      ya = Math.min(U.H - 26, vitre() + 8 + Math.min(1.02, anc / ech) * (profond() - 8)),
-      y0 = vitre() - 10;
-    c.strokeStyle = 'rgba(255,255,255,.85)';
-    c.lineWidth = 2;
-    c.setLineDash([5, 3]);
-    c.beginPath();
-    c.moveTo(xa, y0);
-    c.lineTo(xa, ya - 13);
-    c.stroke();
-    c.setLineDash([]);
-    c.save();
-    c.translate(xa, ya);
-    c.shadowColor = 'rgba(0,0,0,.45)';
-    c.shadowBlur = 10;
-    c.fillStyle = COULEUR[U.mot] || '#fff';
-    c.beginPath();
-    c.arc(0, 0, 21, 0, 7);
-    c.fill();
-    c.shadowBlur = 0;
-    c.strokeStyle = '#04182b';
-    c.lineWidth = 2.4;
-    c.lineCap = 'round';
-    c.beginPath();
-    c.arc(0, -8, 3, 0, 7);
-    c.moveTo(0, -5);
-    c.lineTo(0, 11);
-    c.moveTo(-5, -1);
-    c.lineTo(5, -1);
-    c.moveTo(-9, 4);
-    c.quadraticCurveTo(-7, 11, 0, 11);
-    c.quadraticCurveTo(7, 11, 9, 4);
-    c.stroke();
-    c.restore();
-    c.textAlign = 'center';
-    if (ya < U.H - 48) ecrit(B().eur0(U.prix), xa, ya + 35, '#fff');
-    c.textAlign = 'left';
-    ecrit('0 €', 10, vitre() - 13, '#fff');
-    if (montre)
-      for (let v = pasR; v <= ech + 1; v += pasR) {
-        const y = yDe(-v);
-        if (y < U.H - 12) ecrit(B().eur0(-v), 10, y - 10);
       }
-    return bouge;
-  }
-  function image(ms) {
-    boucle = 0;
-    const n = U.visible && NEO.espace === 'maintenant' && !document.hidden;
-    if (!n) return;
-    const dt = Math.min(0.05, (ms - dernier) / 1000 || 0.016);
-    if (ms - dernier >= 15) {
-      dernier = ms;
-      fond(ms);
-      if (!flotte(ms, dt) && NEO.reduit) return;
     }
-    boucle = requestAnimationFrame(image);
+    // la cage d'ascenseur
+    g.fillStyle = 'rgba(150,170,255,.13)';
+    g.fillRect(xa, yt, cage - 6, rue - yt);
+    g.fillStyle = 'rgba(214,222,255,.34)';
+    g.fillRect(xa, yt, 1.4, rue - yt);
+    g.fillRect(xa + cage - 7.4, yt, 1.4, rue - yt);
+    for (let k = 0; k <= l; k++) g.fillRect(xa, bas - k * h - 1, cage - 6, 1);
+    g.fillStyle = 'rgba(214,222,255,.2)';
+    g.fillRect(xa + (cage - 6) / 2 - 0.6, yt, 1.2, rue - yt);
+    // la rue
+    const t = document.createElement('canvas');
+    V.rue(t, {p: 416, l: Math.ceil(L), h: H - rue + 27, t: 27, d, P: P1, e: 1, nuit: [11, 9, 25]});
+    g.drawImage(t, 0, rue - 27, Math.ceil(L), H - rue + 27);
+    t.width = 0;
+    // les volets : un par fenêtre
+    const z = $('u-imm');
+    z.innerHTML = Array.from({length: S.n}, (_, r) => {
+      const [x, y] = caseDe(r);
+      return (
+        '<i style="left:' +
+        (x + w * 0.13 - 1.2).toFixed(1) +
+        'px;top:' +
+        (y + h * 0.14 - 1.2).toFixed(1) +
+        'px;width:' +
+        (w * 0.74 + 2.4).toFixed(1) +
+        'px;height:' +
+        (h * 0.64 + 2.4).toFixed(1) +
+        'px"></i>'
+      );
+    }).join('');
+    etats = null;
+    const an = $('u-cabine');
+    an.style.left = xa - 2 + 'px';
+    an.style.width = cage - 2 + 'px';
   }
-  function veiller() {
-    if (!boucle && U.visible && NEO.espace === 'maintenant' && !document.hidden) {
-      dernier = performance.now() - 16;
-      boucle = requestAnimationFrame(image);
-    }
+  let etats = null;
+  // ferme ou rouvre les fenêtres dont le sort vient de changer, et celles-là seulement
+  function eclairer() {
+    const z = $('u-imm');
+    if (!G0 || !z || !rang || z.childElementCount !== S.n) return;
+    const neuf = rang.map((q, r) => (V0[q] < 0 ? 'deja' : V0[q] - U.prix < 0 ? 'lui' : '') + (q === U.sel ? ' sel' : '')),
+      L = z.children;
+    neuf.forEach((c, r) => {
+      if (!etats || etats[r] !== c) L[r].className = c;
+    });
+    etats = neuf;
+    placerAncre();
   }
 
   /* ---------- l'écran ---------- */
@@ -959,7 +810,7 @@ void main(){
     if (!S && NEO.M.aveugle) {
       n._pret = false; // la carte se remontera entière au prochain dessin
       n.hidden = false;
-      return NEO.bloc('Je le prends ?', '', NEO.sansSolde('Je ne peux pas te le dire.'));
+      return NEO.bloc("Je peux me l'acheter ?", '', NEO.sansSolde('Je ne peux pas te le dire.'));
     }
     if (!S) {
       n.innerHTML = '';
@@ -970,9 +821,7 @@ void main(){
     if (el !== n || !n._pret) {
       el = n;
       n._pret = true;
-      gl = null;
-      ctx = null;
-      cur = null;
+      peinte = '';
       const m = NEO.ls(CLE);
       if (m && m.prix > 0 && !U.mien) {
         U.prix = m.prix;
@@ -980,12 +829,12 @@ void main(){
         U.mien = !!U.nom || U.prix !== 50; // le premier prix n'est qu'un exemple, et la carte le dit
       }
       n.innerHTML =
-        '<div class="n-carte u-carte"><header><h2>Je le prends ?</h2></header>' +
-        '<div class="u-g"><div class="u-c1"><div class="u-scene" id="u-scene"><canvas id="u-fond" aria-hidden="true"></canvas><canvas id="u-flotte" aria-hidden="true"></canvas>' +
+        '<div class="n-carte u-carte"><header><h2>Je peux me l\'acheter ?</h2></header>' +
+        '<div class="u-g"><div class="u-c1"><div class="u-scene" id="u-scene"><canvas id="u-fond" aria-hidden="true"></canvas><div class="u-imm" id="u-imm" aria-hidden="true"></div>' +
         '<div class="u-haut"><p class="u-ex" id="u-ex"></p><label class="u-prix"><span class="u-sr">Prix, en euros</span><span class="u-boite"><i id="u-miroir" aria-hidden="true"></i><input id="u-prix" type="text" inputmode="decimal" autocomplete="off" maxlength="7" aria-label="Prix, en euros"></span><b aria-hidden="true">€</b></label><p class="u-mot" id="u-mot" aria-live="polite"></p><p class="u-phrase" id="u-phrase"></p></div>' +
-        '<button type="button" class="u-ancre" id="u-ancre" role="slider" aria-label="L\'ancre : tire pour changer le prix" aria-valuemin="1" aria-valuemax="' +
+        '<button type="button" class="u-cabine" id="u-cabine" role="slider" aria-label="La cabine : monte-la pour changer le prix" aria-valuemin="1" aria-valuemax="' +
         PRIX_MAX +
-        '"></button></div>' +
+        '"><b id="u-cab"></b></button></div>' +
         '<div class="u-leg" id="u-leg"></div><div class="u-bat" id="u-bat"></div></div>' +
         '<div class="u-c5" id="u-passe"></div>' +
         ACTIONS +
@@ -993,45 +842,14 @@ void main(){
         '<div class="u-c3"><h3>Le prix contre ton rythme</h3><p class="n-note" id="u-lit"></p><div class="u-plan" id="u-plan" tabindex="0" role="slider" aria-label="Dépense par jour" aria-valuemin="0"></div><p class="u-cle"><span><i style="background:#46f0d2"></i>sans danger</span><span><i style="background:#ffd36a"></i>juste</span><span><i style="background:#ff8d78"></i>trop risqué</span></p></div>' +
         '<div class="u-c4"><h3>Ce que ça change</h3><div id="u-change"></div></div></div></div>';
       cv = $('u-fond');
-      tr = $('u-flotte');
-      try {
-        if (!initGL()) gl = null;
-      } catch (q) {
-        console.warn(q.message);
-        gl = null;
-        cv.replaceWith(cv.cloneNode());
-        cv = $('u-fond');
-      }
-      if (gl) {
-        cv.addEventListener('webglcontextlost', (ev) => ev.preventDefault());
-        cv.addEventListener('webglcontextrestored', () => {
-          try {
-            initGL();
-          } catch (q) {
-            gl = null;
-          }
-        });
-      }
-      ctx = tr.getContext('2d');
-      if (!sprites) lutins();
       gestes();
-      if ('IntersectionObserver' in window)
-        new IntersectionObserver(
-          (L) => {
-            U.visible = L[L.length - 1].isIntersecting;
-            if (U.visible) heure();
-            veiller();
-          },
-          {rootMargin: '40px'}
-        ).observe($('u-scene'));
-      else U.visible = true;
       if ('ResizeObserver' in window)
         new ResizeObserver(() => {
           mesurer();
           plan();
-          if (NEO.reduit) {
-            fond(0);
-            flotte(0, 1);
+          if (ordre) {
+            peindre();
+            eclairer();
           }
         }).observe($('u-scene'));
     }
@@ -1041,8 +859,6 @@ void main(){
       U.quand = Math.min(U.quand, per.length - 1);
       U.sel = null;
       front = null;
-      X = null;
-      cur = null;
     }
     $('u-pre').innerHTML = reperes()
       .map(
@@ -1061,9 +877,6 @@ void main(){
       .join('');
     mesurer();
     tout();
-    ech = U.ech;
-    large = U.large;
-    veiller();
   }
   function mesurer() {
     const z = $('u-scene');
@@ -1071,25 +884,13 @@ void main(){
     U.L = z.clientWidth;
     U.H = z.clientHeight;
     U.d = Math.min(devicePixelRatio || 1, 2);
-    const k = gl ? Math.min(devicePixelRatio || 1, 1.25) : 1,
-      w = Math.round(U.L * k),
-      h = Math.round(U.H * k),
-      w2 = Math.round(U.L * U.d),
-      h2 = Math.round(U.H * U.d);
-    if (cv.width !== w || cv.height !== h) {
-      cv.width = w;
-      cv.height = h;
-    }
-    if (tr.width !== w2 || tr.height !== h2) {
-      tr.width = w2;
-      tr.height = h2;
-    }
   }
   let lent = 0;
   function tout() {
     V0 = creux(per[U.quand], U.f);
-    if (!X) places();
-    viserEchelle();
+    ranger();
+    peindre();
+    eclairer();
     const j = juger(),
       b = B(),
       ip = $('u-prix');
@@ -1102,16 +903,16 @@ void main(){
     $('u-phrase').innerHTML = phrase(j);
     $('u-leg').innerHTML = legende();
     $('u-conseil').innerHTML = conseil(j);
-    $('u-bat').innerHTML = bateau();
+    $('u-bat').innerHTML = fenetre();
     const g = $('u-gl'),
       i = Math.round(dePrix(U.prix) * 1000);
     if (+g.value !== i && document.activeElement !== g) g.value = i;
     g.setAttribute('aria-valuetext', b.eur(U.prix));
     g.style.setProperty('--k', i / 10 + '%');
-    const an = $('u-ancre');
+    const an = $('u-cabine');
     an.setAttribute('aria-valuenow', U.prix);
     an.setAttribute('aria-valuetext', b.eur(U.prix));
-    placerAncre();
+    $('u-cab').textContent = NEO.pref.discret ? '•••' : b.eur0(U.prix);
     $('u-quand').innerHTML = per
       .map(
         (p, k) =>
@@ -1155,14 +956,10 @@ void main(){
       plan();
       lent = setTimeout(suite, 90);
     }
-    if (NEO.reduit && U.L) {
-      fond(0);
-      flotte(0, 1);
-    }
   }
   function placerAncre() {
-    const an = $('u-ancre');
-    if (an && U.H) an.style.top = Math.min(U.H - 26, vitre() + 8 + Math.min(1.02, U.prix / U.ech) * (profond() - 8)) + 'px';
+    const an = $('u-cabine');
+    if (an && G0) an.style.transform = 'translate3d(0,' + yCabine(etage(U.prix)).toFixed(1) + 'px,0) translateY(-50%)';
   }
   function regler(o) {
     if (o.prix != null) U.prix = bor(B().r2(o.prix), 1, PRIX_MAX);
@@ -1172,7 +969,6 @@ void main(){
     if (o.quand != null) U.quand = Math.max(0, per.length ? Math.min(o.quand, per.length - 1) : o.quand);
     if (el && el._pret && S) {
       tout();
-      veiller();
     }
   }
 
@@ -1180,7 +976,7 @@ void main(){
   function gestes() {
     const ip = $('u-prix'),
       g = $('u-gl'),
-      an = $('u-ancre'),
+      an = $('u-cabine'),
       z = $('u-scene'),
       pl = $('u-plan');
     ip.addEventListener('input', () => {
@@ -1196,24 +992,28 @@ void main(){
     g.addEventListener('input', () => regler({prix: aPrix(+g.value / 1000), nom: ''}));
     let tire = null;
     an.addEventListener('pointerdown', (ev) => {
-      tire = {y: ev.clientY, p: U.prix, e: U.ech};
+      tire = {y: ev.clientY, e: etage(U.prix), p: U.prix};
+      an.classList.add('tenue');
       an.setPointerCapture(ev.pointerId);
       ev.preventDefault();
     });
     an.addEventListener('pointermove', (ev) => {
-      if (!tire) return;
-      if (U.ech !== tire.e) tire = {y: ev.clientY, p: U.prix, e: U.ech};
-      const v = tire.p + ((ev.clientY - tire.y) / (profond() - 8)) * U.ech;
+      if (!tire || !G0) return;
+      const haut = G0.l * G0.h,
+        e = tire.e + ((tire.y - ev.clientY) / haut) * S.n,
+        // au-dessus du toit, le prix continue de monter : trois euros par point
+        v = e >= S.n ? Math.max(1, ordre[S.n - 1], tire.e >= S.n ? tire.p : 0) + ((e - Math.max(S.n, tire.e)) / S.n) * haut * 3 : prixA(e);
       regler({prix: Math.max(1, v < 100 ? Math.round(v) : Math.round(v / 5) * 5), nom: ''});
     });
     ['pointerup', 'pointercancel'].forEach((k) =>
       an.addEventListener(k, () => {
         tire = null;
+        an.classList.remove('tenue');
       })
     );
     an.addEventListener('keydown', (ev) => {
       const p = U.prix < 100 ? 5 : 20,
-        d = {ArrowDown: p, ArrowRight: p, ArrowUp: -p, ArrowLeft: -p, PageDown: p * 5, PageUp: -p * 5}[ev.key];
+        d = {ArrowUp: p, ArrowRight: p, ArrowDown: -p, ArrowLeft: -p, PageUp: p * 5, PageDown: -p * 5}[ev.key];
       if (d) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -1221,25 +1021,24 @@ void main(){
       }
     });
     z.addEventListener('click', (ev) => {
-      // toucher un bateau
-      if (ev.target.closest('.u-prix,.u-ancre')) return;
+      // toucher une fenêtre : la plus proche du doigt
+      if (ev.target.closest('.u-prix,.u-cabine') || !G0) return;
       const r = z.getBoundingClientRect(),
         px = ev.clientX - r.left,
         py = ev.clientY - r.top;
-      let m = 30,
+      let m = 26,
         k = null;
-      for (let q = 0; q < S.n; q++) {
-        const v = V0[q] - U.prix,
-          d = Math.hypot(xDe(q, v) - px, yDe(v) - (v >= 0 ? 7 : 0) - py);
+      rang.forEach((q, i) => {
+        const [x, y] = caseDe(i),
+          d = Math.hypot(x + G0.w / 2 - px, y + G0.h / 2 - py);
         if (d < m) {
           m = d;
           k = q;
         }
-      }
+      });
       U.sel = k === U.sel ? null : k;
-      $('u-bat').innerHTML = bateau();
-      veiller();
-      if (NEO.reduit) flotte(0, 1);
+      $('u-bat').innerHTML = fenetre();
+      eclairer();
     });
     // sur le plan : de côté, ton rythme ; en tirant le point, le prix aussi
     let pris = null;
@@ -1359,14 +1158,19 @@ void main(){
     etat: U,
     regler,
     juger: () => juger(),
+    essai,
     compte: () => compte(),
     pareils: () => pareils(),
     plafond: (k, f) => plafond(creux(per[k || 0], f == null ? 1 : f), B().SUR),
     periodes: () => per,
-    image: (ms) => {
-      fond(ms);
-      cur = null;
-      flotte(ms, 1);
-    }
+    // l'immeuble tel qu'il est à l'écran, pour les essais
+    scene: () => ({
+      n: S ? S.n : 0,
+      grille: G0,
+      etats: etats && etats.slice(),
+      cabine: G0 && ordre ? yCabine(etage(U.prix)) : null,
+      fenetre: (r) => (G0 ? caseDe(r) : null),
+      suite: (r) => rang[r]
+    })
   };
 })();

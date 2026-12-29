@@ -21,9 +21,9 @@
     get pret() {
       return ['Prêt de ' + proche(), '#e58ab0'];
     },
-    depart: ['Déjà là au départ', '#a9b2b7'],
+    depart: ['Déjà là au départ', '#b1b0b8'],
     avenir: ['Pas encore payé', '#ff8a72'],
-    annule: ['Paiement annulé', '#a9b2b7']
+    annule: ['Paiement annulé', '#b1b0b8']
   };
   // d'où vient une entrée d'argent
   function source(x) {

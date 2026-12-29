@@ -174,7 +174,8 @@
     /\?|^(?: *)(?:combien|quand|pourquoi|comment|est[ -]ce|quel(?:le)?s?|qui|ou|puis[ -]je|peux[ -]tu|dis[ -]moi|montre|compare)\b|\b(?:est[ -]ce que|je peux|puis[ -]je|on peut|si je|si j'|et si|combien|ai[ -]je|me l'acheter|m'acheter|d'ici|vaut le coup|je (?:veux|voudrais|aimerais|hesite)|envie d(?:e\b|'))/;
   const RECU =
     /\b(?:j'ai recu|jai recu|recu|recois|touche|gagne|rembourse(?: par)?|on m'a (?:rendu|donne|vire|rembourse|envoye|verse|prete|offert|file)|m'a (?:rendu|donne|vire|rembourse|envoye|verse|prete|offert|file)|salaire|paye de|vendu|j'ai trouve|jai trouve|j'ai eu (?=\d))/;
-  const SOLDE = /\b(?:mon solde|solde|sur mon compte|ma banque (?:affiche|dit|montre)|il me reste|il reste|mon compte (?:affiche|est a))\b/;
+  const SOLDE =
+    /\b(?:mon solde|solde|sur mon compte|(?:ma|la) banque (?:affiche|dit|montre)|(?:mon |l')appli(?:cation)?(?: de (?:ma|la) banque)? (?:affiche|dit|montre)|il me reste|il reste|mon compte (?:affiche|est a))\b|^ *j'?ai (?:encore |bien )?[\d .,]+(?:€|euros?)? *sur (?:mon |l'|ma |la )(?:appli(?:cation)?|banque)(?: de (?:ma |la )?banque)? *$/;
   // sortir des billets n'est pas annuler une dépense
   const RETRAIT = /\b(?:j'ai retire|jai retire|on a retire|je viens de retirer|retraits?|distributeur)\b/;
   const ANNULE = /\b(?:annule|annuler|supprime|supprimer|enleve|enlever|retire|retirer|efface|effacer)\b/;

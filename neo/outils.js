@@ -25,15 +25,15 @@
       ? regle('ou-heures', NEO.heures.actif(), 'Tout voir en heures de travail', 'Chaque prix devient le temps que tu passes à le gagner.')
       : '') +
     ($('n-son')
-      ? regle('ou-son', allume('n-son'), 'Le son de ton argent', 'La mer calme ou agitée selon ton compte, et une note par paiement.')
+      ? regle('ou-son', allume('n-son'), 'Le son de ton argent', 'Le vent se lève ou se calme selon ton compte, et une note par paiement.')
       : '') +
     regle(
       'ou-anime',
       !NEO.reduit,
       'Décors animés',
       NEO.freine && NEO.reduit
-        ? 'Coupé tout seul : cet appareil mettait trop de temps à dessiner la mer.'
-        : 'La mer et les îles bougent toutes seules. Coupé, la page consomme moins de batterie.'
+        ? 'Coupé tout seul : cet appareil mettait trop de temps à dessiner la ville.'
+        : 'La ville vit toute seule : camionnettes, nuages, lumières. Coupé, la page consomme moins de batterie.'
     ) +
     (NEO.tiroirs && NEO.tiroirs.etroit()
       ? regle(
@@ -44,10 +44,10 @@
         )
       : '') +
     '<div class="n-liste ou-l">' +
-    ($('n-phare')
-      ? NEO.ligne('Mode phare', '', {sous: "Plein écran : l'heure, ton chiffre, tes prochains paiements en bateau", act: 'ou-phare'})
+    ($('n-bureau')
+      ? NEO.ligne('Mode bureau', '', {sous: "Plein écran : ta ville, l'heure et ton chiffre écrits en fenêtres allumées", act: 'ou-bureau'})
       : '') +
-    NEO.ligne('Comment lire cette page', '', {sous: 'Ce que veulent dire la mer, le ciel et les couleurs', act: 'ou-aide'}) +
+    NEO.ligne('Comment lire cette page', '', {sous: 'Ce que veulent dire les tours, le ciel et les couleurs', act: 'ou-aide'}) +
     NEO.ligne('Les mots compliqués', '', {sous: 'Médiane, brut, découvert… expliqués avec tes chiffres', act: 'mots'}) +
     NEO.ligne('La lampe', '', {sous: 'Écran noir : seul ce qui est sous ton doigt se voit', act: 'lampe'}) +
     NEO.ligne('Un autre appareil', '', {sous: 'Ouvrir ta page sur un autre téléphone ou ordinateur', act: 'ou-acces'}) +
@@ -80,7 +80,7 @@
       NEO.animer(NEO.pref.anime);
       b.setAttribute('aria-checked', String(NEO.pref.anime));
     },
-    'ou-phare': () => NEO.ACTES.phare(),
+    'ou-bureau': () => NEO.ACTES.bureau(),
     'ou-aide': () => $('n-aide').onclick(),
     'ou-acces': () => NEO.acces.ouvrir(),
     'ou-chercher': () => NEO.fermer(() => NEO.demander())

@@ -58,7 +58,10 @@
           0,
           L.findIndex((x) => x.on)
         ) || (L.some((x) => x.on) ? 0 : n - 1),
-      mois = !!L[0].m; // la ligne de repère vient du cerveau : le même « habituel » que dans la phrase
+      mois = !!L[0].m, // la ligne de repère vient du cerveau : le même « habituel » que dans la phrase
+      // son nom se pose du côté où il ne cache aucune barre
+      cache = (a, z) => L.some((x, k) => x.v > rp.v && (k + 0.6) / n > a && (k + 0.4) / n < z),
+      droite = rp.v > 0 && cache(0, 0.36) && !cache(0.64, 1);
     let axe = '';
     if (mois)
       L.forEach((x, k) => {
@@ -107,7 +110,9 @@
       (mois && n > 1 ? reperesMois(L) : '') +
       (mn ? '<i class="g-base" style="bottom:' + ((-mn / et) * 100).toFixed(2) + '%"></i>' : '') +
       (rp.v > 0 && rp.v < mx * 1.02
-        ? '<i class="g-med" style="bottom:' +
+        ? '<i class="g-med' +
+          (droite ? ' droite' : '') +
+          '" style="bottom:' +
           (((rp.v - mn) / et) * 100).toFixed(2) +
           '%"><span>' +
           rp.nom +

@@ -252,6 +252,9 @@
     if (paye) return fait(Object.assign({ton: 'paye'}, f));
     if (p && p.b < M().payDate && p.b > M().today && (p.jour || /^(?:fin|d ici|jusqu)/.test(C.norm(p.nom || '').trim())))
       return fait(Object.assign({ton: 'paye', le: p.b}, f));
+    // « si je continue comme ça, je suis à combien fin juin ? » : au-delà de ta paye, la courbe de tes prévisions
+    if (p && !p.paye && p.b > M().payDate && /^(?:hab|env)$/.test(f.al) && (RESTER.test(h) || / je suis (?:a|en) /.test(h)))
+      return fait(Object.assign({ton: 'paye', le: p.b, loin: 1}, f));
     if (p) return null;
     // « et si je continue comme en novembre ? » : sans date, jusqu'à la paye ; « comme ça » et « mes enveloppes » vont jusqu'en 2034
     return f.al === 'mois' && (/ si | et comme | et au rythme |^ (?:au|a l|a la) /.test(h) || suite)
@@ -260,6 +263,30 @@
   }
 
   /* ---------- 2. calculer ---------- */
+  // au-delà de la prochaine paye, il y a deux courbes : enveloppes tenues, ou ton rythme actuel. Celle qu'on demande passe devant
+  function loin(c) {
+    const b = B(),
+      T = NEO.T,
+      i = T.idx(c.le),
+      le = 'le ' + b.fj(c.le) + ' ' + c.le.slice(0, 4),
+      r = C.repondre(cadre({q: c.q, s0: '', m: 'solde', per: [{a: c.le, b: c.le, jour: true, nom: le, futur: true}]})),
+      env = c.al === 'env',
+      dit = (x) => (x ? 'si tu tiens tes enveloppes' : 'à ton rythme actuel'),
+      val = (x) => NEO.prix((x ? T.A : T.Bas)[i], {rond: 1});
+    if (!r || r.muet || M().aveugle || !(i > T.auj && i < T.N)) return r;
+    return Object.assign({}, r, {
+      gros: b.r2((env ? T.A : T.Bas)[i]),
+      court: val(env),
+      phrase: maj(dit(env)) + ', tu aurais environ <b>' + val(env) + '</b> sur ton compte ' + le + '.',
+      notes: [maj(dit(!env)) + ' : ' + val(!env) + '.'].concat((r.notes || []).slice(1).filter((x) => !/sous zéro/.test(x))),
+      suites: [
+        [
+          env ? 'Et à mon rythme actuel ?' : 'Et si je tiens mes enveloppes ?',
+          vers(c, 'paye', {al: env ? 'hab' : 'env', le: c.le, loin: 1})
+        ]
+      ].concat((r.suites || []).slice(0, 2))
+    });
+  }
   // chaque façon de dépenser : son nom, sa somme par jour
   function allure(c) {
     const L = M().fdm.scen,
@@ -318,6 +345,7 @@
         m = M(),
         F = m.fdm;
       if (m.aveugle) return C.sansVue(c);
+      if (c.loin) return loin(c);
       if (b.manque(m) || m.payJour || m.payPerdue) return C.REP.tenir(cadre({q: c.q, s0: c.s0, m: 'tenir'}));
       const deja = F.tot ? 'Ce qui doit encore tomber avant ta paye (' + P(F.tot) + ') est déjà retiré.' : '',
         L = F.scen,
@@ -550,18 +578,21 @@
   C.REP.allure = (c) => (TONS[c.ton] ? TONS[c.ton](c) : null);
 
   /* ---------- 4. les titres et les choix ---------- */
+  const jourDit = (c) => (c.le ? 'Le ' + B().fj(c.le) + (c.loin ? ' ' + c.le.slice(0, 4) : '') : 'À ta paye');
   const nomAl = (c) =>
-      c.al === 'tous'
-        ? 'toutes tes façons de dépenser'
-        : c.al === 'total'
-          ? B().eur0(c.v) + ' en tout'
-          : c.al === 'mois1'
-            ? B().eur0(c.v) + ' en ' + B().fml(c.mo)
-            : allure(c).nom,
+      c.loin
+        ? c.al === 'env'
+          ? 'enveloppes tenues'
+          : 'ton rythme actuel'
+        : c.al === 'tous'
+          ? 'toutes tes façons de dépenser'
+          : c.al === 'total'
+            ? B().eur0(c.v) + ' en tout'
+            : c.al === 'mois1'
+              ? B().eur0(c.v) + ' en ' + B().fml(c.mo)
+              : allure(c).nom,
     nom = (c) =>
-      c.ton === 'mien'
-        ? 'Ton rythme' + (c.mo ? ' · ' + B().fml(c.mo) : '')
-        : (c.le ? 'Le ' + B().fj(c.le) : 'À ta paye') + (c.al === 'tous' ? '' : ' · ' + nomAl(c));
+      c.ton === 'mien' ? 'Ton rythme' + (c.mo ? ' · ' + B().fml(c.mo) : '') : jourDit(c) + (c.al === 'tous' ? '' : ' · ' + nomAl(c));
   const compris = (c) =>
       c.ton === 'mien'
         ? [
@@ -569,7 +600,7 @@
             {r: 'mo', nom: B().fml(c.mo || M().fdm.scen.find((x) => x.id === 'cur').m)}
           ]
         : [
-            {r: 'm', nom: c.le ? 'Le ' + B().fj(c.le) : 'À ta paye'},
+            {r: 'm', nom: jourDit(c)},
             {r: 'al', nom: nomAl(c)}
           ],
     choix = (c, x) => {
@@ -586,6 +617,12 @@
           .slice(-12)
           .reverse()
           .map((k) => [B().fml(k), vers(c, 'mien', {mo: k}), k === (c.mo || L.find((y) => y.id === 'cur').m)]);
+      if (c.loin)
+        return ['env', 'hab'].map((al) => [
+          al === 'env' ? 'Enveloppes tenues' : 'Ton rythme actuel',
+          vers(c, 'paye', {al, le: c.le, loin: 1}),
+          c.al === al
+        ]);
       return x.r === 'al'
         ? [['Toutes', vers(c, 'paye', {al: 'tous'}), c.al === 'tous']].concat(
             L.map((y) => {

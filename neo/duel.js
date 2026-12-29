@@ -126,7 +126,7 @@
     // o.poste : seulement ce poste ; o.unite : 'mois' ramène les deux périodes à un mois
     const r = (o && o.regle) || regle(),
       val = (L) => NEO.bilan(L)[r],
-      compteur = (L) => L.reduce((n, x) => n + (r === 'recu' ? x.v > 0 : x.v < 0 && (r === 'tout' || x.k === 'depense')), 0),
+      compteur = (L) => L.reduce((n, x) => n + (r === 'recu' ? x.k === 'revenu' : x.v < 0 && (r === 'tout' || x.k === 'depense')), 0),
       b = B();
     let L = F.liste('per');
     if (o && o.poste) L = L.filter((x) => x.cat === o.poste);
@@ -201,7 +201,11 @@
       vb = val(Lb) * fb;
     return {A, B: Z, La, Lb, a: va, b: vb, d: vb - va, ja, jb, na: compteur(La), nb: compteur(Lb), lignes, causes: T, r, par, r2: b.r2};
   }
-  const uniteAuto = () => (Math.abs(jours(S.A) - jours(S.B)) > Math.max(2, 0.04 * jours(S.A)) ? 'mois' : 'tout');
+  // une paye tombe une fois par mois : entre deux mois, l'argent reçu ne se ramène pas au nombre de jours
+  const uniteAuto = () =>
+    Math.abs(jours(S.A) - jours(S.B)) > Math.max(2, 0.04 * jours(S.A)) && !(regle() === 'recu' && Math.max(jours(S.A), jours(S.B)) < 32)
+      ? 'mois'
+      : 'tout';
   const lire = () => analyser(S.A, S.B, {poste: S.poste, unite: S.unite || uniteAuto()});
 
   /* ---------- l'écran ---------- */
@@ -210,6 +214,19 @@
     TOP = 7;
   const u = (R) => (R.par ? ' par mois' : ''),
     rendu = (x) => x.a <= 0.004 && x.b <= 0.004 && x.a + x.b < -0.004; // un poste où l'on te rembourse
+  // une paye arrivée avant son mois compte ici le jour où elle est tombée : autant le dire
+  function avance(R) {
+    if (R.r !== 'recu') return '';
+    const b = B(),
+      h = [R.A, R.B]
+        .map((p) => {
+          const L = [];
+          for (let m = p.a.slice(0, 7); m <= p.b.slice(0, 7); m = b.nextM(m)) L.push(m);
+          return b.payesPour(NEO.M, L).hors.find((x) => x.o.date >= p.a && x.o.date <= p.b);
+        })
+        .find(Boolean);
+    return h ? ' Dedans, ta paye ' + b.deMois(h.mois) + ', arrivée en avance le ' + b.fj(h.o.date) + '.' : '';
+  }
   function phrase(R) {
     const quoi = R.r === 'recu' ? 'reçu' : 'dépensé',
       dq = S.poste ? ' en «\u00a0' + e(F.nomCourt(S.poste)) + '\u00a0»' : '',
@@ -236,12 +253,20 @@
   }
   function causes(R) {
     const T = R.causes,
-      N = {
-        nouveaux: ['Nouveaux endroits', "où tu n'allais pas avant"],
-        quittes: ['Endroits quittés', 'où tu ne vas plus'],
-        souvent: [T.souvent.v >= 0 ? 'Plus souvent' : 'Moins souvent', 'aux mêmes endroits'],
-        cher: [T.cher.v >= 0 ? 'Plus cher à chaque fois' : 'Moins cher à chaque fois', 'aux mêmes endroits']
-      },
+      gagne = R.r === 'recu',
+      N = gagne
+        ? {
+            nouveaux: ['Nouvelles rentrées', "qu'il n'y avait pas avant"],
+            quittes: ['Rentrées arrêtées', "qu'il n'y a plus"],
+            souvent: [T.souvent.v >= 0 ? 'Plus souvent' : 'Moins souvent', 'les mêmes rentrées'],
+            cher: [T.cher.v >= 0 ? 'Plus à chaque fois' : 'Moins à chaque fois', 'les mêmes rentrées']
+          }
+        : {
+            nouveaux: ['Nouveaux endroits', "où tu n'allais pas avant"],
+            quittes: ['Endroits quittés', 'où tu ne vas plus'],
+            souvent: [T.souvent.v >= 0 ? 'Plus souvent' : 'Moins souvent', 'aux mêmes endroits'],
+            cher: [T.cher.v >= 0 ? 'Plus cher à chaque fois' : 'Moins cher à chaque fois', 'aux mêmes endroits']
+          },
       mx = Math.max(1, ...Object.values(T).map((x) => Math.abs(x.v)));
     return (
       '<h3>D\'où vient l\'écart</h3><div class="d-causes">' +
@@ -308,7 +333,7 @@
         '"></i>' +
         e(maj(nom(p))) +
         '</b><small>' +
-        B().plural(nb, 'paiement') +
+        B().plural(nb, R.r === 'recu' ? 'versement' : 'paiement') +
         '</small></span><strong>' +
         P(val, {rond: Math.abs(val) >= 100}) +
         '</strong>' +
@@ -326,7 +351,7 @@
               : B().n(x.na0) + ' fois puis ' + B().n(x.nb0);
     return (
       '<h3>' +
-      (S.poste ? 'Enseigne par enseigne' : 'Poste par poste') +
+      (!S.poste ? 'Poste par poste' : R.r === 'recu' ? "Qui te l'a versé" : 'Enseigne par enseigne') +
       '</h3><div class="d-casc">' +
       bout(R.A, R.a, 'a', 'A', R.na) +
       T.map(
@@ -423,7 +448,8 @@
       b.setAttribute('aria-pressed', String(S.main === k));
       b.classList.toggle('on', S.main === k);
     });
-    $('d-dit').innerHTML = phrase(R);
+    $('d-dit').innerHTML = phrase(R) + avance(R);
+    el.classList.toggle('d-gagne', R.r === 'recu'); // plus d'argent reçu : la bonne couleur, pas celle d'une dépense
     $('d-aide').textContent =
       'Glisse sur les mois pour changer ' +
       (S.main === 'A' ? 'la première période' : 'la deuxième période') +
@@ -596,12 +622,24 @@
       const R = lire(),
         k = b.dataset.k,
         L = R.causes[k].L.filter((x) => Math.abs(x.v) > 0.004).sort((p, q) => Math.abs(q.v) - Math.abs(p.v)),
-        D = {
-          nouveaux: ['Nouveaux endroits', 'Vus seulement dans : ' + nom(S.B) + '.'],
-          quittes: ['Endroits quittés', 'Vus seulement dans : ' + nom(S.A) + '.'],
-          souvent: ['Plus ou moins souvent', 'Aux mêmes endroits, ce que change le nombre de passages, au prix moyen des deux périodes.'],
-          cher: ['Plus ou moins cher à chaque fois', "Aux mêmes endroits, ce que change le montant moyen d'un passage."]
-        }[k];
+        D = (
+          R.r === 'recu'
+            ? {
+                nouveaux: ['Nouvelles rentrées', 'Seulement dans : ' + nom(S.B) + '.'],
+                quittes: ['Rentrées arrêtées', 'Seulement dans : ' + nom(S.A) + '.'],
+                souvent: ['Plus ou moins souvent', 'Les mêmes rentrées : ce que change le nombre de versements, à leur montant moyen.'],
+                cher: ['Plus ou moins à chaque fois', "Les mêmes rentrées : ce que change le montant moyen d'un versement."]
+              }
+            : {
+                nouveaux: ['Nouveaux endroits', 'Vus seulement dans : ' + nom(S.B) + '.'],
+                quittes: ['Endroits quittés', 'Vus seulement dans : ' + nom(S.A) + '.'],
+                souvent: [
+                  'Plus ou moins souvent',
+                  'Aux mêmes endroits, ce que change le nombre de passages, au prix moyen des deux périodes.'
+                ],
+                cher: ['Plus ou moins cher à chaque fois', "Aux mêmes endroits, ce que change le montant moyen d'un passage."]
+              }
+        )[k];
       NEO.feuille({
         id: 'd-cause',
         titre: D[0],

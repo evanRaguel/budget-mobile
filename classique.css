@@ -2,7 +2,7 @@
 :root {
   --bg: #fff;
   --ink: #0b0b10;
-  --mut: #5b6170;
+  --mut: #615f74;
   --line: #e6e8ec;
   --card: #fff;
   --soft: #f4f6f8;
@@ -279,6 +279,14 @@ main {
   height: 100%;
   border-radius: 5px;
 }
+/* des barres qui se comparent d'une ligne à l'autre : la même longueur partout */
+#sources .row > .r {
+  min-width: 64px;
+}
+#env summary > .r {
+  min-width: 92px;
+  text-align: right;
+}
 .bar u {
   position: absolute;
   top: -2px;
@@ -510,7 +518,7 @@ details > .in {
   color: #fff;
 }
 .lock {
-  background: linear-gradient(180deg, #0b3a66, #0a6d86 46%, #06263f);
+  background: linear-gradient(180deg, #322c5a, #6258ad 46%, #1a153c);
 }
 .lk {
   width: 100%;
@@ -536,7 +544,7 @@ details > .in {
   padding: 18px 20px 20px;
   border: 0;
   border-radius: 24px;
-  background: #052338;
+  background: #171334;
 }
 .lk h2 {
   font-size: 22px;
@@ -552,7 +560,7 @@ details > .in {
   border: 0;
   border-radius: 14px;
   background: #fff;
-  color: #04182b;
+  color: #0b0a1c;
   font-size: 17px;
 }
 .lk button {
@@ -561,7 +569,7 @@ details > .in {
   padding: 0 24px;
   border-radius: 26px;
   background: #ffd36a;
-  color: #04182b;
+  color: #0b0a1c;
   font-weight: 700;
   font-size: 17px;
 }
@@ -605,7 +613,7 @@ details > .in {
   padding: 18px 20px;
   border-radius: 24px;
   background: #fff;
-  color: #04182b;
+  color: #0b0a1c;
   font-size: 17px;
 }
 #retourcode {

@@ -38,7 +38,14 @@
         const mots = new Set(motsDe(x.categorie)),
           ops = M.ops.filter((o) => o.cat === x.categorie && b.n(o.montant) < 0),
           // le premier prélèvement est pour ce mois-ci, mais pas encore là : ce contrat n'a pas commencé
-          premier = x.debut && x.jour && !ops.length ? x.debut + '-' + String(x.jour).padStart(2, '0') : '';
+          premier = x.debut && x.jour && !ops.length ? x.debut + '-' + String(x.jour).padStart(2, '0') : '',
+          // ce que prennent ses derniers prélèvements, comme dans tes prévisions ; l'enveloppe quand je n'en connais aucun
+          pris = b.r2(
+            b.sum(
+              (M.rec || []).filter((r) => r.cat === x.categorie),
+              (r) => r.montant
+            )
+          );
         Object.keys(AUTRES).forEach((k) => {
           if (mots.has(k)) AUTRES[k].forEach((w) => mots.add(w));
         });
@@ -48,7 +55,7 @@
           nom: x.categorie,
           cat: x.categorie,
           mots,
-          montant: b.n(x.budget),
+          montant: pris || b.n(x.budget),
           jour: x.jour,
           des: x.debut && (x.debut > M.cur || premier > M.today) ? x.debut : null,
           note: x.note || '',
@@ -360,6 +367,7 @@
     const b = B();
     return b.fj(d) + (d.slice(0, 4) !== NEO.M.today.slice(0, 4) ? ' ' + d.slice(0, 4) : '');
   };
+  const REGLE_AN = "La règle : après un an, une assurance s'arrête à tout moment.";
   const des = (x) =>
     !x.des ? '' : x.jour ? 'à partir du ' + jourDe(x.des + '-' + String(x.jour).padStart(2, '0')) : 'à partir ' + B().deM(x.des);
   const paye = (x) => B().sum(x.ops, (o) => -B().n(o.montant));
@@ -373,6 +381,13 @@
     finDe = (x) => {
       const d = engageDe(x);
       return d && d >= NEO.M.today ? d : null;
+    },
+    // une assurance se quitte quand on veut, sans frais, dès sa première année passée ; le premier jour où c'est libre
+    libreLe = (x) => {
+      if (!/^assurance/i.test(x.nom)) return null;
+      const v = NEO.M.profil.voiture || {},
+        d = /auto|voiture/i.test(x.nom) && v.achetee_le ? String(v.achetee_le).slice(0, 10) : x.ops.length ? x.ops[0].date : null;
+      return d ? B().addDays(d, 365) : null;
     },
     // une note écrite avant la fin de l'engagement se remet au présent
     noteDe = (x) => {
@@ -445,8 +460,11 @@
           .trim()
           .split(' ')
       ),
-      n = (r) => motsDe(r.libelle.replace(/, celui du .*/, '')).filter((w) => W.has(w)).length,
+      // son nom, sans le prix écrit dedans : un montant dans la question ne nomme aucun prélèvement
+      n = (r) => motsDe(r.libelle.replace(/, celui du .*/, '').replace(/\d[\d\s,.]*(?:€|\$)?/g, ' ')).filter((w) => W.has(w)).length,
       mx = Math.max(0, ...L.map(n));
+    // le nom du poste en entier : tout ce qu'il contient
+    if (V.some((x) => motsDe(x.cat).length > 1 && motsDe(x.cat).every((w) => W.has(w)))) return L;
     return mx > 1 || (mx === 1 && L.length > 1) ? L.filter((r) => n(r) === mx) : L;
   }
   // une piste qui fait baisser ce prix-là, si elle vaut encore
@@ -484,9 +502,15 @@
   function hausse(c, V) {
     const b = B(),
       x = V.slice().sort((y, z) => z.montant - y.montant)[0],
-      v = b.r2(x.montant * 0.1),
+      // un seul des prélèvements de ce poste est nommé : c'est son prix à lui
+      R = recsDe(Object.assign({}, c, {tous: false}), [x]),
+      seul = R.length > 0 && R.length < NEO.M.rec.filter((r) => r.cat === x.cat).length,
+      prix = seul ? b.r2(b.sum(R, (r) => b.n(r.montant))) : x.montant,
+      v = b.r2(prix * 0.1),
       bas = c.sens === 'moins',
-      nom = nu(x.nom),
+      nom = seul
+        ? b.etListe(Array.from(new Set(R.map((r) => r.libelle.replace(/, celui du .*/, '').replace(/\s*\d+(?:,\d+)?\s*€/g, '')))))
+        : nu(x.nom),
       deja = x.des ? 'à partir ' + b.deM(x.des) : '',
       p0 = pisteDe(x.cat),
       p = p0 && p0.active ? p0 : null;
@@ -503,12 +527,12 @@
         " sur un an. Aujourd'hui : " +
         e(nom) +
         ', ' +
-        P(x.montant) +
+        P(prix) +
         ' par mois' +
         (deja ? ' ' + deja : '') +
         '.',
       notes: [
-        p && !bas ? 'Il existe moins cher : ' + e(p.nom || p.titre) + ', ' + P0(p.gain) + ' de moins sur un an.' : '',
+        p && !bas && p.gain < prix * 12 ? 'Il existe moins cher : ' + e(p.nom || p.titre) + ', ' + P0(p.gain) + ' de moins sur un an.' : '',
         'Donne-moi le nouveau prix, et je te montre ce que ça change, mois par mois.'
       ],
       ops: [],
@@ -602,32 +626,38 @@
       M = NEO.M,
       baisse = BAS.test(c.s0 || ''),
       abos = / (?:abonnements|abos|forfaits) /.test(c.s0 || ''),
-      V = liste()
+      T = liste()
         .filter((x) => x.mensuel && x.des)
         .sort((x, y) => (x.des < y.des ? -1 : 1)),
+      // « en janvier ? » : ce qui aura commencé à ce moment-là, le reste vient en note
+      per = C.periodes(c.s0 || ' ', M, true).P.find((x) => !x.tout && x.b >= M.today),
+      V = per ? T.filter((x) => x.des <= per.b) : T,
+      apres = T.filter((x) => !V.includes(x)),
+      total = b.sum(V, (x) => x.montant),
       L = liste().filter((x) => x.mensuel && !x.des),
       fin = L.find((x) => finDe(x)),
       vit = M.plan && M.plan.env > 0 && Math.abs(M.plan.reel / M.plan.env - 1) > 0.05,
       dit = (x) => e(nu(x.nom).trim()) + ' : <b>' + P0(x.montant) + '</b> de plus par mois ' + des(x);
     if (abos) {
       const A = window.BUDGET_PLUS4_API.abonnements(M),
+        nb = b.sum(A.actifs, (x) => x.fois || 1), // deux prélèvements par mois au même nom en font deux, comme partout
         usd = A.actifs.filter((x) => x.usd);
       return {
         gros: A.totalMois,
         court: b.eur(A.totalMois) + ' par mois',
         phrase:
           "<b>Rien ne l'annonce.</b> " +
-          b.plural(A.actifs.length, 'Ton abonnement coûte', 'Tes ' + A.actifs.length + ' abonnements coûtent').replace(/^\d+\s/, '') +
+          (nb === 1 ? 'Ton abonnement coûte' : 'Tes ' + nb + ' abonnements et prélèvements réguliers coûtent') +
           ' <b>' +
           P(A.totalMois) +
           '</b> par mois.',
         notes: [
           usd.length ? b.etListe(usd.map((x) => e(nu(x.nom).trim()))) + ' : le prix est en dollars, il bouge un peu chaque mois.' : '',
           fin ? e(nu(fin.nom).trim()) + ' : ' + b.min1(noteDe(fin)) : '',
-          V.length ? 'Tes charges, elles, vont monter. ' + V.map(dit).join(' ; ') + '.' : ''
+          T.length ? 'Tes charges, elles, vont monter. ' + T.map(dit).join(' ; ') + '.' : ''
         ].filter(Boolean),
         ops: [],
-        n: A.actifs.length,
+        n: nb,
         source: 'Lu dans tes contrats et ton relevé.',
         suites: [
           ['Mes prix ont bougé ?', cadre({q: null, s0: ' quel prix a change ', ids: [], ton: 'tarif', tous: true})],
@@ -636,13 +666,22 @@
       };
     }
     return {
-      gros: V.length ? b.r2(b.sum(V, (x) => x.montant)) : b.r2(b.sum(L, (x) => x.montant)),
-      court: V.length ? '+' + b.eur0(b.sum(V, (x) => x.montant)) + ' par mois' : null,
+      gros: V.length ? b.r2(total) : b.r2(b.sum(L, (x) => x.montant)),
+      court: V.length ? '+' + b.eur0(total) + ' par mois' : null,
       phrase: V.length
-        ? '<b>' + (baisse ? 'Pas tes charges.' : 'Oui, tes charges.') + '</b> ' + V.map(dit).join(' ; ') + '.'
-        : "<b>Rien ne l'annonce.</b> Tes charges font " + P0(b.sum(L, (x) => x.montant)) + " par mois, et aucune nouvelle n'est prévue.",
+        ? '<b>' +
+          (baisse ? 'Pas tes charges.' : 'Oui, tes charges.') +
+          '</b> ' +
+          V.map(dit).join(' ; ') +
+          '.' +
+          (V.length > 1 ? ' En tout : <b>' + P0(total) + '</b> de plus par mois.' : '')
+        : "<b>Rien ne l'annonce.</b> Tes charges font " +
+          P0(b.sum(L, (x) => x.montant)) +
+          ' par mois, et aucune nouvelle ne commence' +
+          (per ? " d'ici là." : '.'),
       notes: [
-        V.length ? "C'est déjà compté dans tes prévisions." : '',
+        apres.length ? 'Ensuite : ' + apres.map(dit).join(' ; ') + '.' : '',
+        T.length ? "C'est déjà compté dans tes prévisions." : '',
         fin ? e(nu(fin.nom).trim()) + ' : ' + b.min1(noteDe(fin)) : '',
         vit
           ? 'Le reste dépend de toi : en ce moment, ' + P0(M.plan.reel) + ' par mois pour vivre, pour ' + P0(M.plan.env) + " d'enveloppes."
@@ -651,7 +690,7 @@
       ops: [],
       n: V.length || L.length,
       due: []
-        .concat(...V.map((x) => x.dates))
+        .concat(...(V.length ? V : apres).map((x) => x.dates))
         .sort((p, q) => (p.date < q.date ? -1 : 1))
         .slice(0, 3),
       source: 'Lu dans tes contrats et ton calendrier.',
@@ -841,7 +880,8 @@
       M = NEO.M,
       L = V.filter((x) => x.mensuel).sort((x, y) => y.montant - x.montant),
       x = L[0],
-      R = recsDe(c, V),
+      // le plus cher des contrats nommés, avec son prix à lui
+      R = recsDe(c, [x]),
       der = R.length === 1 ? prixDe(R[0]) : null,
       vrai = der ? der.v : x.montant,
       nom = e(der ? nomCourt(der.nom) : nu(x.nom).trim()),
@@ -1191,9 +1231,33 @@
     if (V.length > 1) {
       const M1 = V.filter((y) => y.mensuel),
         t = b.sum(M1, (y) => y.montant),
+        FIN = / (?:arrete\w*|engage\w*|jusqu) /.test(c.s0) && !/ commence\w* /.test(c.s0) && V.every((y) => finDe(y) || libreLe(y)),
         D1 = / (?:quand|date|quel jour|commence\w*|demarre|debut\w*|tombe\w*) /.test(c.s0)
           ? V.filter((y) => y.dates.length).sort((p, q) => (p.dates[0].date < q.dates[0].date ? -1 : 1))
           : [];
+      if (FIN)
+        return Object.assign(base, {
+          gros: null,
+          court: b.fjs(
+            V.map((y) => finDe(y) || libreLe(y))
+              .sort()
+              .pop()
+          ),
+          phrase:
+            V.map((y) => {
+              const j = finDe(y) || libreLe(y);
+              return (
+                e(y.nom) +
+                ' : <b>' +
+                (j <= NEO.M.today ? 'quand tu veux' : finDe(y) ? 'après le ' + jourDe(j) : 'à partir du ' + jourDe(j)) +
+                '</b>'
+              );
+            }).join(' ; ') + '.',
+          notes: [V.some(libreLe) ? REGLE_AN : ''],
+          suites: V.slice(0, 3)
+            .map((y) => [nu(y.nom).trim(), cadre({q: c.q, s0: c.s0, ids: [y.id]})])
+            .concat([tout])
+        });
       if (D1.length > 1)
         return Object.assign(base, {
           gros: null,
@@ -1236,6 +1300,17 @@
       seul = !q1 || M0(x) === 1,
       vrai = q1 ? q1.v : x.montant,
       nom = q1 && !seul ? e(q1.nom.replace(/, celui du .*/, '')) : e(x.nom),
+      // attendu ce mois-ci, et pas passé alors que tes comptes ont été lus depuis
+      absents = R.filter((r) => r.statut === 'pas vu'),
+      absent = !absents.length
+        ? ''
+        : R.length > absents.length
+          ? 'Pas vu ce mois-ci : ' +
+            b.etListe(absents.map((r) => 'celui du ' + r.jour + ' (' + P(r.montant) + ')')) +
+            (absents.length > 1 ? '. Sans eux : ' : '. Sans lui : ') +
+            P(x.montant - b.sum(absents, (r) => r.montant)) +
+            ' par mois.'
+          : "Pas vu ce mois-ci, alors que d'habitude il passe vers le " + absents[0].jour + '.',
       p1 = q1 && !seul ? x.dates.find((d) => nu(d.label).trim().startsWith(nu(R[0].libelle).trim())) || pr : pr;
     if (!x.mensuel) {
       const deja = tot > 0.005 && /solde|reste|acompte/i.test(x.titre),
@@ -1281,29 +1356,41 @@
     }
     // « ça s'arrête quand ? » : la date de fin, si tu l'as signée ; sinon, je le dis
     if (/ (?:arrete\w*|fin|finit|fini|termine|engage\w*|jusqu) /.test(c.s0) && !/ commence\w* /.test(c.s0)) {
-      const j = finDe(x);
+      const j = finDe(x),
+        lib = j ? null : libreLe(x),
+        deja = lib && lib <= NEO.M.today;
       return Object.assign(base, {
         gros: x.montant,
-        court: j ? b.fjs(j) : 'pas de date',
-        phrase: j
+        court: j ? b.fjs(j) : deja ? 'quand tu veux' : lib ? b.fjs(lib) : 'pas de date',
+        phrase: lib
           ? e(x.nom) +
-            " : engagé <b>jusqu'au " +
-            jourDe(j) +
-            '</b>, ' +
-            NEO.dansJ(T.idx(j) - T.auj) +
-            '. Après, tu peux partir quand tu veux.'
-          : e(x.nom) + " : je ne connais <b>aucune date de fin</b>. Il revient chaque mois, tant que tu ne l'arrêtes pas.",
+            ' : tu peux partir <b>' +
+            (deja ? 'quand tu veux' : 'quand tu veux à partir du ' + jourDe(lib)) +
+            '</b>, sans frais et sans raison à donner.'
+          : j
+            ? e(x.nom) +
+              " : engagé <b>jusqu'au " +
+              jourDe(j) +
+              '</b>, ' +
+              NEO.dansJ(T.idx(j) - T.auj) +
+              '. Après, tu peux partir quand tu veux.'
+            : e(x.nom) + " : je ne connais <b>aucune date de fin</b>. Il revient chaque mois, tant que tu ne l'arrêtes pas.",
         notes: [
+          lib ? REGLE_AN + (deja ? " L'arrêt compte un mois après ta demande." : '') : '',
+          lib && !deja ? "Avant : à l'échéance écrite sur ton contrat, ou si ta situation change, un déménagement par exemple." : '',
+          lib && /auto|voiture/i.test(x.nom)
+            ? "Ne l'arrête pas toi-même : ton nouvel assureur s'en charge, et tu restes couvert sans trou."
+            : '',
           !pr
             ? ''
             : pr.retard && pr.prevu
               ? 'Le prochain prélèvement : ' +
-                P(x.montant) +
+                P(Math.abs(b.n(pr.montant))) +
                 ', prévu le ' +
                 jourDe(pr.prevu) +
                 (peutEtre(pr) || ', pas encore passé') +
                 '.'
-              : 'Le prochain prélèvement : ' + P(x.montant) + ', le ' + jourDe(pr.date) + '.',
+              : 'Le prochain prélèvement : ' + P(Math.abs(b.n(pr.montant))) + ', le ' + jourDe(pr.date) + '.',
           j ? '' : noteDe(x)
         ],
         cles: [
@@ -1332,9 +1419,16 @@
         phrase:
           nom +
           ' : ' +
+          (/ (?:combien|prix|cout\w*|cher|tarif) /.test(c.s0) ? '<b>' + P(vrai) + ' par mois</b>. ' : '') +
           (tard(p1)
             ? 'prévu <b>le ' + jourDe(p1.prevu) + '</b>' + (peutEtre(p1) || ', pas encore passé') + '.'
-            : (x.des ? 'ça commence' : 'le prochain prélèvement passe') +
+            : (/ (?:combien|prix|cout\w*|cher|tarif) /.test(c.s0)
+                ? x.des
+                  ? 'Ça commence'
+                  : 'Le prochain prélèvement passe'
+                : x.des
+                  ? 'ça commence'
+                  : 'le prochain prélèvement passe') +
               ' <b>le ' +
               jourDe(p1.date) +
               '</b>, ' +
@@ -1354,6 +1448,7 @@
       court: P(vrai) + ' par mois',
       phrase: nom + ' : <b>' + P(vrai) + ' par mois</b>' + (x.des ? ' ' + des(x) : '') + ', soit ' + P0(vrai * 12) + ' par an.',
       notes: [
+        absent,
         noteDe(x),
         q1 && Math.abs(vrai - x.montant) >= 0.05 && seul
           ? 'Le dernier prélèvement : ' + P(vrai) + ', le ' + jourDe(q1.le) + ". J'en prévois " + P(x.montant) + ' par mois.'
@@ -1436,6 +1531,12 @@
       : [];
   NEO.contrats = {
     liste,
+    // les prélèvements de ces postes que la phrase nomme : un abonnement n'est pas tout le poste où il est rangé
+    prelevements: (cats, s0) =>
+      recsDe(
+        {s0},
+        cats.map((cat) => ({cat}))
+      ),
     evenements,
     rdv,
     prochainRdv,

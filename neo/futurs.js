@@ -107,6 +107,7 @@
     ctx = null,
     boucle = 0,
     dernier = 0,
+    touche = 0,
     ech = {lo: 0, hi: 1, n: 96},
     but = {lo: 0, hi: 1, n: 96},
     ecoute = [];
@@ -138,11 +139,19 @@
           (S.extraAu ? " jusqu'en " + b.fml(S.extraAu) : '')
       );
     (S.plus || []).forEach((x) =>
-      L.push(
-        P0(Math.abs(x.v)) +
-          (x.v > 0 ? ' de plus' : ' de moins') +
-          (x.au === x.du ? ' en ' + b.fml(x.du) : ' par mois dès ' + b.fml(x.du) + (x.au ? " jusqu'en " + b.fml(x.au) : ''))
-      )
+      // « fin » : la correction qui fait tomber une somme par jour sur le vrai nombre de jours de chaque mois
+      x.fin
+        ? null
+        : L.push(
+            (x.j ? P(Math.abs(x.j)) : P0(Math.abs(x.v))) +
+              ((x.j || x.v) > 0 ? ' de plus' : ' de moins') +
+              (x.j ? ' par jour' : '') +
+              (x.avant
+                ? " d'ici " + b.fml(x.du)
+                : x.au === x.du
+                  ? ' en ' + b.fml(x.du)
+                  : (x.j ? '' : ' par mois') + ' dès ' + b.fml(x.du) + (x.au ? " jusqu'en " + b.fml(x.au) : ''))
+          )
     );
     if (S.vieM)
       L.push('vivre avec ' + P0(S.vieM.v) + ' par mois dès ' + b.fml(S.vieM.du) + (S.vieM.au ? " jusqu'en " + b.fml(S.vieM.au) : ''));
@@ -233,11 +242,7 @@
       met(S[0], b.esc(x.f.nom));
       met(
         S[1],
-        c.sous
-          ? 'sous zéro pendant ' + b.plural(c.sous, 'mois', 'mois')
-          : c.k10 >= 0
-            ? '10 000 € en ' + b.fml(c.mois[c.k10])
-            : 'jamais sous zéro'
+        c.sous ? b.plural(c.sous, 'mois', 'mois') + ' sous zéro' : c.k10 >= 0 ? '10 000 € en ' + b.fml(c.mois[c.k10]) : 'jamais sous zéro'
       );
       met(S[2], P0(x.v));
       met(S[3], x.f.id === 'tenir' ? 'repère' : Math.abs(d) < 0.5 ? 'pareil' : P(d, {signe: 1, rond: 1}));
@@ -454,36 +459,54 @@
     for (let k = Math.floor(a) + 1; k < z; k++) c.lineTo(xs(k), ys(valeur(V, k)));
     c.lineTo(xs(z), ys(valeur(V, z)));
   }
-  function dessiner(ms, dt) {
-    if (!ctx || !U.L || !REF) return false;
-    const c = ctx,
-      k = NEO.reduit ? 1 : 1 - Math.exp(-dt * 6),
-      n = N(),
-      b = B(),
-      montre = !NEO.pref.discret;
-    let bouge = false;
-    ['lo', 'hi', 'n'].forEach((q) => {
-      const d = but[q] - ech[q];
-      if (Math.abs(d) > Math.abs(but.hi - but.lo) * 0.0004 && Math.abs(d) > 0.004) {
-        ech[q] += d * k;
-        bouge = true;
-      } else ech[q] = but[q];
-    });
-    if (U.lum < 1) {
-      U.lum = NEO.reduit ? 1 : Math.min(1, U.lum + dt / 2.6);
-      bouge = true;
+  const F1 = '600 14px Instrument, system-ui, sans-serif',
+    PALE = [
+      [9, 0.03],
+      [5, 0.06],
+      [1.8, 0.62]
+    ],
+    rang = () => F.slice().sort((p, q) => (p.id === U.choisi) - (q.id === U.choisi)),
+    // l'ouverture : d'abord ton vrai solde jusqu'au prisme, puis les futurs qui en sortent
+    lumieres = () => {
+      const lz = bor((U.lum - 0.24) / 0.76, 0, 1),
+        e = lz * lz * (3 - 2 * lz);
+      return {l0: bor(U.lum / 0.24, 0, 1), lz, e, bout: N() * e};
+    };
+
+  /* Trois couches, chacune peinte une seule fois : le fond (échelle, dates, prisme), les rayons vifs et les rayons pâles.
+     Les rayons sont larges et lumineux, bien trop lourds pour être repeints à chaque image : ils sont peints à l'échelle d'arrivée,
+     puis recopiés de part et d'autre du curseur, étirés quand l'échelle glisse, dévoilés à l'ouverture. */
+  const FIGES = {fond: null, vif: null, pale: null, cles: {}, change: 0};
+  const police = () => (document.fonts && document.fonts.status) || '';
+  function figer(qui, cle, peindre) {
+    let v = FIGES[qui];
+    const neuve = !v;
+    if (neuve) v = FIGES[qui] = document.createElement('canvas');
+    if (v.width !== cv.width || v.height !== cv.height) {
+      v.width = cv.width;
+      v.height = cv.height;
+      FIGES.cles[qui] = '';
     }
-    c.setTransform(U.d, 0, 0, U.d, 0, 0);
-    c.globalCompositeOperation = 'source-over';
-    c.globalAlpha = 1;
-    c.clearRect(0, 0, U.L, U.H);
-    const z0 = ys(0),
+    if (FIGES.cles[qui] === cle) return v;
+    FIGES.cles[qui] = cle;
+    const g = v.getContext('2d');
+    g.setTransform(U.d, 0, 0, U.d, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 1;
+    g.clearRect(0, 0, U.L, U.H);
+    peindre(g);
+    return v;
+  }
+  // l'échelle, les dates, ce qui arrive en chemin, et le prisme
+  function fond(c) {
+    const n = N(),
+      b = B(),
+      montre = !NEO.pref.discret,
+      z0 = ys(0),
       xd = U.L - DR(),
       cote = COTE(),
-      x0 = X0(),
       yn = ys(NEO.M.solde),
-      x1 = xs(0),
-      F1 = '600 14px Instrument, system-ui, sans-serif';
+      x1 = xs(0);
     c.font = F1;
     c.textBaseline = 'middle';
     // sous zéro, et l'échelle
@@ -498,20 +521,20 @@
     c.textAlign = 'left';
     for (let v = Math.ceil(ech.lo / pas) * pas; v <= ech.hi; v += pas) {
       const y = ys(v);
-      c.fillStyle = v ? 'rgba(170,215,240,.11)' : 'rgba(255,255,255,.5)';
+      c.fillStyle = v ? 'rgba(210,205,235,.11)' : 'rgba(255,255,255,.5)';
       c.fillRect(0, y, U.L, v ? 1 : 1.5);
       if ((v && montre && y > 14 && y < U.H - BA - 6 && Math.abs(y - yn) > cote * 0.62) || (v && montre && U.L >= 760)) {
-        c.fillStyle = 'rgba(185,208,220,.85)';
+        c.fillStyle = 'rgba(206,202,220,.85)';
         c.fillText(b.eur0(v), 8, y - 10);
       }
     }
     if (z0 > 20 && z0 < U.H - BA - 6) {
       c.textAlign = 'right';
-      c.fillStyle = 'rgba(235,246,250,.9)';
+      c.fillStyle = 'rgba(245,244,250,.9)';
       c.fillText('0 €', U.L - 8, z0 - 10);
     }
     // le temps, en bas
-    c.fillStyle = 'rgba(185,208,220,.95)';
+    c.fillStyle = 'rgba(206,202,220,.95)';
     c.textAlign = 'center';
     const A = [];
     REF.mois.forEach((m, q) => {
@@ -523,9 +546,9 @@
       const x = xs(a[0]);
       if (x < x1 + cote * 0.3 || x > xd - 4 || x - dx < 46) return;
       dx = x;
-      c.fillStyle = 'rgba(170,215,240,.10)';
+      c.fillStyle = 'rgba(210,205,235,.10)';
       c.fillRect(x, HA, 1, U.H - HA - BA);
-      c.fillStyle = 'rgba(185,208,220,.95)';
+      c.fillStyle = 'rgba(206,202,220,.95)';
       c.fillText(a[1], x, U.H - BA / 2 + 1);
     });
     // ce qui arrive en chemin : dettes finies, embauche
@@ -540,97 +563,82 @@
       c.fillStyle = 'rgba(255,255,255,.22)';
       c.fillRect(x, y - 6, 1, U.H - BA - y + 6);
       c.textAlign = g ? 'right' : 'left';
-      c.fillStyle = 'rgba(214,231,238,.92)';
+      c.fillStyle = 'rgba(229,226,238,.92)';
       c.fillText(s.nom, x + (g ? -7 : 7), y);
     });
-    // le rayon blanc : ton vrai solde des douze derniers mois
+  }
+  // ton vrai solde des douze derniers mois, puis les futurs. « vif » : avant le curseur ; sinon, après. « vite » : sans les grands halos, pendant un réglage
+  function rayons(c, vif, vite) {
+    const T = NEO.T,
+      xi = X0() - COTE() * 0.25,
+      yn = ys(NEO.M.solde),
+      xp = (d) => (d / 365) * xi,
+      passes = (L) => (vite ? L.filter((q) => q[0] < 15) : L);
     c.globalCompositeOperation = 'lighter';
     c.lineJoin = c.lineCap = 'round';
-    const T = NEO.T,
-      xi = x0 - cote * 0.25,
-      l0 = bor(U.lum / 0.24, 0, 1),
-      xp = (d) => (d / 365) * xi,
-      jz = Math.round(365 * l0);
-    c.beginPath();
-    for (let d = 0; d <= jz; d += 3) {
-      const v = T.A[Math.max(0, T.auj - 365 + d)],
-        w = 1 - bor((d - 340) / 25, 0, 1);
-      c.lineTo(xp(d), ys(v * w + NEO.M.solde * (1 - w)));
-    }
-    if (l0 >= 1) c.lineTo(xi, yn);
-    [
-      [30, 0.014],
-      [21, 0.022],
-      [14, 0.036],
-      [8, 0.075],
-      [3.8, 0.3],
-      [1.8, 0.95]
-    ].forEach((s) => {
-      c.lineWidth = s[0];
-      c.strokeStyle = 'rgba(235,248,255,' + s[1] + ')';
-      c.stroke();
-    });
-    // les futurs
-    const lz = bor((U.lum - 0.24) / 0.76, 0, 1),
-      e = lz * lz * (3 - 2 * lz),
-      bout = n * e,
-      O = F.slice().sort((p, q) => (p.id === U.choisi) - (q.id === U.choisi)),
-      curs = Math.min(U.i, bout);
-    if (e > 0)
-      O.forEach((f) => {
-        const V = calcul(f),
-          col = couleur(f),
-          on = f.id === U.choisi,
-          a = on ? 1 : 0.62;
-        c.strokeStyle = col;
-        const passe = (s, u, v, al) => {
-          if (v - u < 0.02) return;
-          chemin(c, V, u, v);
-          s.forEach((q) => {
-            c.lineWidth = q[0];
-            c.globalAlpha = q[1] * a * al;
-            c.stroke();
-          });
-        };
-        passe(on ? HALO : HALO2, 0, curs, 1);
-        passe(
-          [
-            [9, 0.03],
-            [5, 0.06],
-            [1.8, 0.62]
-          ],
-          curs,
-          bout,
-          1
-        );
-        if (!NEO.reduit)
-          for (let q = 0; q < 6; q++) {
-            const u = ((ms * 0.000045 + q / 6 + F.indexOf(f) * 0.031) % 1) * bout,
-              r = on ? 7 : 5;
-            c.globalAlpha = 0.6 * a * bor((u / n) * 10, 0, 1);
-            c.drawImage(eclat(col), xs(u) - r, ys(valeur(V, u)) - r, 2 * r, 2 * r);
-          }
-        if (V.k10 >= 0 && V.k10 + 1 <= bout) {
-          const x = xs(V.k10 + 1),
-            y = ys(V.V[V.k10]);
-          c.globalCompositeOperation = 'source-over';
-          c.globalAlpha = a;
-          c.fillStyle = '#04182b';
-          c.lineWidth = 2;
-          c.beginPath();
-          c.moveTo(x, y - 6);
-          c.lineTo(x + 6, y);
-          c.lineTo(x, y + 6);
-          c.lineTo(x - 6, y);
-          c.closePath();
-          c.fill();
-          c.stroke();
-          c.globalCompositeOperation = 'lighter';
-        }
+    if (vif) {
+      c.beginPath();
+      for (let d = 0; d <= 365; d += 3) {
+        const v = T.A[Math.max(0, T.auj - 365 + d)],
+          w = 1 - bor((d - 340) / 25, 0, 1);
+        c.lineTo(xp(d), ys(v * w + NEO.M.solde * (1 - w)));
+      }
+      c.lineTo(xi, yn);
+      passes([
+        [30, 0.014],
+        [21, 0.022],
+        [14, 0.036],
+        [8, 0.075],
+        [3.8, 0.3],
+        [1.8, 0.95]
+      ]).forEach((s) => {
+        c.lineWidth = s[0];
+        c.strokeStyle = 'rgba(247,245,252,' + s[1] + ')';
+        c.stroke();
       });
-    // le prisme : aujourd'hui
+    }
+    rang().forEach((f) => {
+      const on = f.id === U.choisi;
+      c.strokeStyle = couleur(f);
+      chemin(c, calcul(f), 0, N());
+      passes(vif ? (on ? HALO : HALO2) : PALE).forEach((q) => {
+        c.lineWidth = q[0];
+        c.globalAlpha = q[1] * (on ? 1 : 0.62);
+        c.stroke();
+      });
+    });
     c.globalAlpha = 1;
-    const yh = yn - cote * 0.5,
+  }
+  // recopier une couche de rayons entre deux dates, à l'échelle du moment
+  function poser(c, v, de, a) {
+    const d = U.d,
+      h = cv.height,
+      HH = U.H - HA - BA,
+      k = (but.hi - but.lo) / (ech.hi - ech.lo),
+      y = (HA + ((ech.hi - but.hi) * HH) / (ech.hi - ech.lo) - HA * k) * d,
+      x1 = xs(0) * d,
+      kx = but.n / ech.n, // un mois à l'écran, contre un mois peint
+      net = k === 1 && kx === 1,
+      p = net ? Math.round(de * d) : de * d,
+      q = net ? Math.round(a * d) : a * d;
+    // à gauche du prisme, ton passé : seule la hauteur change d'échelle
+    const g = Math.min(q, x1);
+    if (g > p) c.drawImage(v, p, 0, g - p, h, p, net ? 0 : y, g - p, h * k);
+    const m = Math.max(p, x1);
+    if (q > m) {
+      const s0 = x1 + (m - x1) / kx,
+        s1 = Math.min(cv.width, x1 + (q - x1) / kx);
+      if (s1 > s0) c.drawImage(v, s0, 0, s1 - s0, h, m, net ? 0 : y, (s1 - s0) * kx, h * k);
+    }
+  }
+  function prisme(c, l0) {
+    // aujourd'hui
+    const cote = COTE(),
+      x0 = X0(),
+      yn = ys(NEO.M.solde),
+      x1 = xs(0),
+      xi = x0 - cote * 0.25,
+      yh = yn - cote * 0.5,
       yb = yn + cote * 0.37,
       tri = () => {
         c.beginPath();
@@ -639,17 +647,19 @@
         c.lineTo(x0 - cote * 0.5, yb);
         c.closePath();
       };
+    c.globalAlpha = 1;
+    c.lineJoin = c.lineCap = 'round';
     c.save();
     tri();
     c.clip();
     c.globalCompositeOperation = 'source-over';
-    c.fillStyle = 'rgba(8,34,56,.72)';
+    c.fillStyle = 'rgba(22,19,51,.72)';
     c.fill();
     c.globalCompositeOperation = 'lighter';
     const gp = c.createLinearGradient(x0 - cote * 0.5, yh, x0 + cote * 0.5, yb);
-    gp.addColorStop(0, 'rgba(190,235,255,.30)');
-    gp.addColorStop(0.5, 'rgba(120,190,230,.06)');
-    gp.addColorStop(1, 'rgba(190,220,255,.26)');
+    gp.addColorStop(0, 'rgba(229,225,247,.30)');
+    gp.addColorStop(0.5, 'rgba(184,175,223,.06)');
+    gp.addColorStop(1, 'rgba(219,213,243,.26)');
     c.fillStyle = gp;
     c.fill();
     if (l0 >= 1) {
@@ -669,8 +679,6 @@
         c.fill();
       });
       c.globalAlpha = 1;
-      const r = 15 + Math.sin(ms / 400) * 1.5;
-      c.drawImage(eclat('#ffffff'), x1 - r, yn - r, 2 * r, 2 * r);
     }
     c.restore();
     c.globalCompositeOperation = 'source-over';
@@ -684,15 +692,131 @@
     c.strokeStyle = 'rgba(255,255,255,.35)';
     c.lineWidth = 3;
     c.stroke();
+  }
+  function dessiner(ms, dt) {
+    if (!ctx || !U.L || !REF) return false;
+    const c = ctx,
+      k = NEO.reduit ? 1 : 1 - Math.exp(-dt * 6),
+      n = N(),
+      b = B(),
+      montre = !NEO.pref.discret;
+    let bouge = false;
+    ['lo', 'hi', 'n'].forEach((q) => {
+      const d = but[q] - ech[q];
+      if (Math.abs(d) > Math.abs(but.hi - but.lo) * 0.0004 && Math.abs(d) > 0.004) {
+        ech[q] += d * k;
+        bouge = true;
+      } else ech[q] = but[q];
+    });
+    if (U.lum < 1) {
+      U.lum = NEO.reduit ? 1 : Math.min(1, U.lum + dt / 2.6);
+      bouge = true;
+    }
+    const {l0, lz, e, bout} = lumieres(),
+      curs = Math.min(U.i, bout),
+      w = cv.width,
+      h = cv.height;
+    // les rayons, à l'échelle d'arrivée : repeints seulement quand un futur, un réglage ou la taille a changé
+    const quoi = [but.lo, but.hi, but.n, U.L, U.H, U.d, NEO.M.maj || 0, F.map((f) => f.id + JSON.stringify(f.S)).join(), U.choisi].join(
+      '|'
+    );
+    if (FIGES.quoi !== quoi || FIGES.M !== NEO.M) {
+      // un réglage qui glisse sous le doigt : d'abord sans les grands halos, puis en entier dès qu'il s'arrête
+      FIGES.vite = !NEO.reduit && ms - FIGES.change < 400;
+      FIGES.change = ms;
+      FIGES.quoi = quoi;
+      FIGES.M = NEO.M;
+      FIGES.tour = (FIGES.tour || 0) + 1;
+    } else if (FIGES.vite && ms - FIGES.change > 260) {
+      FIGES.vite = false;
+      FIGES.tour++;
+    }
+    const cle = FIGES.tour + (FIGES.vite ? 'v' : ''),
+      vraie = ech,
+      peintre = (vif) => (g) => {
+        ech = but;
+        try {
+          rayons(g, vif, FIGES.vite);
+        } finally {
+          ech = vraie;
+        }
+      };
+    // le fond suit l'échelle : peint directement tant qu'elle glisse, recopié ensuite
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = 1;
+    c.clearRect(0, 0, w, h);
+    if (ech.lo !== but.lo || ech.hi !== but.hi || ech.n !== but.n) {
+      c.setTransform(U.d, 0, 0, U.d, 0, 0);
+      fond(c);
+      c.setTransform(1, 0, 0, 1, 0, 0);
+    } else c.drawImage(figer('fond', cle.replace('v', '') + '|' + montre + police(), fond), 0, 0);
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = 1;
+    const xi = X0() - COTE() * 0.25,
+      x1 = xs(0),
+      xc = e > 0 ? xs(curs) : xi * l0;
+    if (xc > 0) poser(c, figer('vif', cle, peintre(true)), 0, xc);
+    if (e > 0 && bout - curs > 0.02) poser(c, figer('pale', cle, peintre(false)), xs(curs), xs(bout));
+    // les rayons pâles se préparent quand personne ne touche : le premier geste ne les attend pas
+    else if (lz >= 1 && !FIGES.vite && !NEO.reduit && performance.now() - touche > 500) figer('pale', cle, peintre(false));
+    // ce qui vit : les éclats qui filent le long des rayons
+    c.setTransform(U.d, 0, 0, U.d, 0, 0);
+    const O = rang();
+    if (e > 0)
+      O.forEach((f) => {
+        const V = calcul(f),
+          col = couleur(f),
+          on = f.id === U.choisi,
+          a = on ? 1 : 0.62;
+        if (!NEO.reduit)
+          for (let q = 0; q < 6; q++) {
+            const u = ((ms * 0.000045 + q / 6 + F.indexOf(f) * 0.031) % 1) * bout,
+              r = on ? 7 : 5;
+            c.globalAlpha = 0.6 * a * bor((u / n) * 10, 0, 1);
+            c.drawImage(eclat(col), xs(u) - r, ys(valeur(V, u)) - r, 2 * r, 2 * r);
+          }
+        if (V.k10 >= 0 && V.k10 + 1 <= bout) {
+          const x = xs(V.k10 + 1),
+            y = ys(V.V[V.k10]);
+          c.globalCompositeOperation = 'source-over';
+          c.globalAlpha = a;
+          c.fillStyle = '#0b0a1c';
+          c.strokeStyle = col;
+          c.lineJoin = c.lineCap = 'round';
+          c.lineWidth = 2;
+          c.beginPath();
+          c.moveTo(x, y - 6);
+          c.lineTo(x + 6, y);
+          c.lineTo(x, y + 6);
+          c.lineTo(x - 6, y);
+          c.closePath();
+          c.fill();
+          c.stroke();
+          c.globalCompositeOperation = 'lighter';
+        }
+      });
+    prisme(c, l0);
+    if (l0 >= 1) {
+      const yn = ys(NEO.M.solde),
+        r = 15 + Math.sin(ms / 400) * 1.5;
+      c.globalCompositeOperation = 'lighter';
+      c.drawImage(eclat('#ffffff'), x1 - r, yn - r, 2 * r, 2 * r);
+      c.globalCompositeOperation = 'source-over';
+    }
     // le curseur, un point par futur, et leurs valeurs à droite sur ordinateur
     if (lz >= 1) {
-      const x = xs(U.i);
+      const x = xs(U.i),
+        xd = U.L - DR();
+      c.font = F1;
+      c.textBaseline = 'middle';
+      c.lineJoin = 'round';
       c.fillStyle = 'rgba(255,255,255,.55)';
       c.fillRect(x - 0.75, HA - 10, 1.5, U.H - HA - BA + 10);
       O.forEach((f) => {
         const y = ys(valeur(calcul(f), U.i)),
           on = f.id === U.choisi;
-        c.fillStyle = '#04182b';
+        c.fillStyle = '#0b0a1c';
         c.beginPath();
         c.arc(x, y, on ? 9 : 7, 0, 7);
         c.fill();
@@ -717,11 +841,11 @@
           const on = q.f.id === U.choisi;
           c.font = (on ? '750 19px' : '650 16px') + ' Instrument, system-ui, sans-serif';
           c.lineWidth = 5;
-          c.strokeStyle = 'rgba(3,22,40,.9)';
+          c.strokeStyle = 'rgba(11,9,25,.9)';
           const s = montre ? b.eur0(q.v) : '•••',
             nm = q.f.nom.length > 25 ? q.f.nom.slice(0, 24) + '…' : q.f.nom;
           c.strokeText(s, gx, q.y - 2);
-          c.fillStyle = on ? '#fff' : '#d3e4ec';
+          c.fillStyle = on ? '#fff' : '#e2e0ec';
           c.fillText(s, gx, q.y - 2);
           c.font = F1;
           c.strokeText(nm, gx, q.y + 17);
@@ -736,8 +860,15 @@
   function image(ms) {
     boucle = 0;
     if (!U.visible || NEO.espace !== 'futur' || document.hidden) return;
-    const dt = Math.min(0.05, (ms - dernier) / 1000 || 0.016);
-    if (ms - dernier < 15) {
+    // pendant un défilement, la scène garde sa dernière image : le doigt d'abord
+    if (NEO.enDefil()) {
+      dernier = ms;
+      boucle = requestAnimationFrame(image);
+      return;
+    }
+    const dt = Math.min(0.05, (ms - dernier) / 1000 || 0.016),
+      calme = performance.now() - touche;
+    if (ms - dernier < (calme > 2500 && !U.joue && U.lum >= 1 ? 30 : 15)) {
       boucle = requestAnimationFrame(image);
       return;
     }
@@ -750,9 +881,11 @@
       if (Math.round(U.i) !== av || !U.joue) lire();
     }
     const b = dessiner(ms, dt);
-    if (!NEO.reduit || b || U.joue) boucle = requestAnimationFrame(image);
+    // personne ne la touche : elle garde sa dernière image, et la batterie
+    if ((!NEO.reduit && calme < 40000) || b || U.joue) boucle = requestAnimationFrame(image);
   }
   function veiller() {
+    touche = performance.now();
     if (!boucle && U.visible && NEO.espace === 'futur' && !document.hidden) {
       dernier = performance.now() - 16;
       boucle = requestAnimationFrame(image);

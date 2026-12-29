@@ -102,6 +102,36 @@
       });
     return r;
   }
+  // ce que tu demandes à propos d'une piste : comment faire, jusqu'à quand, à quel prix, si c'est sûr, le temps que ça prend, ce que c'est
+  const ANGLES = [
+    [
+      'comment',
+      /\b(?:comment|(?:dois|faut|vais|peux|fais|je) (?:je |il |que je )?(?:faire |fasse )?quoi|faire quoi|quoi faire|(?:quelles?|les) (?:etapes?|demarches?)|par quoi|m y prendre)\b/
+    ],
+    [
+      'argent',
+      /^(?=.*\b(?:quand|dans combien de temps|quelle date|quel mois|bientot)\b)(?=.*\b(?:touche\w*|recois|recevr\w*|recuper\w*|verse\w*|virent|arriv\w*|l argent|rembours\w*|rend(?:u|ue|re|s|ent)?|aurai|aura|tombe\w*)\b)/
+    ],
+    ['temps', /\b(?:combien de temps|(?:ca|c est) (?:prend|dure|long)|en combien de (?:minutes|temps)|long a faire)\b/],
+    [
+      'date',
+      /\b(?:jusqu\w*|quand|dates?|delais?|expire\w*|trop tard|encore (?:valable|temps|possible|bon)|derniere? (?:jour|delai)|se termine|limite)\b/
+    ],
+    [
+      'sur',
+      /\b(?:c est (?:fiable|vrai|serieux|risque)|fiable|arnaque\w*|risques?|piege\w*|serieux|certaine?|ca marche)\b|\bc est (?:vraiment |bien )?sure?$/
+    ],
+    [
+      'prix',
+      /\b(?:c est (?:vraiment |bien |toujours |a )?(?:combien|\d)|combien (?:ca |c )?(?:coute\w*|est)|coute\w*|prix|tarifs?|gratuite?|payante?|cher|(?:verse[rz]?|depose[rz]?|mettre|payer|laisser) (?:combien|quoi)|combien (?:il |je |faut |me |dois |doit |on |que |a |d argent )*(?:verse[rz]?|depose[rz]?|mettre|payer|placer|laisser))\b/
+    ],
+    ['quoi', /\b(?:c est quoi|qu est ce que c est|consiste|expliqu\w*|c est a dire|ca sert a quoi|en gros)\b/]
+  ];
+  const angleDe = (s) => {
+    const n = s.trim(),
+      a = ANGLES.find((x) => x[1].test(n));
+    return a ? a[0] : null;
+  };
   // un nom déjà connu de ton relevé : il faut dire ce que tu veux en faire (« covoiturage » tout seul reste le nom de sa piste)
   const enseigne = (w, seul) =>
     C.entites(' ' + w + ' ', M(), false).E.some((x) => x.t !== 'ville' && x.t !== 'zone' && !(x.famille && seul));
@@ -152,7 +182,8 @@
     // ce qui prolonge la réponse d'avant : « et en 30 minutes ? », « et Fortuneo ? », « et 200 € ? »
     if (prec && T(/^ (?:et|ou|sinon|plutot|alors)\b/)) {
       if (prec.m === 'mission' && (r = minutes(s0))) return K('mission', {n: r});
-      if (/^(piste|gagner|limites|mission)$/.test(prec.m) && (r = nommee(s0)) && !T(PAYE)) return K('piste', {piste: r.p.id});
+      if (/^(piste|gagner|limites|mission)$/.test(prec.m) && (r = nommee(s0)) && !T(PAYE))
+        return K('piste', {piste: r.p.id, angle: angleDe(s0)});
       if (prec.m === 'heures' && (r = somme(s0) || +(s0.match(/ (\d+(?:\.\d+)?) $/) || [])[1])) return K('heures', {prix: r});
       if (prec.m === 'appel' && (r = quiAppeler(s0))) return K('appel', {qui: r[0]});
       if (prec.m === 'gagner' && (r = GR.find((x) => T(x[1])))) return K('gagner', {grp: r[0]});
@@ -213,12 +244,12 @@
     // ce que tu as commencé, ce qui t'attend
     if (
       T(
-        /\b(?:(?:mes|les|tes) demarches?|demarches? en cours|(?:mes|les) (?:demandes?|dossiers?) (?:en cours|en attente|envoyee?s?)|pistes? (?:commencees?|en cours|en attente|lancees?)|(?:j ai|tu as) (?:commence|lance|entame) (?:quoi|quelles?)|qu est ce que j ai (?:commence|lance|entame)|(?:mes |ma liste de |ma liste des |les |des )choses? a faire|ma liste|ma todo|mes taches?|(?:me |il )?reste (?:quoi |encore )?a faire|qu est ce qui m attend|(?:a faire|je fais quoi) (?:cette semaine|aujourd hui|en premier|bientot))\b/
+        /\b(?:(?:mes|les|tes) demarches?|demarches? en cours|(?:mes|les) (?:demandes?|dossiers?) (?:en cours|en attente|envoyee?s?)|pistes? (?:commencees?|en cours|en attente|lancees?)|(?:j ai|tu as) (?:commence|lance|entame) (?:quoi|quelles?)|qu est ce que j ai (?:commence|lance|entame)|(?:mes |ma liste de |ma liste des |les |des )choses? a faire|ma liste|ma todo|mes taches?|(?:me |il )?reste (?:quoi |encore |t il )*a faire|(?:j ai|je n ai|j) (?:encore )?quoi a faire|qu est ce qui m attend|(?:a faire|je fais quoi) (?:cette semaine|aujourd hui|en premier|bientot))\b/
       ) &&
       !T(/\b(?:courses|envies?)\b/) &&
       !T(PAYE)
     )
-      return K('demarches');
+      return K('demarches', {liste: T(/\b(?:a faire|ma liste|ma todo|taches?|m attend)\b/)});
     // ce que l'on t'a rapporté
     if (
       T(
@@ -260,7 +291,7 @@
         !T(/\b(?:contrat|jeton|cle|carte|permis|dettes?|rembours\w*|pret|credit)\b/))
     ) {
       r = nommee(s0);
-      return r ? K('piste', {piste: r.p.id}) : K('limites');
+      return r ? K('piste', {piste: r.p.id, angle: 'date'}) : K('limites');
     }
     // une piste par son nom
     r = nommee(s0);
@@ -270,8 +301,19 @@
       T(/\b(?:a venir|prochaine?s?|prevue?s?|vont tomber|va tomber|trop|beaucoup|normal\w*|reste|enveloppe)\b/)
     )
       r = null; // les frais qui arrivent ou qu'on juge, pas ceux à se faire rembourser
+    // « combien coûte tel forfait ? » : le prix de l'offre, tant que tu ne l'as encore jamais payée
+    if (
+      r &&
+      T(PAYE) &&
+      r.w.includes(' ') &&
+      !enseigne(r.w) &&
+      !NEO.contrats.nommes(' ' + r.w + ' ').length &&
+      angleDe(s0) === 'prix' &&
+      !T(/\b(?:m a|j ai|depuis|paye|depense\w*)\b/)
+    )
+      return K('piste', {piste: r.p.id, angle: 'prix'});
     if (r && !T(PAYE) && !C.periodes(s0, M(), false).P.length && (T(VEUT) || !enseigne(r.w, s0.trim() === r.w) || r.w.includes(' ')))
-      return K('piste', {piste: r.p.id});
+      return K('piste', {piste: r.p.id, angle: angleDe(s0)});
     // ton contrat : quand il finit, ce qui vient après
     if (
       ((M().profil || {}).contrat || {}).fin &&
@@ -384,7 +426,7 @@
     if (!r) return null;
     const id = PT().cle(r.id),
       p = PT().trouver(M(), id);
-    return cadre(p ? {q, s0, m: 'piste', piste: id} : {q, s0, m: 'savoir', savoir: r.id});
+    return cadre(p ? {q, s0, m: 'piste', piste: id, angle: angleDe(s0)} : {q, s0, m: 'savoir', savoir: r.id});
   }
 
   /* ---------- 3. répondre ---------- */
@@ -422,7 +464,7 @@
         suites: c.grp ? [['Toutes les pistes', K2(c, 'gagner')]] : [],
         n: 0,
         source: SRC(),
-        act: voir('Voir la carte au trésor', 'tresor')
+        act: voir('Voir la rue des gains', 'tresor')
       };
     // « … ce mois-ci » : le total est sur un an ; dans la période, la seule rentrée sûre est ta paye
     const duMois = (z) => {
@@ -453,6 +495,50 @@
               : ", aucune rentrée d'argent n'est prévue.")
       );
     };
+    // « le plus rapide ? », « ce qui rapporte le plus ? » : une piste d'abord, puis les autres dans cet ordre
+    if (c.tri && !c.quand) {
+      const F = A.filter((p) => p.statut !== 'plustard'),
+        // une piste qui ne vaut que quelques euros n'est pas « le plus rapide pour gagner de l'argent »
+        V = F.filter((p) => p.attendu >= 20)
+          .slice()
+          .sort((x, y) => x.E.minutes - y.E.minutes || y.attendu - x.attendu),
+        G = F.slice().sort((x, y) => y.attendu - x.attendu),
+        O = c.tri === 'vite' && V.length ? V : G,
+        x = O[0],
+        y = c.tri === 'vite' ? G[0] : V[0],
+        d = (p) =>
+          '<b>' + e(p.nom) + '</b>, ' + min(p.E.minutes) + " pour jusqu'à " + P0(p.gain) + ' en un an, ' + TR.chances(p.cert) + '.';
+      if (x)
+        return {
+          gros: x.gain,
+          court: x.nom,
+          phrase:
+            (c.tri === 'vite' ? 'Le plus rapide : ' : 'Ce qui rapporte le plus : ') +
+            d(x) +
+            (y && y !== x ? (c.tri === 'vite' ? ' Ce qui rapporte le plus : ' : ' Le plus rapide : ') + d(y) : ''),
+          notes: [
+            x.E.prochaine ? 'Première étape de ' + e(x.nom) + ' : ' + TX(bas(x.E.prochaine.t)) + ', ' + min(x.E.prochaine.min) + '.' : '',
+            'Les chances comptent : ' + P0(a) + " à attendre de toutes tes pistes d'ici un an."
+          ],
+          html:
+            '<div class="n-liste">' +
+            O.slice(0, 8)
+              .map((p) => rangee(p, P0(p.gain), min(p.E.minutes) + ', ' + TR.chances(p.cert)))
+              .join('') +
+            '</div>',
+          act: fiche(x),
+          suites: [
+            ["J'ai 15 minutes", K2(c, 'mission', {n: 15})],
+            c.tri === 'vite'
+              ? ['Ce qui rapporte le plus', K2(c, 'gagner', {tri: 'gros'})]
+              : ['Le plus rapide', K2(c, 'gagner', {tri: 'vite'})],
+            ['Toutes les pistes', K2(c, 'gagner')]
+          ],
+          ops: [],
+          n: 0,
+          source: SRC()
+        };
+    }
     return {
       gros: a,
       phrase: A.length
@@ -483,7 +569,7 @@
             L: A.slice(0, 8).map((p) => ({nom: p.nom, v: p.attendu, pc: p.attendu / A[0].attendu, c: K2(c, 'piste', {piste: p.id})}))
           }
         : null,
-      act: voir('Voir la carte au trésor', 'tresor'),
+      act: voir('Voir la rue des gains', 'tresor'),
       suites: [
         ["J'ai 15 minutes", K2(c, 'mission', {n: 15})],
         ['Les dates limites', K2(c, 'limites')],
@@ -495,6 +581,78 @@
       source: SRC()
     };
   };
+  // les phrases de ta fiche, une par une
+  const phrases = (t) =>
+    (String(t || '').match(/[\s\S]+?(?:[.!?…](?=\s+[A-ZÀ-ÖØ-Þ0-9«"(]|\s*$)|$)/g) || []).map((x) => x.trim()).filter((x) => x.length > 8);
+  const point = (t) => t.replace(/\s*[.…]?$/, '.');
+  // le prix, ou la condition que tu cites : la phrase de la fiche qui en parle, avec tes mots
+  function prixDe(p, q) {
+    const nom = new Set(NEO.notes ? NEO.notes.jetons(p.nom + ' ' + p.titre) : []),
+      W = (NEO.notes ? NEO.notes.jetons(q) : []).filter((w) => !nom.has(w) && !/^\d+$/.test(w)),
+      v = (C.norm(q).match(/\d+(?:\.\d+)?/) || [])[0],
+      dans = (t) => v != null && new RegExp('(?:^|[^\\d,.])' + v.replace('.', ',') + '(?![\\d]|,\\d)').test(t),
+      L = phrases(p.resume)
+        .concat(phrases(p.pourToi))
+        .map((t, k) => {
+          const J = NEO.notes ? NEO.notes.jetons(t) : [];
+          return {t, k, n: /\d\s?€/.test(t) ? 1 : 0, w: W.filter((w) => J.includes(w)).length, v: dans(t) ? 1 : 0};
+        })
+        .filter((x) => x.n)
+        .sort((x, y) => y.v - x.v || y.w - x.w || x.k - y.k),
+      x = L[0];
+    return x ? (x.v ? '<b>Oui.</b> ' : '') + TX(point(x.t)) : null;
+  }
+  // rend la réponse à ta question précise, ou rien si la fiche n'en sait rien
+  function parAngle(c, p, l) {
+    const b = B(),
+      s = p.E.prochaine,
+      ici = p.E.L.filter((x) => !x.conseil),
+      f = ici.filter((x) => x.fait).length,
+      reste = b.diffDays(M().today, l || M().today);
+    if (c.angle === 'comment')
+      return s ? (f ? 'La prochaine étape : <b>' : 'Commence par ça : <b>') + TX(bas(s.t)) + '</b>, ' + min(s.min) + '.' : null;
+    // « je la récupère quand ? » : le jour où l'argent arriverait, si tu t'y mets maintenant
+    if (c.angle === 'argent') {
+      const x = ici.find((y) => y.type === 'recu' && !y.fait && y.prevu);
+      return x ? '<b>Vers ' + le(x.prevu) + '</b>, ' + (f ? 'si tu continues maintenant' : "si tu commences aujourd'hui") + '.' : null;
+    }
+    // sans date de fin, la page le dit : la date de ton plan n'est pas celle de l'offre
+    if (c.angle === 'date' && !p.fin)
+      return (
+        '<b>Aucune date de fin annoncée</b>' +
+        (p.verifie ? ', vérifié le ' + b.fj(p.verifie) : '') +
+        '.' +
+        (l && s ? ' Dans ton plan, la prochaine date à tenir est ' + le(l) + '.' : '')
+      );
+    if (c.angle === 'date')
+      return l
+        ? "<b>Jusqu'" +
+            (/^\d/.test(jour(l)) ? 'au ' : 'à ') +
+            jour(l) +
+            '</b> inclus' +
+            (reste > 0 ? ', dans ' + b.plural(reste, 'jour') : ", c'est le dernier jour") +
+            '.'
+        : '<b>Aucune date de fin annoncée</b>' + (p.verifie ? ', vérifié le ' + b.fj(p.verifie) : '') + '.';
+    if (c.angle === 'sur')
+      return p.inconnu
+        ? null
+        : '<b>' +
+            maj(TR.chances(p.cert)) +
+            '</b>' +
+            (p.verifie ? ", d'après ce que j'ai vérifié le " + b.fj(p.verifie) : '') +
+            '.' +
+            phrases(p.doute)
+              .slice(0, 2)
+              .map((t) => ' ' + TX(point(t)))
+              .join('');
+    if (c.angle === 'temps') return '<b>' + min(p.E.minutes) + '</b> en tout, en ' + b.plural(ici.length, 'étape') + '.';
+    if (c.angle === 'prix') return prixDe(p, c.q);
+    if (c.angle === 'quoi') {
+      const L = phrases(p.resume);
+      return L.length ? TX(L[0].length < 140 && L[1] && (L[0] + L[1]).length < 330 ? point(L[0]) + ' ' + point(L[1]) : point(L[0])) : null;
+    }
+    return null;
+  }
   R.piste = (c) => {
     const b = B(),
       p = PT().trouver(M(), c.piste);
@@ -509,15 +667,22 @@
       st = p.statut,
       touche = p.vu || p.dit;
     const dit =
-      st === 'touchee'
-        ? '<b>' + P(touche.v) + '</b> ' + (p.vu ? 'déjà arrivés sur ton compte' : "déjà touchés, d'après toi") + ' avec ' + e(p.nom) + '.'
-        : st === 'ecartee'
-          ? e(p.nom) + " : tu l'as écartée."
-          : st === 'coulee'
-            ? e(p.nom) + ' : la date limite est passée le ' + b.fj(p.fin) + '.'
-            : p.inconnu
-              ? e(p.nom) + ' : le gain reste <b>à demander</b>. Il faut ' + min(p.E.minutes) + ' pour le savoir.'
-              : '<b>' + P0(p.gain) + "</b> d'ici un an avec " + e(p.nom) + ', ' + TR.chances(p.cert) + ', en ' + min(p.E.minutes) + '.';
+        st === 'touchee'
+          ? '<b>' + P(touche.v) + '</b> ' + (p.vu ? 'déjà arrivés sur ton compte' : "déjà touchés, d'après toi") + ' avec ' + e(p.nom) + '.'
+          : st === 'ecartee'
+            ? e(p.nom) + " : tu l'as écartée."
+            : st === 'coulee'
+              ? e(p.nom) + ' : la date limite est passée le ' + b.fj(p.fin) + '.'
+              : p.inconnu
+                ? e(p.nom) + ' : le gain reste <b>à demander</b>. Il faut ' + min(p.E.minutes) + ' pour le savoir.'
+                : '<b>' +
+                  P0(p.gain) +
+                  "</b> d'ici un an avec " +
+                  e(p.nom) +
+                  (c.angle === 'sur' ? '' : ', ' + TR.chances(p.cert)) +
+                  (c.angle === 'temps' ? '' : ', en ' + min(p.E.minutes)) +
+                  '.',
+      par = c.angle && !/^(?:touchee|ecartee|coulee)$/.test(st) ? parAngle(c, p, l) : null;
     const cles = p.inconnu ? [] : [['Le compte', P0(p.gain), TX(PT().calcul(M(), p))]];
     cles.push(['Avancement', f + ' sur ' + n, 'étapes']);
     if (l && p.active)
@@ -529,13 +694,13 @@
       ]);
     return {
       gros: p.gain,
-      phrase: dit,
+      phrase: par ? par + (c.angle === 'comment' || p.inconnu ? '' : ' ' + dit.replace(/<\/?b>/g, '')) : dit,
       cles,
       notes: [
-        p.active && s
+        p.active && s && !(par && c.angle === 'comment')
           ? (f ? 'Prochaine étape : ' : 'Première étape : ') + TX(bas(s.t)) + (s.prevu > M().today ? ', ' + le(s.prevu) : '') + '.'
           : '',
-        p.doute ? '<b>Ce qui peut coincer.</b> ' + TX(p.doute) : '',
+        p.doute && !(par && c.angle === 'sur') ? '<b>Ce qui peut coincer.</b> ' + TX(p.doute) : '',
         p.plusTard && p.statut === 'plustard' ? 'À faire plus tard : ' + TX(p.plusTard) + '.' : ''
       ],
       act: fiche(p),
@@ -668,6 +833,79 @@
       q = (d) => (!d ? '' : d < auj ? 'en retard' : b.diffDays(auj, d) > 1 ? dit(b.fjs(d)) : NEO.dansJ(b.diffDays(auj, d))),
       dit = (t) => e(NEO.typo(t)),
       un = A[0] && NEO.choseCourte(A[0].texte)[0];
+    // « en retard », « aujourd'hui », « cette semaine » : seulement ce qui tombe là, avec les dates
+    if (c.quand) {
+      const tel = c.quand === 'appels',
+        jusque = tel ? '9999' : c.quand === 'retard' ? b.addDays(auj, -1) : c.quand === 'jour' ? auj : b.addDays(auj, 6),
+        Z = A.filter((a) => a.echeance)
+          .map((a) => ({d: a.echeance, t: NEO.choseCourte(a.texte)[0], act: 'dossier', data: ' data-v="accueil" data-ancre="actions"'}))
+          .concat(
+            en
+              .filter((p) => p.E.prochaine && p.E.prochaine.prevu)
+              .map((p) => ({
+                d: p.E.prochaine.prevu,
+                t: p.nom + ' : ' + p.E.prochaine.t,
+                act: 'fp-fiche',
+                data: ' data-id="' + e(p.id) + '"'
+              }))
+          )
+          .filter((x) => !tel || /(?:^|: )(?:r?appel(?:er?|le)|t[ée]l[ée]phoner?)(?: |$)/i.test(x.t))
+          .sort((x, y) => (x.d < y.d ? -1 : x.d > y.d ? 1 : 0)),
+        D = Z.filter((x) => x.d <= jusque),
+        T = D.filter((x) => x.d < auj),
+        suite = Z.find((x) => x.d > jusque),
+        jour = (d) => (d === auj ? "aujourd'hui" : 'le ' + b.fjj(d)),
+        nom1 = (x) => dit(bas(x.t)) + (x.d < auj ? ' (prévu ' + jour(x.d) + ')' : c.quand === 'jour' ? '' : ' (' + jour(x.d) + ')'),
+        ou = {retard: 'en retard', jour: "pour aujourd'hui", semaine: tel ? '' : "d'ici " + b.fjj(jusque), appels: 'à passer'}[c.quand],
+        premieres = (D.length > 3 && c.quand !== 'retard' ? D.filter((x) => x.d >= auj).concat(T) : D).slice(0, 3);
+      const argent = c.quand === 'jour' && C.REP.conseil ? C.REP.conseil(K2(c, 'conseil')) : null,
+        geste = argent && (/^<b>(.+?)\.?<\/b>/.exec(argent.phrase) || [])[1];
+      return {
+        gros: D.length,
+        // et ce qui sépare cette somme par jour de celle du haut de la page
+        notes: geste ? ['Pour ton argent : ' + bas(geste) + '.'].concat((argent.notes || []).filter((x) => /juste à zéro/.test(x))) : [],
+        court: D.length ? b.plural(D.length, 'chose') : 'rien',
+        phrase:
+          (D.length
+            ? '<b>' +
+              b.plural(D.length, tel ? 'appel' : 'chose') +
+              ' ' +
+              ou +
+              '</b>' +
+              (T.length && c.quand !== 'retard' ? (T.length === D.length ? ', en retard' : ', dont ' + T.length + ' en retard') : '') +
+              ' : ' +
+              premieres.map(nom1).join(' ; ') +
+              (D.length > premieres.length ? ' ; et ' + b.plural(D.length - premieres.length, 'autre') : '') +
+              '.'
+            : c.quand === 'retard'
+              ? "<b>Rien n'est en retard.</b>"
+              : tel
+                ? "<b>Aucun appel n'est prévu dans ta liste.</b>"
+                : '<b>Rien ' + ou + '.</b>') +
+          (suite && D.length < 3 ? ' Ensuite, ' + jour(suite.d) + ' : ' + dit(bas(suite.t)) + '.' : ''),
+        html: D.length
+          ? '<div class="n-liste">' +
+            D.map((x) =>
+              NEO.ligne(dit(maj(x.t)), x.d < auj ? 'en retard' : q(x.d), {
+                puce: x.d < auj ? '#ff8d78' : '#8fceff',
+                act: x.act,
+                data: x.data
+              })
+            ).join('') +
+            '</div>'
+          : '',
+        act: ['Ouvrir ma liste', 'dossier', ' data-v="accueil" data-ancre="actions"'],
+        suites: [
+          geste ? ['Et pour mon argent ?', K2(c, 'conseil')] : null,
+          c.quand === 'semaine' ? null : ['Cette semaine', K2(c, 'demarches', {quand: 'semaine'})],
+          ['Toute ma liste', K2(c, 'demarches', {quand: null})],
+          ["J'ai 15 minutes", K2(c, 'mission', {n: 15})]
+        ].filter(Boolean),
+        ops: [],
+        n: 0,
+        source: 'Ta liste et tes pistes, triées par date.'
+      };
+    }
     const R1 = en
         .map((p) => {
           const s = p.E.prochaine;
@@ -691,7 +929,9 @@
             ' en route</b>' +
             (at.length ? ', dont ' + at.length + " en attente d'une réponse" : '') +
             '. '
-          : 'Aucune piste commencée. ') +
+          : c.liste && A.length
+            ? ''
+            : 'Aucune piste commencée. ') +
         (A.length
           ? '<b>' +
             b.plural(A.length, 'chose') +
@@ -733,7 +973,7 @@
         notes: ["Dès qu'une prime, un remboursement ou une facture en baisse apparaît dans tes opérations, je le compte ici tout seul."],
         ops: [],
         n: 0,
-        act: voir('Voir la carte au trésor', 'tresor'),
+        act: voir('Voir la rue des gains', 'tresor'),
         suites: [
           ["J'ai 15 minutes", K2(c, 'mission', {n: 15})],
           ['Toutes les pistes', K2(c, 'gagner')]
@@ -749,7 +989,7 @@
         '</div>',
       ops: [],
       n: 0,
-      act: voir('Voir la carte au trésor', 'tresor'),
+      act: voir('Voir la rue des gains', 'tresor'),
       suites: [['Toutes les pistes', K2(c, 'gagner')]],
       source: k.dit ? P(k.vu) + ' vus sur ton compte, ' + P(k.dit) + ' notés par toi.' : 'Tout est vu sur ton compte.'
     };
@@ -949,18 +1189,29 @@
       an = (d) => b.fj(d) + ' ' + d.slice(0, 4),
       // « quand je serai embauché ? », « mon master commence quand ? » : aucune date n'est signée, je dis celle de mes calculs
       hy = c.suite === 'embauche' ? M().traj.hireM : c.suite === 'master' && a ? String(a.du).slice(0, 7) : null;
+    // « après mon master, je gagnerai combien ? » veut la somme ; « quand je serai embauché ? » veut la date
+    const somme = / (?:combien|salaire|paye) /.test(c.s0 || ''),
+      net = hy ? TX(b.eur0(M().salaireMois(hy))) + ' net par mois' : '';
     if (hy)
       return {
-        gros: b.diffDays(t, hy + '-01'),
+        gros: somme ? M().salaireMois(hy) : b.diffDays(t, hy + '-01'),
         phrase:
-          '<b>Je compte sur ' +
-          b.fml(hy) +
-          '</b>, ' +
-          (c.suite === 'embauche' ? 'après ton master, à ' : 'pour ta première paye de master, environ ') +
-          TX(b.eur0(M().salaireMois(hy))) +
-          " net par mois. C'est une hypothèse : rien n'est signé.",
+          (somme
+            ? '<b>Environ ' +
+              net +
+              '</b>, dès ' +
+              b.fml(hy) +
+              (c.suite === 'embauche' ? ', après ton master' : ', avec ta première paye de master')
+            : '<b>Je compte sur ' +
+              b.fml(hy) +
+              '</b>, ' +
+              (c.suite === 'embauche' ? 'après ton master, à ' : 'pour ta première paye de master, environ ') +
+              net) + ". C'est une hypothèse : rien n'est signé.",
         notes: [
           j >= 0 ? 'Ton ' + e(nom) + ' actuel se termine le ' + an(k.fin) + ', dans ' + b.plural(j, 'jour') + '.' : '',
+          somme && c.suite === 'master' && M().traj.hireM
+            ? 'Puis, une fois embauché, ' + TX(b.eur0(M().salaireMois(M().traj.hireM))) + ' par mois dès ' + b.fml(M().traj.hireM) + '.'
+            : '',
           c.suite === 'embauche' ? 'Tu peux changer le salaire et la date dans « Futur » : tout se recalcule.' : ''
         ].filter(Boolean),
         act: ['Voir tes futurs', 'g-futur'],
@@ -970,7 +1221,7 @@
         ],
         ops: [],
         n: 0,
-        court: maj(b.fml(hy)),
+        court: somme ? net : maj(b.fml(hy)),
         source: 'Tes hypothèses de « Futur ».'
       };
     return {
@@ -1052,11 +1303,14 @@
         rh: 'Ton employeur',
         embauche: "L'embauche"
       })[id] || 'Tous';
+  const TRIS = {vite: 'Le plus rapide', gros: 'Ce qui rapporte le plus'},
+    QUANDS = {retard: 'En retard', jour: "Aujourd'hui", semaine: 'Cette semaine', appels: 'À appeler'};
   function compris(c) {
     const L = [{r: 'm', nom: NOMS[c.m]}];
     if (c.m === 'mission') L.push({r: 'mn', nom: min(c.n)});
     if (c.m === 'piste') L.push({r: 'pi', nom: nomP(c.piste)});
-    if (c.m === 'gagner') L.push({r: 'gr', nom: nomG(c.grp)});
+    if (c.m === 'gagner') L.push(c.tri ? {r: 'tr', nom: TRIS[c.tri]} : {r: 'gr', nom: nomG(c.grp)});
+    if (c.m === 'demarches' && c.quand) L.push({r: 'dq', nom: QUANDS[c.quand]});
     if (c.m === 'appel') L.push({r: 'ap', nom: nomA(c.qui)});
     if (c.m === 'heures') {
       if (c.prix != null) L.push({r: 'x', nom: B().eur(c.prix)});
@@ -1074,6 +1328,14 @@
         K2(c, m, m === 'mission' ? {n: 15} : m === 'appel' ? {qui: null} : {}),
         c.m === m
       ]);
+    if (x.r === 'tr')
+      return Object.keys(TRIS)
+        .map((k) => [TRIS[k], K2(c, 'gagner', {tri: k}), c.tri === k])
+        .concat([['Toutes', K2(c, 'gagner'), false]]);
+    if (x.r === 'dq')
+      return Object.keys(QUANDS)
+        .map((k) => [QUANDS[k], K2(c, 'demarches', {quand: k}), c.quand === k])
+        .concat([['Toute la liste', K2(c, 'demarches'), false]]);
     if (x.r === 'mn') return [5, 10, 15, 30, 60, 120].map((n) => [min(n), K2(c, 'mission', {n}), c.n === n]);
     if (x.r === 'pi')
       return PT()

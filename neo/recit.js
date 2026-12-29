@@ -15,7 +15,7 @@
     e = (s) => B().esc(s),
     an = (d) => B().fj(d) + ' ' + d.slice(0, 4),
     maj = (t) => String(t).replace(/^./, (c) => c.toUpperCase());
-  const TEINTES = C.COUL.concat(['#ffd36a', '#ffffff', '#6f8fa3']); // cinq types de dépense, l'argent reçu, blanc, gris
+  const TEINTES = C.COUL.concat(['#ffd36a', '#ffffff', '#8d87a4']); // cinq types de dépense, l'argent reçu, blanc, gris
   const RECU = 5;
   const S = {
     el: null,
@@ -951,7 +951,7 @@
       });
     }
     if (Z.creux) {
-      g.strokeStyle = 'rgba(200,226,240,' + 0.7 * v + ')';
+      g.strokeStyle = 'rgba(223,220,238,' + 0.7 * v + ')';
       g.lineWidth = 1.2;
       g.beginPath();
       Z.creux.forEach((c) => {
@@ -1001,15 +1001,15 @@
         }
       }
       if (t.encre) {
-        g.fillStyle = '#04243a';
+        g.fillStyle = '#181336';
         g.fillText(t.t, t.x, t.y);
         return;
       }
       g.lineWidth = 4;
       g.lineJoin = 'round';
-      g.strokeStyle = 'rgba(4,17,31,.85)';
+      g.strokeStyle = 'rgba(8,6,18,.85)';
       g.strokeText(t.t, t.x, t.y);
-      g.fillStyle = t.fort ? '#fff' : '#cfe3ee';
+      g.fillStyle = t.fort ? '#fff' : '#e1deed';
       g.fillText(t.t, t.x, t.y);
       if (t.prix != null && !NEO.pref.discret) {
         g.textAlign = 'right';

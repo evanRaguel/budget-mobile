@@ -407,7 +407,7 @@
         : l[2] + (l[3] !== l[2] && l[3] !== 'France' ? ', ' + l[3] : '');
   };
   const luLe = (s) =>
-    !s.le ? 'date de lecture non notée' : s.age === 0 ? "lu aujourd'hui" : s.age === 1 ? 'lu hier' : 'lu le ' + B().fj(s.le.slice(0, 10));
+    !s.le ? 'date de lecture non notée' : s.age === 0 ? "lu aujourd'hui" : s.age === 1 ? 'lu hier' : 'lu le ' + B().fj(X().jourLu(s.le));
   const TYPES = {
     mesure: ['chiffre', 'chiffres'],
     fil: ['nouvelle', 'nouvelles'],
@@ -660,7 +660,7 @@
     });
     const sel = F[I.sel],
       pas = sel ? 2.3 : 1.2;
-    if ((I.vol && I.film) || T - dernPouls < pas || !file.length) return;
+    if ((I.vol && I.film) || T - dernPouls < pas || !file.length || dort()) return;
     const s = sel || file[suivant++ % file.length];
     dernPouls = T;
     if (s.arc < 0 || !ST[s.arc] || ST[s.arc][2] >= 0) return;
@@ -712,7 +712,8 @@
     E.sideral = a.sideral(t);
     E.lune = a.lune(t, 16.25, -61.55).eclat;
   }
-  const actif = () => I.visible && NEO.espace === 'agent' && !document.hidden;
+  const actif = () => I.visible && NEO.espace === 'agent' && !document.hidden,
+    dort = () => !I.tour && performance.now() - I.touche > (large() ? 60000 : 25000);
   function avancer(dt, ms) {
     let b = false;
     if (basV == null || NEO.reduit || Math.abs(basT - basV) < 0.5) basV = basT;
@@ -790,6 +791,11 @@
       dernier = 0;
       return;
     }
+    if (NEO.enDefil()) {
+      dernier = 0;
+      boucle = requestAnimationFrame(image);
+      return;
+    }
     const calme = performance.now() - I.touche;
     if (dernier && calme > 9000 && !I.tour && ms - dernier < 30) {
       boucle = requestAnimationFrame(image);
@@ -810,6 +816,11 @@
       }
     }
     if (NEO.reduit && !b) return;
+    // personne n'y touche : plus de nouvelle impulsion, et le globe se repose quand la dernière est arrivée
+    if (!b && dort() && !vols.length && !ondes.length && !ST.some((s) => s[2] >= 0)) {
+      dernier = 0;
+      return;
+    }
     boucle = requestAnimationFrame(image);
   }
   function reveiller() {
@@ -829,18 +840,18 @@
       cv.height = h;
     }
     c.setTransform(d, 0, 0, d, 0, 0);
-    c.fillStyle = '#020810';
+    c.fillStyle = '#030308';
     c.fillRect(0, 0, I.L, I.H);
     const C = E.cam,
       g = c.createRadialGradient(C.cx - C.R * 0.4, C.cy - C.R * 0.4, C.R * 0.1, C.cx, C.cy, C.R);
-    g.addColorStop(0, '#0f5c8c');
-    g.addColorStop(1, '#04233d');
+    g.addColorStop(0, '#564d9b');
+    g.addColorStop(1, '#181336');
     c.beginPath();
     c.arc(C.cx, C.cy, C.R, 0, 7);
     c.fillStyle = g;
     c.fill();
     c.lineWidth = 6;
-    c.strokeStyle = 'rgba(110,180,255,.28)';
+    c.strokeStyle = 'rgba(179,167,230,.28)';
     c.stroke();
     if (!COTES) {
       const un = (s) => {
@@ -1432,7 +1443,6 @@
     },
     4
   ]);
-  NEO.COUVRE.agent = () => true; // la nuit du globe va jusqu'en bas de la page : la mer se repose
   Object.assign(NEO.ACTES, {
     'mo-theme': (b) => {
       const s = F[I.sel];

@@ -452,7 +452,8 @@
         })
         .filter((q) => q.x >= 3 && q.v >= 60)
         .sort((x, y) => y.x - x.x)[0];
-      if (p) T.push(['La période ' + p.cle.toLowerCase(), 'poste']);
+      // « La période tabac », mais « Le temps de l'assurance auto » ne veut rien dire : une facture ne nomme pas une époque
+      if (p && !/assurance|frais|\(/i.test(p.cle)) T.push(['La période ' + p.cle.toLowerCase(), 'poste']);
       if (z) T.push([(i ? 'La suite ' : 'La vie ') + z.nom, 'suite']);
       T.push(['De ' + b.fml(c.a.slice(0, 7)) + ' à ' + (c.derniere ? "aujourd'hui" : b.fml(c.b.slice(0, 7))), 'dates']);
       const t = T.find((x) => !pris.has(x[0])) || T[T.length - 1];

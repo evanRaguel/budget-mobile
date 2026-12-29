@@ -132,14 +132,14 @@
     MA = '(?:ma |la |mon |le |cette |ce )?(?:derniere |dernier )?' + SAL + '(?: (?:de|d) (?:ce mois(?: ci)?|\\w+(?: \\d{4})?))?',
     MOINS =
       '(?:moins(?: \\w+)?|baiss\\w*|diminu\\w*|reduit\\w*|plus (?:bas|basse|petite?|faible)|(?:si|aussi|trop|tres) (?:bas|basse|petite?|peu|faible)|pas (?:pareille?|comme d habitude|normale?))',
+    // « plus haute », « elle a monté » : la même explication, dans l'autre sens
+    PLUS =
+      '(?:plus (?:haute?|elevee?|grande?|grosse?|forte?|importante?)|augment\\w*|(?:re)?mont\\w*|(?:si|aussi|trop|tres) (?:haute?|elevee?|grosse?|grande?))',
+    FUT = '(?:a |est |etait |avait |a t (?:elle|il) |est (?:elle|il) |a ete |avait ete )(?:autant |beaucoup |encore |bien |un peu )?',
     FIN = '(?: .{1,60})?',
     re1 = (...L) => new RegExp('^(?:' + L.join('|') + ')$');
   const BAISSE = re1(
-      '(?:pourquoi (?:est ce que )?)?' +
-        MA +
-        ' (?:elle |il )?(?:a |est |a t (?:elle|il) |est (?:elle|il) |a ete )(?:autant |beaucoup |encore |bien |un peu )?' +
-        MOINS +
-        FIN,
+      '(?:pourquoi (?:est ce que )?)?' + MA + ' (?:elle |il )?' + FUT + MOINS + FIN,
       'pourquoi (?:est ce que )?(?:j ai|ai je) (?:ete )?(?:payee?|recu|touche|eu|gagne) (?:beaucoup |bien |un peu |encore )?moins' + FIN,
       '(?:pourquoi (?:est ce qu |est ce que )?)?(?:on m a|ils m ont|mon (?:patron|employeur) m a|ma boite m a) (?:payee?|verse|donne) (?:beaucoup |bien |un peu )?moins' +
         FIN,
@@ -147,6 +147,14 @@
       '(?:pourquoi )?il (?:me )?manque (?:.{1,25} )?(?:sur|dans|a) ' + MA + FIN,
       'qu est ce qui (?:a (?:fait )?(?:baisser?|change)|change) (?:dans |sur |a )?' + MA + FIN,
       'pourquoi (?:une |cette )?(?:baisse|difference) (?:de |sur |dans )?' + MA + FIN
+    ),
+    HAUSSE = re1(
+      '(?:pourquoi (?:est ce que )?)?' + MA + ' (?:elle |il )?' + FUT + PLUS + FIN,
+      'pourquoi (?:est ce que )?(?:j ai|ai je) (?:ete )?(?:payee?|recu|touche|eu|gagne) (?:beaucoup |bien |un peu |encore )?plus' + FIN,
+      'pourquoi (?:est ce que )?(?:j ai|ai je) (?:ete )?(?:beaucoup |bien |un peu |encore )?plus payee?' + FIN,
+      'pourquoi (?:est ce qu |est ce que )?(?:on m a|ils m ont|mon (?:patron|employeur) m a|ma boite m a) (?:payee?|verse|donne) (?:beaucoup |bien |un peu )?plus' +
+        FIN,
+      'pourquoi (?:une |cette )?(?:hausse|augmentation) (?:de |sur |dans )?' + MA + FIN
     ),
     RECOIT =
       '\\b(?:aurais?|aura|recevr\\w+|recevoir|toucher\\w*|arrive\\w*|tombe\\w*|verse\\w*|donner\\w*|vient|viendra|attend\\w*|avoir)\\b',
@@ -230,6 +238,22 @@
     const k = String(MS.split('|').indexOf(x[1]) + 1).padStart(2, '0');
     return F.filter((f) => f.mois.slice(5) === k && (!x[2] || f.mois.slice(0, 4) === x[2])).pop();
   }
+  // la paye dont on parle quand on dit qu'elle a bougé : celle du mois nommé (sa fiche, sinon le virement reçu ce mois-là), sinon la dernière
+  function bougee(t) {
+    const x = new RegExp('\\b(' + MS + ')(?: (20\\d\\d))?\\b').exec(t.replace(/\b(?:que|qu en|qu au|contre|par rapport) .*$/, '')),
+      L = payes(),
+      der = (P) => {
+        const p = P[P.length - 1],
+          f = ficheDe(p);
+        return p ? (f ? {fiche: f.mois} : {recue: p.d}) : null;
+      };
+    if (!x) return der(L);
+    const f = visee(t),
+      k = String(MS.split('|').indexOf(x[1]) + 1).padStart(2, '0'),
+      du = (d) => d.slice(5, 7) === k && (!x[2] || d.slice(0, 4) === x[2]);
+    // sinon celle qui est arrivée en avance pour ce mois-là
+    return f ? {fiche: f.mois} : der(L.filter((p) => du(p.d))) || der(L.filter((p) => p.tot && du(p.tour)));
+  }
   function lire(s0, q, prec) {
     const t = s0.trim().replace(/^(?:(?:dis moi|et|mais|alors|du coup|svp|stp|bonjour|salut|en fait|euh) )+/, ''),
       X = pf(),
@@ -239,6 +263,8 @@
       if (/\b(?:perdu\w*|vole\w*|bloque\w*|opposition)\b/.test(t)) return null;
       const R = (re) => re.test(t);
       return fait('carte', {
+        // « j'ai dépensé combien avec ma carte resto ? » : ses paiements ne se voient pas à part
+        dep: /\b(?:ai|avons|a) (?:deja )?(?:depense|paye|mis|utilise|claque|mange)\w*\b/.test(t) && /\b(?:combien|quoi)\b/.test(t) ? 1 : 0,
         sous: R(/^(?:c est quoi|qu est ce que(?: c est)?|a quoi (?:ca |elle )?sert|explique\w*|pourquoi j ai)\b/)
           ? 'quoi'
           : R(/\b(?:retir\w*|retenu\w*|preleve\w*|me coute\w*|coute\w*|ma part|je paye (?:combien|quoi)|gratuit\w*)\b/)
@@ -251,7 +277,9 @@
                   ? 'fin'
                   : R(/\b(?:tabac|cigarettes?|clopes?|alcool|biere|vin|essence|gazole|vetements?|lessive|jeux?)\b/)
                     ? 'non'
-                    : R(/\b(?:ouu?|magasins?|supermarches?|superettes?|boulangeries?|courses|accept\w*|acheter|achete\w*)\b/)
+                    : R(
+                          /\b(?:ouu?|magasins?|supermarches?|superettes?|boulangeries?|courses|accept\w*|acheter|achete\w*)\b|\bje peux (?:la |l |m en )?(?:payer|utiliser|servir|aller|manger)\b|\bca marche (?:a|au|aux|chez|dans|pour)\b/
+                        )
                       ? 'ou'
                       : R(/\b(?:comment|rembours\w*|fonctionn\w*|marche\w*|utilis\w*|sert|servir|activer|relier|brancher)\b/) &&
                           !R(/\bcombien\b/)
@@ -279,14 +307,25 @@
       ).test(t)
     )
       return cadre({q, s0, m: 'reste'});
-    const F = fiches();
+    const F = fiches(),
+      moins = /\bmoins\b/.test(t),
+      // « payé moins parce que le mois n'est pas fini ? » : la vraie question est le reste ; « payé plus tôt » parle du jour, pas du montant
+      reste = RESTE.some((re) => re.test(t)),
+      tot = AVANCE.test(t) && !moins,
+      // « mon salaire est trop bas ? » demande ce que tu devrais gagner ; « pourquoi est-il si bas ce mois-ci ? », ce qui a bougé
+      niveau =
+        /\b(?:si|aussi|trop|tres) (?:bas|basse|petite?|peu|faible)\b/.test(t) &&
+        !/\bpourquoi\b/.test(t) &&
+        !new RegExp('\\b(?:ce mois|cette fois|' + MS + ')\\b').test(t);
+    if (F.length && reste) return fait('reste');
+    // une paye qui a bougé s'explique même sans sa fiche : au moins les deux virements, côte à côte
+    if (!tot && !niveau && (BAISSE.test(t) || (AVANCE.test(t) && moins) || (/\b(?:pourquoi|qu est ce qui)\b/.test(t) && HAUSSE.test(t)))) {
+      const p = bougee(t);
+      // la paye d'un mois qui n'est pas encore arrivé : quand elle arrive, et combien
+      return p ? fait('baisse', p) : M().payDate && new RegExp('\\b(?:' + MS + ')\\b').test(t) ? cadre({q, s0, m: 'paye'}) : null;
+    }
     if (!F.length) return null;
     if (prec && prec.m === 'fiche' && /^pourquoi(?: ca)?$/.test(t) && /^(?:fiche|avance|reste)$/.test(prec.ton)) return fait('baisse');
-    if (RESTE.some((re) => re.test(t))) return fait('reste');
-    if (BAISSE.test(t) || (AVANCE.test(t) && /\bmoins\b/.test(t))) {
-      const f = visee(t);
-      return f ? fait('baisse', {fiche: f.mois}) : null;
-    }
     if (AVANCE.test(t)) return fait('avance');
     if (ABSENCE.test(t) && ABS_MOI.test(t)) return fait('absence');
     if (CONGES.test(t) && CONGES_MOI.test(t) && !CONGES_NON.test(t) && F.some((f) => f.conges)) return fait('conges');
@@ -376,33 +415,76 @@
       })
     );
   // la première fiche lue : la paye d'avant se lit sur le compte, mais pas ce qui a changé
+  // « Elle a monté de 138 € », « Oui, de 117 € » : la tête de la réponse, selon ce qui est demandé
+  function tete(c, d) {
+    const pq = / pourquoi | qu est ce qui /.test(c.s0),
+      // le sens que la question annonce : 1 elle aurait monté, -1 elle aurait baissé, 0 rien de dit
+      sens = / (?:augment\w*|(?:re)?mont\w*|hausse|plus (?:haute?|elevee?|grande?|grosse?|forte?|importante?|payee?)|plus que|mieux) /.test(
+        c.s0
+      )
+        ? 1
+        : / (?:moins|baiss\w*|bas|basse|petite?|diminu\w*|manque|faible|reduit\w*) /.test(c.s0)
+          ? -1
+          : 0;
+    return Math.abs(d) < 1
+      ? "Elle n'a presque pas bougé"
+      : (sens && sens !== Math.sign(d)
+          ? d < 0
+            ? 'Non, elle a baissé de '
+            : 'Non, elle a monté de '
+          : !pq && sens
+            ? 'Oui, de '
+            : d < 0
+              ? 'Ta paye a baissé de '
+              : 'Ta paye a monté de ') + P(Math.abs(d));
+  }
   function sansFiche(c, f) {
     const b = B(),
       L = payes(),
-      a = f && versee(f),
-      z = a && L[L.findIndex((p) => p.o === a.o) - 1];
+      F = fiches(),
+      a = c.recue ? L.find((p) => p.d === c.recue) : f && versee(f),
+      z = a && L[L.findIndex((p) => p.o === a.o) - 1],
+      der = F[F.length - 1];
     if (!z) return null;
-    const d = b.r2(a.v - z.v);
+    const d = b.r2(a.v - z.v),
+      deb = String((M().profil.contrat || {}).debut || '').slice(0, 10);
+    // la première paye d'un contrat ne se compare pas à celle d'un autre employeur
+    if (deb && z.d < deb && a.d >= deb && a.d.slice(0, 7) <= b.nextM(b.nextM(deb.slice(0, 7))))
+      return {
+        gros: a.v,
+        phrase:
+          "<b>C'était ta première paye ici</b> : " +
+          P(a.v) +
+          ' ' +
+          leJour(a.d) +
+          '. Ton contrat a commencé ' +
+          leJour(deb) +
+          (b.dayOf(deb) > 3 ? " : ce mois-là n'était pas entier." : '.'),
+        notes: [
+          (() => {
+            const s = L[L.findIndex((p) => p.o === a.o) + 1];
+            return s ? 'La suivante, ' + leJour(s.d) + ' : ' + P(s.v) + '.' : '';
+          })()
+        ],
+        ops: items([a]),
+        source: 'Lu sur ton compte et dans ton contrat.'
+      };
     return {
       gros: d,
-      phrase:
-        '<b>' +
-        (Math.abs(d) < 1 ? "Elle n'a presque pas bougé" : (d < 0 ? 'Elle a baissé de ' : 'Elle a monté de ') + P(Math.abs(d))) +
-        '</b> : ' +
-        P(a.v) +
-        ' ' +
-        leJour(a.d) +
-        ', contre ' +
-        P(z.v) +
-        ' ' +
-        leJour(z.d) +
-        '.',
+      phrase: '<b>' + tete(c, d) + '</b> : ' + P(a.v) + ' ' + leJour(a.d) + ', contre ' + P(z.v) + ' ' + leJour(z.d) + '.',
       notes: [
-        "Je n'ai pas lu la fiche d'avant : je ne peux pas dire quelle ligne a changé. Tu peux l'ajouter dans « Tes fiches de paie »."
+        "Je n'ai pas lu la fiche " +
+          (c.recue ? 'de cette paye' : "d'avant") +
+          " : je ne peux pas dire quelle ligne a changé. Tu peux l'ajouter dans « Tes fiches de paie »."
       ],
       act: ['Ajouter une fiche', 'dossier', DOSSIER],
       ops: items([a, z]),
-      source: SOURCE
+      // la dernière fiche lue explique encore la paye d'avant
+      suites:
+        c.recue && der && rang(der) > 0 && versee(der)
+          ? [['Et celle ' + b.deM(der.mois) + ' ?', vers(c, 'baisse', {fiche: der.mois, recue: null})]]
+          : [],
+      source: F.length ? SOURCE : 'Lu sur ton compte.'
     };
   }
   function acompte(c) {
@@ -430,6 +512,7 @@
     };
   }
   function baisse(c) {
+    if (c.recue) return sansFiche(c);
     const b = B(),
       F = fiches(),
       k = Math.max(1, c.fiche ? F.findIndex((f) => f.mois === c.fiche) : F.length - 1),
@@ -441,26 +524,20 @@
       a = versee(f),
       z = versee(p),
       A = des([f], 'absence'),
-      pq = / pourquoi | qu est ce qui /.test(c.s0),
       quand = (x, y) => P(n(y.net)) + (x ? ' ' + leJour(x.d) : ' ' + b.deM(y.mois).replace(/^(?:de |d')/, 'en ')),
       causes = E.filter((x) => (d < 0 ? x.v < 0 : x.v > 0)).map((x) =>
         Object.assign({dit: A.length ? absDite(A) : "l'absence de la fois précédente"}, x)
       ),
-      mu = Math.abs(d) < 1,
-      hausse = / (?:augment\w*|mont\w*|plus que|mieux) /.test(c.s0);
+      mu = Math.abs(d) < 1;
     return {
       gros: d,
+      raison:
+        mu || !causes.length
+          ? ''
+          : 'La dernière a ' + (d < 0 ? 'baissé' : 'monté') + ' de ' + P(Math.abs(d)) + ' : ' + b.etListe(causes.map(enMots)) + '.',
       phrase:
         '<b>' +
-        (mu
-          ? "Elle n'a presque pas bougé"
-          : d < 0
-            ? pq
-              ? 'Ta paye a baissé de ' + P(-d)
-              : (hausse ? 'Non, elle a baissé de ' : 'Oui, de ') + P(-d)
-            : pq
-              ? 'Elle a monté de ' + P(d)
-              : (hausse ? 'Oui, de ' : 'Non, elle a monté de ') + P(d)) +
+        tete(c, d) +
         '</b> : ' +
         quand(a, f) +
         ', contre ' +
@@ -586,8 +663,7 @@
       source: SOURCE
     };
   }
-  const nbFiches = (F) => b2(F.map((f) => nbMois(f.mois))),
-    b2 = (L) => B().etListe(L);
+  const b2 = (L) => B().etListe(L);
   function absence(c) {
     const b = B(),
       F = fiches(),
@@ -642,7 +718,57 @@
       f = F[F.length - 1],
       p = F[F.length - 2],
       k = f.conges,
-      gain = p && k.acquis != null && p.conges.acquis != null ? b.r2(n(k.acquis) - n(p.conges.acquis)) : 0;
+      gain = p && k.acquis != null && p.conges.acquis != null ? b.r2(n(k.acquis) - n(p.conges.acquis)) : 0,
+      suites = [
+        ['Mes absences', vers(c, 'absence')],
+        ['Ma fiche en entier', vers(c, 'fiche', {fiche: f.mois})]
+      ];
+    // « combien j'en gagne par mois ? »
+    if (c.sous === 'gain' && gain > 0)
+      return {
+        gros: null,
+        court: j2(gain) + ' j',
+        phrase:
+          'Tu gagnes <b>' + j2(gain) + " jours de congé par mois</b>, d'après tes fiches " + b.deM(p.mois) + ' et ' + b.deM(f.mois) + '.',
+        notes: ["Aujourd'hui, il t'en reste " + j2(k.solde) + '.'],
+        ops: [],
+        suites,
+        source: SOURCE
+      };
+    // « si je pose une semaine, je perds de l'argent ? » : tes propres fiches le montrent
+    if (/^paye/.test(c.sous || '')) {
+      const G = des(F, 'conge').filter((l) => Math.abs(n(l.v)) < 0.005),
+        A = des(F, 'absence'),
+        nA = b.sum(A, nbJours),
+        g = G[G.length - 1];
+      return {
+        gros: null,
+        court: c.sous === 'paye' ? 'Non' : 'Oui',
+        phrase:
+          '<b>' +
+          (c.sous === 'paye' ? 'Non' : 'Oui') +
+          ", un congé payé est payé comme un jour travaillé.</b> Il t'en reste " +
+          j2(k.solde) +
+          " jours, d'après ta fiche " +
+          b.deM(f.mois) +
+          '.',
+        notes: [
+          g
+            ? 'Ta fiche ' +
+              b.deM(g.fiche.mois) +
+              ' le montre : ' +
+              jours(g) +
+              ', ' +
+              (n(g.jours) === 0.5 ? 'une demi-journée' : b.plural(nbJours(g), 'jour')) +
+              ' de congé, rien de retiré.'
+            : '',
+          nA ? 'Au-delà de ces jours, chaque jour sans solde te retirerait environ ' + P(-b.sum(A, (l) => n(l.v)) / nA) + '.' : ''
+        ],
+        ops: [],
+        suites,
+        source: SOURCE
+      };
+    }
     return {
       gros: null,
       court: j2(k.solde) + ' j',
@@ -693,7 +819,7 @@
                   phrase:
                     '<b>' +
                     P(parti) +
-                    ' retirés</b> de ta paye ' +
+                    ' retirés</b> sur ta fiche ' +
                     b.deM(f.mois) +
                     ' : ' +
                     P(base) +
@@ -739,13 +865,26 @@
     );
   }
   /* la carte resto : ce qu'elle contient, ce qu'elle coûte, ses règles et leur source */
+  // l'argent que l'appli annonçait, et ce qui en est déjà arrivé : sous son nom, ou pile la somme dans ton solde, avant que ta banque la nomme
+  function versements() {
+    const X = pf().carte_resto,
+      r = X && (X.releves || []).slice(-1)[0],
+      motif = X && X.motif ? new RegExp(X.motif, 'i') : null;
+    if (!motif || !r) return {r: r || null, recus: [], muet: null};
+    const L = M().ops.filter((o) => o.montant > 0 && o.date >= r.date),
+      nommes = L.filter((o) => motif.test(o.libelle)),
+      reste = B().r2(n(r.a_recevoir) - B().sum(nommes, (o) => o.montant)),
+      muet = (reste > 0.5 && L.find((o) => o.reconnue === 'reste' && Math.abs(o.montant - reste) < 0.005)) || null;
+    return {r, recus: muet ? nommes.concat([muet]) : nommes, muet};
+  }
   function carte(c) {
     const b = B(),
       X = pf().carte_resto,
       F = fiches().filter((f) => f.titres),
       f = F[F.length - 1],
       nom = X.nom ? ' (' + e(X.nom) + ')' : '',
-      r = (X.releves || []).slice(-1)[0],
+      V = versements(),
+      r = V.r,
       regle = (re) => (X.regles || []).find((x) => re.test(x.t)),
       R = {
         manger: regle(/par jour/),
@@ -757,8 +896,7 @@
       },
       dit = (L) => L.filter(Boolean).map((x) => x.t.replace(/[.\s]+$/, '') + '.'),
       src = (L) => boutons([...new Map(L.filter(Boolean).map((x) => [x.u, x])).values()].slice(0, 3).map((x) => lien(x.u, x.s))),
-      motif = X.motif ? new RegExp(X.motif, 'i') : null,
-      recus = motif && r ? M().ops.filter((o) => o.montant > 0 && motif.test(o.libelle) && o.date >= r.date) : [],
+      recus = V.recus,
       recu = b.r2(b.sum(recus, (o) => o.montant)),
       jour = X.par_jour ? P(X.par_jour) : '',
       Q = (sous, t) => [t, vers(c, 'carte', {sous})],
@@ -862,13 +1000,31 @@
       depuis = r ? F.filter((x) => (x.recue_le || '') > r.date) : [];
     return Object.assign(base, {
       gros: r ? (n(r.a_recevoir) > 0.5 ? n(r.a_recevoir) : n(r.solde)) : null,
-      phrase: !r
-        ? "<b>Je n'ai pas encore vu son solde.</b> Il est écrit dans l'appli" + nom + '.'
-        : n(r.a_recevoir) > 0.5
-          ? attendu > 0.5
-            ? '<b>' + P(attendu) + ' vont arriver sur ton compte</b>, et il reste ' + P(n(r.solde)) + ' à utiliser sur la carte' + nom + '.'
-            : '<b>' + P(recu) + ' sont arrivés sur ton compte</b>, le dernier versement ' + leJour(recus[recus.length - 1].date) + '.'
-          : '<b>' + P(n(r.solde)) + ' à utiliser</b> sur ta carte resto' + nom + '.',
+      phrase:
+        (c.dep
+          ? '<b>Je ne peux pas le compter à part.</b> ' +
+            (X.rembourse
+              ? "Tu payes tes repas avec ta carte habituelle, l'appli te rembourse après : ils sont dans tes dépenses de tous les jours. "
+              : 'Ses paiements ne passent pas par ton compte. ')
+          : '') +
+        (!r
+          ? "<b>Je n'ai pas encore vu son solde.</b> Il est écrit dans l'appli" + nom + '.'
+          : n(r.a_recevoir) > 0.5
+            ? attendu > 0.5
+              ? '<b>' +
+                P(attendu) +
+                ' vont arriver sur ton compte</b>, et il reste ' +
+                P(n(r.solde)) +
+                ' à utiliser sur la carte' +
+                nom +
+                '.'
+              : '<b>' +
+                P(recu) +
+                ' sont arrivés sur ton compte</b>, le dernier versement ' +
+                leJour(recus[recus.length - 1].date) +
+                '.' +
+                (V.muet ? " Ta banque n'a pas encore écrit d'où vient cet argent : c'est la somme exacte que l'appli annonçait." : '')
+            : '<b>' + P(n(r.solde)) + ' à utiliser</b> sur ta carte resto' + nom + '.'),
       notes: [
         r
           ? "Vu dans l'appli " +
@@ -1001,6 +1157,23 @@
     return L.length ? {d, texte: B().etListe(L)} : null;
   };
   NEO.fiche = {
+    // les primes écrites sur tes fiches de paie, et combien de fiches ont été lues
+    primes: () => {
+      const F = fiches();
+      return {n: F.length, L: des(F, 'prime').map((l) => ({mois: l.fiche.mois, nom: l.nom || '', v: n(l.v)}))};
+    },
+    // « de l'argent reçu, sans détail » : pile ce que l'appli de ta carte resto devait te verser
+    versee: (o) => {
+      const V = pf().carte_resto ? versements() : null;
+      return V && V.muet === o
+        ? 'Sans doute ta carte resto : le ' + B().fj(V.r.date) + ', son appli annonçait ' + P(n(V.r.a_recevoir)) + ' à recevoir.'
+        : '';
+    },
+    // l'argent de ta carte resto, sous son nom ou reconnu à sa somme : tes repas, pas un revenu gagné en plus
+    repas: (o) => {
+      const X = pf().carte_resto;
+      return !!X && o.montant > 0 && ((!!X.motif && new RegExp(X.motif, 'i').test(o.libelle)) || !!NEO.fiche.versee(o));
+    },
     lire,
     raisons,
     sait: (c) => c.m === 'fiche',
@@ -1008,6 +1181,7 @@
     choix,
     nom: (c) => NOMS[c.ton],
     fiches,
+    conges: () => fiches().some((f) => f.conges && f.conges.solde != null),
     payes,
     bouge
   };

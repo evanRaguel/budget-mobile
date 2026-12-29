@@ -72,6 +72,17 @@
         dimanche = M.premier + 21 + d + e - tard; // le 22 mars au plus tôt
       F[dimanche - 2] = F[dimanche + 1] = 1;
     });
+    // le plus vieux jour d'un paiement par carte encore en route, k jours en arrière : un férié tombé entre lundi et vendredi en ajoute un.
+    // Je les compte d'avance, jour après jour, puis je soustrais
+    const H = new Uint16Array(C.jours.length + 1);
+    C.jours.forEach((x, i) => {
+      H[i + 1] = H[i] + (F[i] && (((i - lundi) % 7) + 7) % 7 < 5 ? 1 : 0);
+    });
+    C.recul = (i, k) => {
+      let j = Math.max(0, i - k);
+      while (j > 0 && i - j - (H[i + 1] - H[j]) < k) j--;
+      return j;
+    };
     C.suivant = (i) => {
       while (F[i]) i++;
       return i;
@@ -127,6 +138,8 @@
       cat: t.categorie || SANS_NOM,
       page: t.source === 'page',
       robot: t.source === 'banque',
+      mail: t.source === 'alerte',
+      releve: t.source === 'relevé',
       dit: t.precision_evan || '',
       prov: !!t.provisoire,
       sauf: t.sauf || [],
@@ -142,7 +155,9 @@
         id: s.id,
         date: String(s.date || ''),
         c: centimes(s.solde),
-        banque: s.solde_banque != null ? centimes(s.solde_banque) : null
+        banque: s.solde_banque != null ? centimes(s.solde_banque) : null,
+        // donné par ta banque entre minuit et 9 h 59 : le solde de la veille au soir
+        nuit: +(String(s.heure || '').match(/^\d\d/) || ['24'])[0] < 10 && !/^(toi|evan)/i.test(String(s.source || ''))
       }));
     (E.brut.historique || []).forEach((h) =>
       (h.operations || []).forEach((o) =>
@@ -453,9 +468,29 @@
     return L;
   }
 
-  /* ---------- 5 bis. les soldes du matin ----------
-   Quand ta banque ne donne que ton solde, l'autre moteur lit dedans ce qui est parti. Je ne refais pas son raisonnement : je contrôle ses lignes.
-   Chaque matin, ton livre doit retomber sur le solde de ta banque, à des paiements par carte de moins de six jours près ;
+  /* ---------- 5 bis. les soldes du matin ---------- */
+  /* Un paiement manque-t-il encore au solde du jour i ? 2 : à coup sûr ; 1 : peut-être ; 0 : non.
+     Le solde de la nuit ne sait rien du jour qui commence. Ta banque ne débite une carte qu'un jour travaillé, jamais celui de l'achat ; un
+     virement instantané, une somme reçue ou un débit daté par ton relevé ne traînent pas. */
+  function manqueAu(C, o, i, nuit, k) {
+    const achat = C.page.get(o.date),
+      b = C.page.get(o.banque);
+    if (b >= i) return b > i || nuit ? 2 : 1;
+    if (o.c > 0 || (o.releve && b > achat) || /\b(wero|vir inst)\b/i.test(o.lib) || b < C.recul(i, k)) return 0;
+    const carte = o.mail && b === achat && !/^\s*(vir|wero|retrait|prlv|pr[eé]l|ch[eè]que|frais|cotis)/i.test(o.lib);
+    return carte && nuit && C.suivant(achat + 1) >= i ? 2 : 1;
+  }
+  // toutes les sommes qu'on peut faire avec une partie d'une liste : l'argent reçu d'abord, puis les dépenses, sans dépasser le but
+  function sommesJusque(liste, but) {
+    const S = new Set([0]);
+    liste
+      .slice()
+      .sort((a, b) => b - a)
+      .forEach((c) => Array.from(S).forEach((v) => (c > 0 || v + c >= but) && S.add(v + c)));
+    return S;
+  }
+  /* Quand ta banque ne donne que ton solde, l'autre moteur lit dedans ce qui est parti. Je ne refais pas son raisonnement : je contrôle ses lignes.
+   Chaque matin, ton livre doit retomber sur le solde de ta banque, à des paiements par carte de moins de six jours près (fériés en plus) ;
    et chaque ligne reconnue doit ressembler à ce que tu devais vraiment payer, ou à ta paye. */
   function matins(L, soldes) {
     L.matins = [];
@@ -473,16 +508,24 @@
       if (d <= L.lues.depuis || i > L.auj || i < 0) return;
       const dit = s.banque != null ? s.banque : s.c,
         livre = vraies.reduce((t, x) => (vuLe(x) <= i ? t + x.c : t), depart),
-        proches = vraies
-          .filter((x) => !x.o.lue && !x.o.vue && (x.c < 0 ? vuLe(x) <= i && vuLe(x) >= i - 5 : vuLe(x) === i))
-          .sort((a, b) => vuLe(b) - vuLe(a))
-          .slice(0, 12);
-      // toutes les sommes de paiements encore en route ; je garde celle qui tombe le plus près
-      let S = [0];
-      proches.forEach((x) => {
-        S = Array.from(new Set(S.concat(S.map((v) => v + x.c))));
-      });
-      const route = S.reduce((a, v) => (Math.abs(livre - v - dit) < Math.abs(livre - a - dit) ? v : a), 0);
+        ouverts = vraies
+          .filter((x) => !x.o.lue && !x.o.vue && !x.o.clos && vuLe(x) <= i)
+          .map((x) => ({c: x.c, q: manqueAu(C, x.o, i, s.nuit, 5)}))
+          .filter((x) => x.q);
+      // ce qui manque à coup sûr, plus la somme qui tombe le plus près. Si rien ne tombe juste, je ne tiens plus rien pour sûr
+      const essai = (sur) => {
+        const libres = ouverts.filter((x) => !sur || x.q === 1),
+          fixe = ouverts.reduce((t, x) => t + (libres.includes(x) ? 0 : x.c), 0),
+          but = livre - dit - fixe,
+          S = sommesJusque(
+            libres.map((x) => x.c),
+            but
+          );
+        return fixe + Array.from(S).reduce((a, v) => (Math.abs(but - v) < Math.abs(but - a) ? v : a), 0);
+      };
+      let route = essai(true);
+      const autre = livre - route === dit ? route : essai(false);
+      if (livre - autre === dit) route = autre;
       L.matins.push({i, dit, livre: livre - route});
     });
     L.lues.lignes.forEach((o, k) => {
@@ -541,25 +584,18 @@
     L.ecart = dit - L.calcule;
     L.explique = manque === 0;
     if (!L.explique) {
-      // l'écart est-il fait de paiements que la banque n'a pas encore passés ? Je cherche toutes les sommes possibles
+      // l'écart est-il fait de paiements que la banque n'a pas encore passés ? Ceux qui manquent à coup sûr, puis toutes les sommes des autres
       const sd = L.C.page.get(jour),
-        jb = (t) => L.C.page.get(t.banque),
-        apres = vraies.filter((t) => t.banque > jour);
-      const autour = vraies
-        .filter((t) => t.banque <= jour && jb(t) >= sd - 4)
-        .sort((a, b) => (a.banque < b.banque ? 1 : a.banque > b.banque ? -1 : 0))
-        .slice(0, 14);
-      let sommes = new Set([0]);
-      autour.forEach((t) => {
-        const plus = new Set(sommes);
-        sommes.forEach((v) => plus.add(v + t.c));
-        sommes = plus;
-      });
-      L.explique = sommes.has(manque - somme(apres));
-      // un paiement par carte peut traîner cinq jours : l'autre moteur dit lesquels, je refais l'addition
+        etat = vraies.map((t) => ({c: t.c, q: manqueAu(L.C, t, sd, s.nuit, 4)})),
+        reste = manque - somme(etat.filter((x) => x.q === 2));
+      L.explique = sommesJusque(
+        etat.filter((x) => x.q === 1).map((x) => x.c),
+        reste
+      ).has(reste);
+      // un paiement par carte peut traîner cinq jours, fériés en plus : l'autre moteur dit lesquels, je refais l'addition
       if (!L.explique && L.lues) {
-        const X = vraies.filter((t) => L.lues.attente.includes(t.id) && t.banque <= jour && jb(t) >= sd - 5);
-        L.explique = X.length > 0 && somme(X) === manque - somme(apres);
+        const X = vraies.filter((t) => t.banque > jour || (L.lues.attente.includes(t.id) && manqueAu(L.C, t, sd, s.nuit, 5)));
+        L.explique = somme(X) === manque;
       }
     }
     if (L.explique) {
@@ -641,6 +677,10 @@
       if (h.solde_fin != null && m <= L.moisCur)
         L.clotures.push({m, nom, banque: centimes(h.solde_fin), livre: b.debit[m + 1] - b.credit[m + 1]});
     });
+    // les mois finis que ton relevé n'a pas encore fermés : la page les calcule, le livre les a déjà
+    if (L.clotures.length)
+      for (let m = Math.max(...L.clotures.map((x) => x.m)) + 1; m < L.moisCur; m++)
+        L.clotures.push({m, nom: C.mois[m].nom, ouvert: true, livre: b.debit[m + 1] - b.credit[m + 1]});
     L.clotures.sort((x, y) => x.m - y.m);
   }
 
@@ -1112,7 +1152,7 @@
       const M = C.mois[m],
         de = m === L.moisPaye ? arrive : M.premier,
         jp = m === L.moisPaye ? arrive : C.auRang(m, L.payeTard),
-        nj = M.dernier - de + 1;
+        nj = M.dernier - de + 1; // les jours que ce mois doit encore porter : ceux d'avant la paye l'ont déjà été, un par un
       const g = {fixe: 0, prevu: 0, echeance: 0, dette: 0};
       const cher = M.nom >= L.embauche ? 100 + plus : 100,
         vA = L.vie * cher,
@@ -1126,30 +1166,33 @@
         });
         const gagne = i >= jp ? L.payeDe[m] : 0,
           k = i - de + 1;
-        A[i] = a + gagne - sorti - (vA * k) / nj / 100;
-        D[i] = b + gagne - sorti - (vB * k) / nj / 100;
+        A[i] = a + gagne - sorti - (vA * k) / M.nb / 100;
+        D[i] = b + gagne - sorti - (vB * k) / M.nb / 100;
       }
       const w = (t.cloture && t.cloture(M.nom)) || [];
-      a = arrondi((a + L.payeDe[m] - sorti) * 100 - vA, 100, w[0]);
-      b = arrondi((b + L.payeDe[m] - sorti) * 100 - vB, 100, w[1]);
+      a = arrondi((a + L.payeDe[m] - sorti) * 100 * M.nb - vA * nj, 100 * M.nb, w[0]);
+      b = arrondi((b + L.payeDe[m] - sorti) * 100 * M.nb - vB * nj, 100 * M.nb, w[1]);
       A[M.dernier] = a;
       D[M.dernier] = b;
       L.cloturesA[m] = a;
       L.cloturesB[m] = b;
       g.paye = L.payeDe[m];
       g.sorti = sorti;
-      g.vA = vA / 100;
-      g.vB = vB / 100;
+      g.vA = (vA * nj) / M.nb / 100;
+      g.vB = (vB * nj) / M.nb / 100;
+      g.mois = nj / M.nb;
       L.regle[m] = g;
     }
     // combien tu peux dépenser par mois sans jamais passer sous 20 €, sur les 5 premiers mois : la plus petite des moyennes
     let cumul = F.arrivee[0] + L.cachees - 2000,
+      n = 0,
       mieux = null;
     for (let k = 0; k < 5; k++) {
       const g = L.regle[L.moisPaye + k];
       if (!g) break; // le calendrier s'arrête fin 2034
       cumul += g.paye - g.sorti;
-      if (!mieux || cumul * mieux.n < mieux.v * (k + 1)) mieux = {v: cumul, n: k + 1, m: L.moisPaye + k};
+      n += g.mois;
+      if (!mieux || cumul * mieux.n < mieux.v * n) mieux = {v: cumul, n, m: L.moisPaye + k};
     }
     L.tenable = {c: Math.max(0, mieux.v / mieux.n), mois: C.mois[mieux.m].nom};
   }
@@ -1560,7 +1603,9 @@
             .replace(/^/, 'de ')
             .replace(/^de (a|o)/, "d'$1"),
         mois: C.mois[c[0]].nom,
-        un: 'Le solde de fin donné par ta banque.',
+        un: L.clotures.some((x) => x.ouvert && x.m === c[0])
+          ? "La fin du mois d'avant, plus tout ce qui est passé depuis : je n'ai pas encore le relevé de ce mois-là."
+          : 'Le solde de fin donné par ta banque.',
         deux: 'Le livre tenu depuis le tout premier jour, sans jamais recopier ta banque.'
       };
     if (f.id === 'enseignes') {

@@ -122,14 +122,28 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
   /* Tes comptes relus comme si ta banque affichait ce solde : ce qui est parti, ce que j'y reconnais, ce qui reste sans détail.
      C'est le moteur de la page, avec ce solde en plus : la réponse dit exactement ce que la page fera. */
   let ESSAI = {};
-  function comparerSolde(M, v) {
-    if (ESSAI.M === M && ESSAI.v === v) return ESSAI.r;
+  // « 1200 », écrit sans les centimes : ce que ta banque affichait, ou affichera une fois passés les plus vieux achats en attente
+  function centimes(M, v) {
+    const a = M.audit;
+    if (!a || !a.explique || v % 1) return v;
+    let s = a.banque;
+    const V = [s, M.solde];
+    (a.attente || [])
+      .slice()
+      .sort((x, y) => (String(x.date) < String(y.date) ? -1 : 1))
+      .forEach((t) => V.push((s = B.r2(s + B.n(t.montant)))));
+    const x = V.find((x) => Math.trunc(x) === v || Math.round(x) === v);
+    return x === undefined ? v : x;
+  }
+  function comparerSolde(M, dit) {
+    if (ESSAI.M === M && ESSAI.dit === dit) return ESSAI.r;
+    const v = centimes(M, dit);
     const D = JSON.parse(JSON.stringify(M.D)),
       avant = traces(M);
     D.soldes = (D.soldes || []).concat([{id: 'essai', date: M.today, solde: v, solde_banque: v, source: 'toi, appli de ta banque'}]);
     const N = B.rejouer(D),
-      r = N.audit && Object.assign({}, N.audit, {neuves: N.ops.filter((o) => (o.reconnue || o.vue) && avant[o.id] !== o.montant)});
-    ESSAI = {M, v, r};
+      r = N.audit && Object.assign({}, N.audit, {lu: v, neuves: N.ops.filter((o) => (o.reconnue || o.vue) && avant[o.id] !== o.montant)});
+    ESSAI = {M, dit, r};
     return r;
   }
   const liste = (L) => L.map((o) => B.esc(B.clair(o)) + ' (' + B.eur(Math.abs(o.montant)) + ')').join(', ');
@@ -156,9 +170,13 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     if (recu.length) R.push('<b>' + B.eur(B.sum(recu, (o) => o.montant)) + '</b> reçus sans détail.');
     return R.join(' ');
   }
-  function phraseComparaison(r, v) {
+  function phraseComparaison(r, dit) {
     if (!r) return "Je n'ai pas d'historique pour comparer.";
     if (r.neuves && r.neuves.length) return direLues(r.neuves);
+    const v = r.lu === undefined ? dit : r.lu,
+      rond = v === dit ? '' : ' Je garde ' + B.eur(v) + ', le chiffre qui tombe juste avec les centimes.',
+      L = r.attente || [],
+      vus = L.length > 3 ? 2 : 3;
     if (Math.abs(r.ecart) < 0.005)
       return '<b class="ok4">Au centime près</b> : ' + B.eur(v) + ', exactement ce que donnent tes opérations.';
     if (r.explique)
@@ -166,10 +184,15 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         '<b class="ok4">Écart expliqué</b> : ' +
         B.eur(Math.abs(r.ecart)) +
         ', ce sont ' +
-        r.attente.map((t) => B.esc(t.libelle) + ' (' + B.eur(B.n(t.montant)) + ', ' + B.fj(String(t.date)) + ')').join(', ') +
+        L.slice(0, vus)
+          .map((t) => B.esc(B.clair(t)) + ' (' + B.eur(B.n(t.montant)) + ', ' + B.fj(String(t.date)) + ')')
+          .join(', ') +
+        (L.length > vus ? ' et ' + (L.length - vus) + ' autres paiements' : '') +
         ', pas encore débité' +
-        (r.attente.length > 1 ? 's' : '') +
-        ' par la banque. Ton vrai disponible : ' +
+        (L.length > 1 ? 's' : '') +
+        ' par la banque.' +
+        rond +
+        ' Ton vrai disponible : ' +
         B.eur(r.calcule) +
         '.'
       );
@@ -197,11 +220,11 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         return;
       }
       const r = comparerSolde(M, v);
-      DERNIERE = {id, at: Date.now(), h: 'Tu as recopié ' + B.eur(v) + '. ' + phraseComparaison(r, v)};
+      DERNIERE = {id, at: Date.now(), h: 'Tu as recopié ' + B.eur(r ? r.lu : v) + '. ' + phraseComparaison(r, v)};
       $(id + '-o').innerHTML = DERNIERE.h;
       b.disabled = true;
       const res = await B.envoyer('solde', {
-        solde: v,
+        solde: r ? r.lu : v,
         solde_page: B.r2(M.solde),
         calcule: r ? r.calcule : null,
         ecart: r ? r.ecart : null,
@@ -210,7 +233,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       b.disabled = false;
       B.toast(
         res.ok
-          ? 'Solde enregistré : ' + B.eur(v) + '. Ta page repart de ce chiffre.'
+          ? 'Solde enregistré : ' + B.eur(r ? r.lu : v) + '. Ta page repart de ce chiffre.'
           : 'Gardé sur cet appareil (' + (res.why || 'pas envoyé') + ').'
       );
     };
@@ -1067,7 +1090,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     lettre: 'frais de lettre'
   };
   function lettreFrais(M, F) {
-    const sal = B.n(M.D.salaire) || 1000;
+    const sal = M.salaireMois(M.payMois) || 1000;
     const lignes = F.evit.map(
       (x) =>
         '- ' +
@@ -1198,7 +1221,13 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         const O = A.forfaitGain(M);
         if (O.connu) add(O.fin, 'contrat', 'Fin de ton engagement ' + (B.PERSO.operateur || 'de téléphone'));
       } catch (e) {}
-      if (M.payDate) add(M.payDate, 'paye', 'Prochaine paye (au plus tard)', M.D.salaire ? B.n(M.D.salaire) : null);
+      if (M.payDate)
+        add(
+          M.payAttendue ? M.today : M.payDate,
+          'paye',
+          M.payAttendue ? 'Ta paye : elle ' + M.payDit : 'Prochaine paye (au plus tard)',
+          M.salaireMois(M.payMois) || null
+        );
       return L.sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type));
     });
   }
@@ -1251,14 +1280,16 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       const D = M.D,
         L = [];
       (D.bilans || []).forEach((b) => L.push({date: String(b.date || ''), type: 'Bilan', titre: b.titre || 'Bilan', texte: b.texte || ''}));
-      (D.alertes_hist || D.alertes || []).forEach((a) =>
-        L.push({
-          date: String(a.date || ''),
-          type: 'Alerte',
-          titre: (a.niveau ? a.niveau.replace(/^./, (c) => c.toUpperCase()) + ' : ' : '') + String(a.message || '').slice(0, 90),
-          texte: a.message || ''
-        })
-      );
+      (D.alertes_hist || D.alertes || [])
+        .filter((a) => a.message)
+        .forEach((a) =>
+          L.push({
+            date: String(a.date || ''),
+            type: 'Alerte',
+            titre: (a.niveau ? a.niveau.replace(/^./, (c) => c.toUpperCase()) + ' : ' : '') + B.enTitre(a.message, 90),
+            texte: a.message
+          })
+        );
       (D.questions || [])
         .filter((q) => q.reponse)
         .forEach((q) => L.push({date: String(q.repondu_le || q.date || ''), type: 'Réponse', titre: q.texte || '', texte: q.reponse}));
@@ -1280,14 +1311,18 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
           texte: [v.pour_toi, v.resume, v.action ? 'À faire : ' + v.action : ''].filter(Boolean).join('\n')
         })
       );
-      (D.actions || []).forEach((a) =>
+      const passees = D.actions_passees || [],
+        leJour = (d) => ' le ' + B.fj(String(d).slice(0, 10)) + ' ' + String(d).slice(0, 4);
+      (D.actions || []).concat(passees).forEach((a) =>
         L.push({
           date: String(a.fait_le || a.date || ''),
           type: 'Action',
           titre: a.texte || '',
           texte: a.fait
             ? 'Faite' + (a.fait_le ? ' le ' + B.fj(String(a.fait_le).slice(0, 10)) : '')
-            : 'À faire' + (a.echeance ? ' avant le ' + B.fj(String(a.echeance).slice(0, 10)) + ' ' + String(a.echeance).slice(0, 4) : '')
+            : passees.includes(a)
+              ? 'Pas faite. Elle ne servait plus après' + leJour(a.fin) + '.'
+              : 'À faire' + (a.echeance ? ' avant' + leJour(a.echeance) : '')
         })
       );
       (D.journal || [])
@@ -1611,10 +1646,14 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       );
       const debutSolde = M.finMois[B.prevM(ms[0] || y + '-01')],
         finSolde = M.cur.slice(0, 4) === String(y) ? M.solde : M.finMois[y + '-12'];
+      // une paye arrivée avant son mois compte ici l'année où elle arrive, comme sur le compte : c'est dit en face du salaire
+      const P = B.payesPour(M, ms);
       return {
         y,
         nbMois: ms.length,
         salaire: t(S, (s) => s.salaire),
+        salaireDu: P.tot,
+        noteSalaire: P.note,
         aides: t(S, (s) => s.aides),
         extra: t(S, (s) => s.extra),
         dep: t(S, (s) => s.dep),
@@ -1622,6 +1661,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         nbMoisP: SP.length,
         projets: t(S, (s) => s.projets),
         dettes: t(S, (s) => s.dettes),
+        prets: t(S, (s) => s.prets),
         epIn: t(S, (s) => s.epargneIn),
         epOut: t(S, (s) => s.epargneOut),
         cat: Object.keys(cat)
@@ -1640,6 +1680,22 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         finSolde
       };
     });
+  }
+  // le compte de l'année, ligne par ligne : du solde du 1er janvier à celui d'aujourd'hui, tout ce qui est entré, tout ce qui est sorti
+  function compteAnnee(R) {
+    if (R.debutSolde == null || R.finSolde == null) return null;
+    const L = [
+      ['+ Salaire', R.salaire, R.noteSalaire],
+      ['+ Aides', R.aides],
+      ['+ Revenus en plus', R.extra],
+      ['+ Pris sur ton épargne', R.epIn],
+      ['+ Prêt reçu', R.prets, 'à rendre : compté dans tes dettes, pas dans tes revenus'],
+      ['− Dépensé au quotidien', -R.dep],
+      ['− Projets payés à part', -R.projets],
+      ['− Dettes remboursées', -R.dettes],
+      ['− Mis de côté', -R.epOut]
+    ].filter((l) => Math.abs(l[1]) > 0.004);
+    return {L, ecart: B.r2(R.finSolde - R.debutSolde - B.sum(L, (l) => l[1]))};
   }
   function renderAnnee(M) {
     const md = +M.today.slice(5, 7),
@@ -1669,9 +1725,25 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       '</div><small>' +
       (R.debutSolde != null ? 'au 1er janvier : ' + B.eur0(R.debutSolde) : '') +
       '</small></div></div>';
+    const C = compteAnnee(R),
+      encours = M.cur.slice(0, 4) === String(y);
+    if (C)
+      inner +=
+        '<h3>Du 1er janvier ' +
+        (encours ? "à aujourd'hui" : 'au 31 décembre') +
+        '</h3>' +
+        B.row('Ton compte au 1er janvier', B.eur(R.debutSolde)) +
+        C.L.map((l) => B.row(l[0], B.eur(Math.abs(l[1])), l[2] || '')).join('') +
+        B.row(
+          '= Ton compte ' + (encours ? "aujourd'hui" : 'au 31 décembre'),
+          '<b>' + B.eur(R.finSolde) + '</b>',
+          Math.abs(C.ecart) < 0.005
+            ? 'le compte tombe juste, au centime'
+            : 'il manque ' + B.eur(Math.abs(C.ecart)) + ' : une opération que je ne connais pas'
+        ) +
+        '<h3>En détail</h3>';
+    else inner += B.row('Projets payés à part', B.eur(R.projets)) + B.row('Dettes remboursées', B.eur(R.dettes));
     inner +=
-      B.row('Projets payés à part', B.eur(R.projets)) +
-      B.row('Dettes remboursées', B.eur(R.dettes)) +
       B.row('Frais bancaires', B.eur(R.frais)) +
       B.row('Opérations de dépense', String(R.nbOps), 'jours sans aucune dépense : ' + R.joursSans + ' sur ' + R.nbJours);
     if (R.pire)
@@ -2001,14 +2073,27 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     );
     const debut = M.finMois[B.prevM(m)],
       fin = m === M.cur ? M.solde : M.finMois[m];
+    // ce qui est revenu ce mois-là : déjà retiré du total et du poste, jamais de la liste des achats
+    const rendus = s.ops.filter((o) => o.k === 'rembachat'),
+      sommeR = B.sum(rendus, (o) => o.montant),
+      renduLe = (o) =>
+        rendus.find(
+          (r) =>
+            r.cat === o.cat &&
+            r.date >= o.date &&
+            Math.abs(r.montant + o.montant) < 0.005 &&
+            B.merchant(r.libelle) === B.merchant(o.libelle)
+        );
     doc.h2('Le mois en chiffres');
     if (debut != null) doc.ligne('Solde au début du mois', B.eur(debut));
-    doc.ligne('Salaire', B.eur(s.salaire));
+    doc.ligne('Salaire', B.eur(s.salaire), {sub: B.payesPour(M, [m]).note});
     if (s.aides) doc.ligne('Aides reçues', B.eur(s.aides));
     if (s.extra) doc.ligne('Revenus en plus', B.eur(s.extra));
     if (s.prets) doc.ligne('Prêt reçu (à rendre)', B.eur(s.prets));
     if (s.epargneIn) doc.ligne('Argent ramené de ton épargne', B.eur(s.epargneIn));
-    doc.ligne('Dépensé (vie et charges)', '−' + B.eur(s.dep), {sub: s.nb + ' dépenses'});
+    doc.ligne('Dépensé (vie et charges)', '−' + B.eur(s.dep), {
+      sub: B.plural(s.nb, 'dépense') + (sommeR ? ', moins ' + B.eur(sommeR) + ' de remboursements et de virements reçus' : '')
+    });
     if (s.projets) doc.ligne('Projets payés à part', '−' + B.eur(s.projets));
     if (s.dettes) doc.ligne('Dettes remboursées', '−' + B.eur(s.dettes));
     if (s.epargneOut) doc.ligne('Mis de côté', '−' + B.eur(s.epargneOut));
@@ -2042,6 +2127,10 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
           ];
         })
       );
+      if (m !== M.cur) {
+        doc.espace(4);
+        doc.para('Prévu : tes enveloppes de maintenant. Celles ' + B.deM(m) + ' étaient peut-être différentes.', 8.5);
+      }
     }
     const dep = s.ops
       .filter((o) => o.montant < 0 && (o.k === 'depense' || o.k === 'projet'))
@@ -2049,7 +2138,13 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       .slice(0, 10);
     if (dep.length) {
       doc.h2('Tes plus grosses dépenses');
-      dep.forEach((o) => doc.ligne(o.libelle, B.eur(o.montant), {sub: B.fjj(o.date) + ' · ' + o.cat}));
+      dep.forEach((o) => {
+        const r = renduLe(o);
+        // un relevé tout en capitales se lit avec le nom de l'enseigne ; la liste complète, plus bas, garde les mots de la banque
+        doc.ligne(/[a-zà-ÿ]{3}/.test(o.libelle) ? o.libelle : B.merchant(o.libelle), B.eur(o.montant), {
+          sub: B.fjj(o.date) + ' · ' + o.cat + (r ? ' · rendu ' + (r.date === o.date ? 'le jour même' : 'le ' + B.fj(r.date)) : '')
+        });
+      });
     }
     const tous = s.ops.slice().sort((a, b) => a.date.localeCompare(b.date));
     if (tous.length) {
@@ -2073,8 +2168,21 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       doc.para(String(bil.texte || '').replace(/[•]/g, '-'));
     }
     doc.espace(10);
+    // la preuve n'est écrite que si elle tient : le compte du mois tombe juste, et mon solde est celui de la banque
+    const manque =
+        debut != null && fin != null
+          ? B.r2(fin - debut - s.salaire - s.aides - s.extra - s.prets - s.epargneIn + s.dep + s.projets + s.dettes + s.epargneOut)
+          : null,
+      sur = manque === 0 && M.audit && (M.audit.explique || m <= M.audit.baseMois);
     doc.para(
-      "Calculé par ta page avec les mêmes règles qu'à l'écran : dépensé = hors virements internes, dettes et projets payés à part. Soldes vérifiés au centime contre ceux de ta banque.",
+      "Calculé par ta page avec les mêmes règles qu'à l'écran : dépensé = hors virements internes, dettes et projets payés à part." +
+        (sur
+          ? ' Soldes vérifiés au centime contre ceux de ta banque.'
+          : manque
+            ? ' Attention : il manque ' + B.eur(Math.abs(manque)) + " pour que ce compte tombe juste. Une opération m'a échappé."
+            : manque === 0
+              ? " Le compte du mois tombe juste, mais mon solde d'aujourd'hui n'est pas encore celui de ta banque : je cherche l'écart."
+              : ''),
       8.5
     );
     return doc.build();
@@ -2292,6 +2400,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
   B = window.BUDGET;
   A = window.BUDGET_PLUS_API; // ces calculs servent aussi à la vigie, avant l'ouverture des dossiers
   window.BUDGET_PLUS4_API = {
+    reduirePhoto,
     fraicheur,
     comparerSolde,
     phraseComparaison,
@@ -2303,6 +2412,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     toutesDates,
     histoAgent,
     anneeChiffres,
+    compteAnnee,
     bilanPDF,
     PDF
   };

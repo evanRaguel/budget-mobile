@@ -8,7 +8,7 @@
     [
       'maintenant',
       'Maintenant',
-      '<path d="M3 15.5c2 0 2-1.6 4.2-1.6s2.300 1.6 4.800 1.6 2.500-1.6 4.800-1.6 2.200 1.6 4.200 1.6M3 19.500c2 0 2-1.6 4.200-1.6s2.300 1.6 4.800 1.6 2.500-1.6 4.800-1.6 2.200 1.6 4.200 1.6"/><path d="M12 3v8.300M12 3c3.200 1.700 5 4.600 5.300 8.300H12"/>'
+      '<path d="M2.800 20.500h18.400M5 20.500V11h4.600v9.500M9.600 20.500V4.300h5.800v16.200M15.400 20.500V8.800h4v11.700"/><path d="M12.500 8h.01M12.500 11.800h.01M12.500 15.600h.01M7.300 14.600h.01M17.400 12.600h.01M17.400 16.200h.01" stroke-width="2.200"/>'
     ],
     ['explorer', 'Explorer', '<circle cx="12" cy="12" r="8.6"/><path d="M15.600 8.400l-2.100 5.100-5.100 2.100 2.100-5.100z"/>'],
     ['futur', 'Futur', '<path d="M3 17.500l5.200-5.700 3.600 3.300L20.500 6"/><path d="M14.800 6h5.700v5.700"/>'],
@@ -26,7 +26,7 @@
   const NOMV = {
     accueil: "Aujourd'hui en détail",
     agent: 'Discussion et réglages',
-    cap: 'Mon cap',
+    cap: 'Mes objectifs',
     mois: 'Mon mois',
     ops: 'Toutes les opérations',
     avenir: 'À venir',
@@ -79,7 +79,7 @@
   };
   const animer = (oui) => {
     NEO.reduit = !oui;
-    if (window.MER && window.MER.calmer) window.MER.calmer(!oui);
+    document.documentElement.classList.toggle('n-immobile', !oui); // la feuille de style arrête alors toute animation
   };
   const svg = (p, t) =>
     '<svg viewBox="0 0 24 24" width="' +
@@ -351,30 +351,25 @@
       if (f) f();
     });
     addEventListener('keydown', touches);
-    let der = -1,
-      merOn = true,
-      tMer = 0;
-    // un écran qui cache toute la mer la met au repos : tout de suite si elle ne se voit déjà plus (Gagner, Agent), sinon après le temps d'une transition
-    const reposer = () => {
-      const f = NEO.COUVRE[NEO.espace],
-        v = !(f && f(scrollY));
-      if (!window.MER || v === merOn) return;
-      merOn = v;
-      clearTimeout(tMer);
-      if (v) window.MER.visible(true);
-      else tMer = setTimeout(() => window.MER.visible(false), /^(gagner|agent)$/.test(NEO.espace) ? 0 : 1600);
-    };
-    addEventListener('resize', reposer);
+    let der = -1;
     const surDefil = () => {
       const y = scrollY;
-      reposer();
       if (y === der) return;
       der = y;
-      document.documentElement.style.setProperty('--def', String(Math.min(1, y / Math.max(1, innerHeight * 0.5))));
-      $('neo').classList.toggle('n-plonge', y > innerHeight * 0.34);
-      if (window.HORIZON) window.HORIZON.defiler(y);
+      // deux classes sur l'en-tête, posées au passage d'un seuil : rien d'autre n'est recalculé pendant que la page glisse
+      const bas = y > 30,
+        loin = y > innerHeight * 0.34;
+      if (bas !== surDefil.bas) $('n-tete').classList.toggle('n-bas', (surDefil.bas = bas));
+      if (loin !== surDefil.loin) $('neo').classList.toggle('n-plonge', (surDefil.loin = loin));
     };
-    addEventListener('scroll', surDefil, {passive: true});
+    addEventListener(
+      'scroll',
+      () => {
+        tDefil = performance.now();
+        surDefil();
+      },
+      {passive: true}
+    );
     NEO.surDefil = () => {
       der = -1;
       surDefil();
@@ -487,11 +482,11 @@
     });
     marquer(espace);
     $('neo').dataset.espace = espace;
-    // chaque espace garde sa matière du haut en bas : le cuir de la carte au trésor, la nuit du globe ; ailleurs, la mer
+    // chaque espace garde sa matière du haut en bas : la nuit de la rue des gains, celle du globe ; ailleurs, la ville
     document.documentElement.classList.toggle('n-cuir', espace === 'gagner');
     document.documentElement.classList.toggle('n-noir', espace === 'agent');
     const barre = document.querySelector('meta[name=theme-color]');
-    if (barre) barre.content = {gagner: '#1c0f08', agent: '#02070f'}[espace] || '#04182b';
+    if (barre) barre.content = '#0b0a1c';
     if (!change && !o.sansPile) {
       NEO.glisser(0);
       return;
@@ -510,7 +505,6 @@
     if (NEO.surDefil) NEO.surDefil();
   }
   NEO.ENTREES = {};
-  NEO.COUVRE = {};
   function entete(espace) {
     const el = $('i-' + espace),
       f = NEO.ENTREES[espace];
@@ -545,6 +539,10 @@
       '</div>'
     );
   }
+
+  /* ---------- pendant que ton doigt fait défiler la page, les scènes gardent leur dernière image : le téléphone ne fait que glisser ---------- */
+  let tDefil = -1e9;
+  NEO.enDefil = () => performance.now() - tDefil < 160;
 
   /* ---------- un écran plein cadre fige tous les dessins qui tournent derrière lui ---------- */
   const rafVrai = window.requestAnimationFrame.bind(window),
@@ -587,6 +585,8 @@
       )
     );
   }
+
+  NEO.figer = figer;
 
   /* ---------- fiches et dossiers ---------- */
   const empiler = (o) => {
@@ -778,6 +778,7 @@
     }
   }
   function fermer(puis) {
+    if (puis && NEO.discussion) NEO.discussion.etat.retour = ''; // tu vas ailleurs : la discussion ne se rouvre pas toute seule
     if (ouvF) {
       toutF = true;
       reculer(ouvF.pousse, cacherFeuille, puis);

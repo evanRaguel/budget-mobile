@@ -249,7 +249,7 @@
       (dem
         ? '<p class="mt-parti" role="status">' +
           NEO.svg('<path d="M5 12.500l4.500 4.500L19 7.500"/>', 20) +
-          '<span>Ton agent vérifie. Sa réponse arrivera dans ta conversation.</span></p><div class="d-boutons"><button type="button" class="d-bt" data-act="mt-convo"><span>Voir la conversation</span></button></div>'
+          '<span>Claude vérifie. Sa réponse arrivera dans votre discussion.</span></p><div class="d-boutons"><button type="button" class="d-bt" data-act="mt-convo"><span>Ouvrir la discussion</span></button></div>'
         : '<div class="d-boutons"><button type="button" class="d-bt fort" data-act="mt-creuser" data-id="' +
           e(t.id) +
           '"><span>' +
@@ -757,11 +757,7 @@
       const f = document.querySelector('.mt-agir [data-act=mt-avis][data-v="' + b.dataset.v + '"]');
       if (f) f.focus({preventScroll: true});
     },
-    'mt-convo': () =>
-      NEO.fermer(() => {
-        if (NEO.espace !== 'agent') NEO.aller('agent');
-        setTimeout(() => NEO.sommaire.aller('conversation'), 80);
-      }),
+    'mt-convo': () => NEO.fermer(() => NEO.discussion.ouvrir()),
     'mt-jouer': jouer,
     'mt-toutes': toutes,
     'mt-page': (b) => {

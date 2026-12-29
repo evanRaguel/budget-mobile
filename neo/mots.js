@@ -19,13 +19,27 @@
       const m = window.MESURES && window.MESURES.trouver(NEO.M, id);
       return m && m.verdict !== 'inconnu' && m.v != null ? window.MESURES.ecrire(m) : '';
     },
+    // la dernière paye versée : une seule, même quand deux tombent le même mois
     paye = (M) => {
-      const m = M.months
-        .slice()
-        .reverse()
-        .find((x) => M.stat[x] && M.stat[x].salaire > 0);
-      return m ? {m, v: M.stat[m].salaire} : null;
+      const o = M.ops.filter(B().estPaye).pop();
+      return o ? {d: o.date, v: o.montant} : null;
     },
+    // la dernière paye d'un mois ordinaire : une absence ou une retenue à part ne sont pas des cotisations
+    entiere = (M) => {
+      const o = M.ops
+        .filter(B().estPaye)
+        .reverse()
+        .find((x) => x.montant >= M.salaireMois(M.payMois) * 0.975 && !(NEO.fiche && (NEO.fiche.raisons(x) || {d: 0}).d < 0));
+      return o ? {d: o.date, v: o.montant} : null;
+    },
+    // la dernière fiche de paie lue ; `nue` : sans absence ni retenue à part
+    fichePaye = (nue) =>
+      NEO.fiche
+        ? NEO.fiche
+            .fiches()
+            .filter((f) => B().n(f.base) > 0 && B().n(f.net) > 0 && !(nue && (f.lignes || []).some((l) => B().n(l.v))))
+            .pop() || null
+        : null,
     frais = (M) => A4().fraisBancaires(M),
     contrat = (M) => M.profil.contrat || {},
     prochain = (M, quoi) => B().obligations(M, M.today, B().addDays(M.today, 60)).filter(quoi)[0],
@@ -118,14 +132,17 @@
     );
   }
   function partage(M) {
-    const k = contrat(M).brut_embauche,
-      p = paye(M);
-    if (!k || !p || p.v > k) return '';
+    const f = fichePaye(1),
+      k = f ? B().n(f.base) : contrat(M).brut_embauche,
+      p = f ? {v: B().n(f.net), d: f.recue_le || f.payee_le} : entiere(M);
+    if (!k || !p || !p.d || p.v > k) return '';
     const w = (p.v / k) * 100;
     return (
       '<div class="gl-part" role="img" aria-label="Le net dans le brut"><i style="width:' +
       w.toFixed(1) +
-      '%"></i></div><div class="gl-bouts"><span>versé : ' +
+      '%"></i></div><div class="gl-bouts"><span>versé le ' +
+      jour(p.d) +
+      ' : ' +
       P(p.v) +
       '</span><span>retiré : ' +
       P(k - p.v) +
@@ -467,8 +484,18 @@
       "Ton salaire avant qu'on retire les cotisations. C'est le chiffre écrit sur ton contrat, pas celui qui arrive sur ton compte.",
       (M) => {
         const k = contrat(M).brut_embauche,
-          p = paye(M);
-        return k && p ? 'Ton contrat dit <b>' + P(k) + '</b> brut. Ta dernière paye versée : <b>' + P(p.v) + '</b>.' : '';
+          p = paye(M),
+          f = fichePaye(),
+          neuf = f && Math.abs(B().n(f.base) - k) >= 1;
+        return k && p
+          ? 'Ton contrat dit <b>' +
+              P(k) +
+              '</b> brut' +
+              (neuf ? " à l'embauche. Il suit le SMIC : ta fiche " + B().deM(f.mois) + ' dit <b>' + P(B().n(f.base)) + '</b>' : '') +
+              '. Ta dernière paye versée : <b>' +
+              P(p.v) +
+              '</b>.'
+          : '';
       },
       null,
       ['net', 'cotisations', 'smic'],
@@ -483,7 +510,7 @@
       "Ce qui arrive vraiment sur ton compte, une fois les cotisations et l'impôt retirés. Partout dans cette page, « net » veut dire ça.",
       (M) => {
         const p = paye(M);
-        return p ? 'Ta dernière paye : <b>' + P(p.v) + '</b> net, en ' + B().fml(p.m) + '.' : '';
+        return p ? 'Ta dernière paye : <b>' + P(p.v) + '</b> net, le ' + jour(p.d) + '.' : '';
       },
       null,
       ['brut', 'cotisations'],
@@ -498,8 +525,13 @@
       'Ce qui est retiré de ta paye pour la santé, la retraite et le chômage. Une partie est payée par ton employeur, en plus.',
       (M) => {
         const k = contrat(M).brut_embauche,
-          p = paye(M);
-        return k && p && k > p.v ? 'Sur ta dernière paye : <b>' + P(k - p.v) + '</b> retirés. Un apprenti en paye très peu.' : '';
+          p = entiere(M),
+          f = fichePaye();
+        if (f && f.cotisations != null)
+          return 'Sur ta fiche ' + B().deM(f.mois) + ' : <b>' + P(B().n(f.cotisations)) + '</b>. Un apprenti en paye très peu.';
+        return k && p && k > p.v
+          ? 'Sur ta paye du ' + jour(p.d) + ' : <b>' + P(k - p.v) + '</b> retirés. Un apprenti en paye très peu.'
+          : '';
       },
       null,
       ['brut', 'net', 'exonere'],

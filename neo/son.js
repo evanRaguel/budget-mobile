@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  /* « Le son de ton argent ». Trois choses : la mer de l'accueil qui fait un bruit calculé sur ton compte, le morceau de ton
+  /* « Le son de ton argent ». Trois choses : le vent de l'accueil, calculé sur ton compte, le morceau de ton
    année joué au bord de l'eau, et de quoi faire sonner les autres écrans. Les sons viennent de moteur/son.js, l'eau de
    neo/onde.js. Rien ne sort sans que tu l'aies demandé : le son est coupé à chaque ouverture de la page. */
   const NEO = window.NEO,
@@ -36,7 +36,7 @@
   let besoinDe = null,
     besoinV = 0;
   function besoin() {
-    // un mois ordinaire : la moitié de cette somme d'avance, et la mer est d'huile
+    // un mois ordinaire : la moitié de cette somme d'avance, et l'air est calme
     const M = NEO.M;
     if (besoinDe !== M) {
       besoinDe = M;
@@ -52,7 +52,7 @@
   const force = (i) => {
     const T = NEO.T;
     return N().tension(quinze(T, i), besoin(), T.A[i]);
-  }; // la mer de ce jour-là, de 0 à 1
+  }; // le vent de ce jour-là, de 0 à 1
   const opsDe = (i) => {
     // les notes d'un jour, passé ou à venir
     const T = NEO.T;
@@ -140,7 +140,7 @@
   }; // « playback » : on l'entend même si le bouton silencieux du téléphone est mis
   const auFilm = () => performance.now() - D.film < 1500; // le film tourne : il dit chaque jour qu'il traverse
   const surMer = () =>
-    (NEO.phare && NEO.phare.actif()) ||
+    (NEO.bureau && NEO.bureau.actif()) ||
     (NEO.espace === 'maintenant' && !document.documentElement.classList.contains('n-fige') && scrollY < innerHeight * 0.8);
   function allumer() {
     if (D.on) return true;
@@ -195,7 +195,7 @@
     return A ? A.soleil(Date.now(), 16.25, -61.55).el < -5 : false;
   };
   function battre() {
-    // toutes les 180 ms : la vague d'après, le vent, la pluie, et la nuit les grenouilles
+    // toutes les 180 ms : la rafale d'après, le vent, la pluie, et la nuit les grenouilles
     if (!D.on || !NEO.T || D.ctx.state !== 'running') return;
     const T = NEO.T,
       t = D.ctx.currentTime,
@@ -294,12 +294,12 @@
       b.innerHTML = NEO.svg(D.on ? DESSIN.allume : DESSIN.coupe, 21);
     });
   }
-  function phraseMer(i) {
-    // en clair : pourquoi la mer fait ce bruit, avec les chiffres que la page donne partout
+  function phraseVent(i) {
+    // en clair : pourquoi le vent fait ce bruit, avec les chiffres que la page donne partout
     const T = NEO.T,
       b = B(),
       dit = maj(N().mot(force(i))) + ' : ';
-    if (T.A[i] < 0) return dit + "sous zéro, tu as la tête sous l'eau.";
+    if (T.A[i] < 0) return dit + 'sous zéro, tu es au sous-sol.';
     const m = creux(T, i),
       v = T.Bas[m],
       futur = m > T.auj;
@@ -334,7 +334,7 @@
     }
     z.innerHTML =
       '<p>' +
-      phraseMer(window.HORIZON && window.HORIZON.S.jour != null ? window.HORIZON.S.jour : NEO.T.auj) +
+      phraseVent(window.HORIZON && window.HORIZON.S.jour != null ? window.HORIZON.S.jour : NEO.T.auj) +
       '</p><button type="button" class="d-bt" data-act="morceau">Ton année en musique</button>';
     z.hidden = false;
     $('n-heros').classList.add('so-parle');
@@ -682,7 +682,7 @@
     f.hidden = false;
   }
 
-  /* ce qui s'écrit : le mois, le solde, l'état de la mer, et le nom des grosses gouttes */
+  /* ce qui s'écrit : le mois, le solde, la force du vent, et le nom des grosses gouttes */
   let dernier = '';
   function ecrire(k) {
     const j = S.J[k],
@@ -698,7 +698,7 @@
       m.dataset.t = t;
       m.textContent = maj(t);
     }
-    z.innerHTML = P(j.solde, {rond: 1}) + '<span>' + (j.solde < 0 ? "sous l'eau" : N().mot(S.X[k])) + '</span>';
+    z.innerHTML = P(j.solde, {rond: 1}) + '<span>' + (j.solde < 0 ? 'au sous-sol' : N().mot(S.X[k])) + '</span>';
     z.classList.toggle('neg', j.solde < 0);
     const q = $('so-part');
     q.setAttribute('aria-valuenow', k);
@@ -720,7 +720,7 @@
       const a = (performance.now() - x.n) / 1900,
         y = x.y - 34 * a;
       g.globalAlpha = Math.min(1, a * 9) * Math.min(1, (1 - a) * 3);
-      g.shadowColor = 'rgba(2,14,26,.95)';
+      g.shadowColor = 'rgba(6,5,15,.95)';
       g.shadowBlur = 8;
       g.font = FN;
       g.fillStyle = '#eaf6fb';
@@ -780,13 +780,13 @@
     g.globalAlpha = 1;
     g.font = '500 14px Instrument, sans-serif';
     g.textAlign = 'left';
-    g.fillStyle = vif ? '#fff' : '#a9c3d2';
+    g.fillStyle = vif ? '#fff' : '#c0bcd2';
     let libre = -1e9;
     const an = S.per.id === 'tout';
     if (R.mois.length > 1)
       R.mois.forEach((m) => {
         const px = X(m.t);
-        g.fillStyle = 'rgba(200,232,248,' + (vif ? 0.4 : 0.2) + ')';
+        g.fillStyle = 'rgba(228,224,244,' + (vif ? 0.4 : 0.2) + ')';
         g.fillRect(px, bas, 1, 5);
         const t = an
           ? m.mois.slice(5) === '01'
@@ -795,7 +795,7 @@
           : B()
               .MOIS[+m.mois.slice(5) - 1].slice(0, W > 640 ? 9 : 1)
               .toUpperCase();
-        g.fillStyle = vif ? '#fff' : '#a9c3d2';
+        g.fillStyle = vif ? '#fff' : '#c0bcd2';
         if (t && px > libre) {
           const c = W > 640 && !an ? t.toLowerCase() : t;
           g.fillText(c, px + 3, H - 4);
@@ -1022,9 +1022,9 @@
     ['harpe', "L'argent qui arrive", 'Une harpe qui monte.'],
     ['majeur', 'Un mois qui finit mieux', "L'accord est en majeur."],
     ['mineur', 'Un mois qui finit moins bien', "L'accord est en mineur."],
-    ['zero', 'Sous zéro', "Tu as la tête sous l'eau, tout devient sourd."],
-    ['calme', "Mer d'huile", "Même au plus bas des deux semaines qui suivent, il reste plus d'un demi-mois ordinaire."],
-    ['agitee', 'Mer agitée', 'Tu vas passer sous zéro dans les deux semaines.']
+    ['zero', 'Sous zéro', 'Tu descends au sous-sol, tout devient sourd.'],
+    ['calme', 'Air calme', "Même au plus bas des deux semaines qui suivent, il reste plus d'un demi-mois ordinaire."],
+    ['agitee', 'Grand vent', 'Tu vas passer sous zéro dans les deux semaines.']
   ];
   function ecouter(k) {
     arreter();
@@ -1292,17 +1292,17 @@
     /\b(ecoute[rz]?|entendre|joue[rz]?|chante[rz]?|musique|musical|melodie|chanson|partition|morceau|symphonie|concert|fais|fait|faire|moi|je|j|veux|voudrais|aimerais|peux|peut|tu|on|me|nous|lance[rz]?|mets|mettre|montre|donne|le|la|les|l|mon|ma|mes|de|du|d|des|en|pour|un|une|et|son|sons|bruit|argent|compte|comptes|budget|sous|finances|vie|annee|annees|mois|stp|svp|s il te plait|ce|cet|cette|ci|que|ca|donne|comment|sonne)\b/g;
   function lire(s) {
     if (
-      /^ (?:coupe|eteins|arrete|enleve|stoppe?|vire|baisse)(?: moi)? (?:le |la |ce |cette )?(?:son|bruit|mer|musique)(?: de la mer)? $|^ (?:silence|chut|mute|muet) $/.test(
+      /^ (?:coupe|eteins|arrete|enleve|stoppe?|vire|baisse)(?: moi)? (?:le |la |ce |cette )?(?:son|bruit|mer|vent|musique)(?: de la mer| du vent| de la ville)? $|^ (?:silence|chut|mute|muet) $/.test(
         s
       )
     )
       return {act: 'son-etat', data: {v: 'off'}, nom: 'Couper le son'};
     if (
-      /^ (?:mets|allume|active|remets|rallume|lance|je veux)(?: moi)? (?:le |du )?(?:son|bruit)(?: de la mer)? $|^ (?:fais moi |je veux )?(?:ecoute[rz]?|entendre)(?: moi)? (?:le (?:son|bruit) de )?la mer $/.test(
+      /^ (?:mets|allume|active|remets|rallume|lance|je veux)(?: moi)? (?:le |du )?(?:son|bruit|vent)(?: de la mer| du vent| de la ville)? $|^ (?:fais moi |je veux )?(?:ecoute[rz]?|entendre)(?: moi)? (?:(?:le (?:son|bruit) de )?la (?:mer|ville)|le vent) $/.test(
         s
       )
     )
-      return {act: 'son-etat', data: {v: 'on'}, nom: 'La mer de ton compte'};
+      return {act: 'son-etat', data: {v: 'on'}, nom: 'Le vent de ton compte'};
     const v = VERBE.test(s),
       m = MUSIQUE.test(s) || / (?:son|bruit) (?:de|d) (?:mon|ma|mes|l|ce|cette) /.test(s);
     if (!v && !m) return null;
@@ -1351,7 +1351,7 @@
     etat: S,
     prise: D,
     force,
-    phraseMer,
+    phraseVent,
     jours,
     accords,
     periodes,

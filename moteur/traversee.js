@@ -1,14 +1,14 @@
 'use strict';
-/* La traversée : tes 96 prochains mois, joués une décision à la fois.
+/* La ligne 2034 : tes 96 prochains mois, joués une décision à la fois.
    Chaque route est calculée par le moteur des Futurs parallèles (NEO.futurs.calcul), jamais ici : l'arrivée est donc le même chiffre partout.
    Les décisions viennent de tes données : tes enveloppes, les pistes de ton agent, ton logement, ton embauche.
-   Les vagues sont tes vrais mois passés : ce que chacun t'a coûté de plus, ou de moins, que la moyenne de ses douze mois.
+   Les bosses de la ligne sont tes vrais mois passés : ce que chacun t'a coûté de plus, ou de moins, que la moyenne de ses douze mois.
    Sur douze mois elles s'annulent toujours : elles changent le moment, jamais le total. */
 (function () {
   const NEO = window.NEO,
     B = () => window.BUDGET,
     bor = (v, a, b) => Math.max(a, Math.min(b, v));
-  // un hasard qui se rejoue : la même partie redonne la même mer
+  // un hasard qui se rejoue : la même partie redonne la même ligne
   const hasard = (g) => () => {
     g = (g + 0x6d2b79f5) | 0;
     let t = Math.imul(g ^ (g >>> 15), 1 | g);
@@ -16,12 +16,12 @@
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   const MERS = [
-    {id: 'calme', nom: "Mer d'huile", dit: 'Aucune vague : la prévision, telle quelle.'},
-    {id: 'vraie', nom: 'Ta vraie mer', dit: 'Tes vrais bons et mauvais mois reviennent.'},
-    {id: 'tempete', nom: 'Gros temps', dit: 'Tes vrais mois, et trois mois sans paye après ton embauche.'}
+    {id: 'calme', nom: 'Trafic fluide', dit: 'Aucune bosse : la prévision, telle quelle.'},
+    {id: 'vraie', nom: 'Ton vrai trafic', dit: 'Tes vrais bons et mauvais mois reviennent.'},
+    {id: 'tempete', nom: 'Trafic perturbé', dit: 'Tes vrais mois, et trois mois sans paye après ton embauche.'}
   ];
 
-  /* ---------- 1. tes vrais mois, pour faire les vagues ---------- */
+  /* ---------- 1. tes vrais mois, pour faire les bosses de la ligne ---------- */
   const variable = (o) => (o.k === 'depense' || o.k === 'rembachat') && B().groupOf(o.cat).nom !== 'Charges fixes';
   function passe(M) {
     const b = B(),
@@ -115,7 +115,7 @@
       const p = x.p,
         ok = g() < p.cert,
         regle = (S, P) => {
-          // avant de choisir, la mer montre ce que ça donnerait si ça marchait ; après, ce qui s'est vraiment passé
+          // avant de choisir, la voie montre ce que ça donnerait si ça marchait ; après, ce qui s'est vraiment passé
           if (!ok && P.espoir !== 'piste-' + p.id) return;
           if (p.mois > 0) ajoute(S, {du: x.m, au: x.au, v: p.mois, de: p.groupe === 'rh' ? 'paye' : 'piste', nom: p.nom});
           if (p.unique) ajoute(S, {du: x.m, au: x.m, v: p.unique, de: 'piste', nom: p.nom});
@@ -165,7 +165,7 @@
         })),
         agent: (P, C) => meilleureDate(P, C, dates, d0)
       });
-    // d. la voiture : personne ne sait quand elle lâchera, la mer choisit
+    // d. la voiture : personne ne sait quand elle lâchera, le hasard choisit
     const voit = M.D.modele && M.D.modele.voiture ? M.D.modele.voiture : B().PERSO && B().PERSO.voiture;
     if (voit || M.ops.some((o) => o.cat === 'Entretien voiture')) {
       const i = 13 + Math.floor(g() * 24);
@@ -263,7 +263,7 @@
         agent: (P, C) => C.pause || '0'
       });
     }
-    // le gros temps : trois mois sans paye, quelque part après l'embauche, pour les deux bateaux
+    // le trafic perturbé : trois mois sans paye, quelque part après l'embauche, pour les deux trains
     let orage = null;
     const tire = g();
     if (mer === 'tempete' && h) {
@@ -326,16 +326,21 @@
     if (P.orage) ajoute(S, {du: P.orage.du, au: P.orage.au, v: -(S.embauche || B().simDefaut(P.M).embauche), de: 'orage'});
     return S;
   }
-  // une route : les fins de mois du moteur, et les mêmes avec les vagues
+  // le point le plus bas d'une suite de fins de mois, et combien sont sous zéro
+  const creux = (L) => {
+    let bas = 0;
+    L.forEach((v, i) => {
+      if (v < L[bas]) bas = i;
+    });
+    return {bas, v: L[bas], sous: L.filter((v) => v < 0).length};
+  };
+  // une route : les fins de mois du moteur, et les mêmes avec les bosses ; `plat` : sans elles, le point bas que montre l'espace Futur
   function route(P, C) {
     const S = reglages(P, C),
       k = NEO.futurs.calcul({S}),
-      D = k.V.map((v, i) => B().r2(v + P.vagues[i]));
-    let bas = 0;
-    D.forEach((v, i) => {
-      if (v < D[bas]) bas = i;
-    });
-    return {S, V: k.V, D, T: k.T, fin: k.V[P.N - 1], sous: D.filter((v) => v < 0).length, bas};
+      D = k.V.map((v, i) => B().r2(v + P.vagues[i])),
+      c = creux(D);
+    return {S, V: k.V, D, T: k.T, fin: k.V[P.N - 1], sous: c.sous, bas: c.bas, plat: creux(k.V)};
   }
   // l'argent au moment t (0 : aujourd'hui ; i + 1 : la fin du mois i)
   const argent = (P, r, t) => {
@@ -346,7 +351,7 @@
   // la part d'argent d'un plaisir : arrondie à la centaine, jamais plus que ce que tu as
   const part = (P, r, i, pc) => Math.max(0, Math.floor((Math.max(0, argent(P, r, i)) * pc) / 100 / 100) * 100);
 
-  /* ---------- 4. le bateau de ton agent ---------- */
+  /* ---------- 4. le train de ton agent ---------- */
   function meilleureDate(P, C, dates, d0) {
     // il s'installe au premier mois après lequel son compte ne repasse plus sous zéro, essayé mois par mois
     const T = P.mois,
@@ -405,7 +410,7 @@
       S0 = b.simDefaut(M),
       L = [],
       rang2 = (m) => P.mois.indexOf(m);
-    // tes vraies vagues, les plus fortes seulement
+    // tes vraies bosses, les plus fortes seulement
     P.mvt.forEach((x, i) => {
       if (x && Math.abs(x.d) >= 120) L.push({i, t: 'vague', v: x.d, m: x.m, op: x.op, poids: Math.abs(x.d) / 100});
     });
@@ -416,7 +421,7 @@
         if (v >= p && haut < p) L.push({i, t: 'palier', v: p, poids: 6});
       });
       haut = Math.max(haut, v);
-      // le récif : le mois où tu le touches, celui où tu t'en sors
+      // sous terre : le mois où tu y passes, celui où tu en ressors
       const av = i ? r.D[i - 1] : M.solde;
       if (v < 0 && av >= 0) L.push({i, t: 'recif', v, poids: 9});
       if (v >= 0 && av < 0) L.push({i, t: 'sorti', v, poids: 7});
@@ -431,7 +436,7 @@
       const i = z < P.mois[0] ? 0 : rang2(z);
       if (i >= 0) L.push({i, t: 'dette', nom: d.nom, v: b.n(d.reste), poids: 8});
     });
-    // chaque changement de paye : la paye seule, sans l'achat, la pause ou le gros temps que le moteur range dans la même case
+    // chaque changement de paye : la paye seule, sans l'achat, la pause ou le trafic perturbé que le moteur range dans la même case
     const autres = (r.S.plus || []).filter((x) => x.de !== 'paye'),
       paye = r.T.S.map((v, i) => b.r2(v - b.sum(autres, (x) => (P.mois[i] >= x.du && P.mois[i] <= (x.au || '9999-12') ? x.v : 0))));
     paye.forEach((v, i) => {
