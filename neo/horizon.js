@@ -1521,9 +1521,9 @@
       // en une ligne sur un téléphone ; des promesses plus grosses que le solde n'en font pas partie
       const dont = F.tot > M.solde ? '' : 'dont ',
         A = M.audit,
-        // jamais « en banque » : tant qu'un paiement par carte n'est pas débité, ton appli affiche un autre chiffre. Sur un grand écran, je le montre à côté
+        // jamais « en banque » : tant qu'un paiement par carte n'est pas débité, ta banque dit un autre chiffre. Sur un grand écran, je le montre à côté
         tuAs = (M.solde < 0 ? 'Tu es à ' : 'Tu as ') + p(M.solde),
-        appli = S.L >= 1200 && A && A.explique && Math.abs(A.banque - M.solde) > 0.004 ? ' (ta banque affiche ' + p(A.banque) + ')' : '';
+        appli = S.L >= 1200 && A && A.explique && Math.abs(A.banque - M.solde) > 0.004 ? ' (' + b.banqueDit(M, p) + ')' : '';
       s2 = M.vieux
         ? M.payPerdue
           ? 'Donne ton solde : tout repart juste'
@@ -1540,7 +1540,7 @@
     } else if (!E.futur) {
       etiq = b.fjj(d) + ' ' + d.slice(0, 4);
       v = E.solde;
-      sous = 'sur ton compte ce soir-là' + (E.ville ? ', ' + b.esc(aVille(E.ville)) : '');
+      sous = (v < 0 ? 'sous zéro ce soir-là' : 'ce que tu avais ce soir-là') + (E.ville ? ', ' + b.esc(aVille(E.ville)) : '');
       s2 = (E.jour ? p(E.jour) + ' sortis ce jour-là · ' : "Rien n'est sorti ce jour-là · ") + p(E.depMois) + ' depuis le 1er';
     } else {
       etiq = b.fjj(d) + ' ' + d.slice(0, 4);

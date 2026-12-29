@@ -934,7 +934,9 @@
   // rend {c: la question lue}, avec `relu` quand la phrase a été ramenée à une autre, et `autre` : ce que les règles avaient lu, elles
   function decider(q, c0, prec, o) {
     const garde = {c: c0},
-      vide = renvoyee(c0);
+      vide = renvoyee(c0),
+      // « combien j'aurai à la Saint-Machin ? » : un jour que je ne sais pas lire. Je propose un autre jour, je ne réponds pas à sa place
+      perdu = (id) => !c0 && MODES[id].includes('solde') && C.jourPerdu(C.norm(q || ''));
     if (!q || !modele || !M() || !NEO.T || tranchee(q, c0)) return garde;
     // la phrase entière, puis chacun de ses morceaux qui demande quelque chose
     const lue = (t, c, part) => {
@@ -992,7 +994,8 @@
       if (!r || (dit && !MODES[y.id].includes(r.m || 'depense')) || vu.has(plat(t)) || vu.has(sens(r))) continue;
       vu.add(plat(t)).add(sens(r));
       R.push({id: y.id, p: y.p, t, c: r});
-      if (dit && y === L[0] && y.p >= SEUL) return {c: Object.assign(r, {q}), relu: t, autre: c && accord > PROPOSE ? c : null};
+      if (dit && y === L[0] && y.p >= SEUL && !perdu(y.id))
+        return {c: Object.assign(r, {q}), relu: t, autre: c && accord > PROPOSE ? c : null};
     }
     if (c0 && (o || {}).enCours) return garde; // pendant que tu écris, rien ne s'interpose
     // ce que les règles avaient lu reste proposé, s'il a une petite chance
@@ -1007,7 +1010,7 @@
     if (!R.length && c && !vide && ici === tout) R.push({id: '', p: accord, t: nu(C.nommer(c)), c});
     if (!R.length) return (o || {}).enCours ? garde : {c: null};
     // une seule idée, et elle tient debout : la réponse, avec la question telle que je l'ai comprise
-    if (R.length === 1 && R[0].id && R[0].p >= SEULE) return {c: Object.assign(R[0].c, {q}), relu: R[0].t};
+    if (R.length === 1 && R[0].id && R[0].p >= SEULE && !perdu(R[0].id)) return {c: Object.assign(R[0].c, {q}), relu: R[0].t};
     return {c: {m: 'choix', q, s0: x.s0, L: R.slice(0, 3), ents: [], per: [], mots: [], ignores: []}};
   }
 

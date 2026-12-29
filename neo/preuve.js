@@ -127,26 +127,27 @@
       source: "Tes prélèvements qui reviennent chaque mois, et les échéances que tu m'as données."
     };
   };
-  // ta banque affiche-t-elle un autre chiffre que ce que tu as vraiment ?
+  // ta banque dit-elle un autre chiffre que ce que tu as vraiment ?
   const autre = () => {
     const M = NEO.M,
       A = M.audit;
     return !!(A && A.explique && Math.abs(A.banque - M.solde) > 0.004);
   };
-  // le solde de ton appli, puis ce qu'elle n'a pas encore retiré : les deux chiffres que tu peux comparer toi-même
+  // le solde de ta banque, puis ce qu'elle n'a pas encore retiré : les deux chiffres que tu peux comparer toi-même
   const dOu = (M) => {
     if (!autre()) return "aujourd'hui";
     const A = M.audit,
       d = B().r2(A.banque - M.solde);
-    return d > 0 ? P(A.banque) + ' à ta banque, moins ' + P(d) + ' pas encore débités' : 'ta banque affiche ' + P(A.banque);
+    return d > 0 ? P(A.banque) + " d'après ta banque, moins " + P(d) + ' pas encore débités' : B().banqueDit(M, P);
   };
+  const ceQue = (M) => (M.vieux ? 'Ce que tu avais' : 'Ce que tu as');
   F.solde = () => {
     const M = NEO.M,
       b = B(),
       A = M.audit;
     if (!A || !A.explique)
       return {
-        nom: 'Sur ton compte',
+        nom: ceQue(M),
         v: M.solde,
         op: '+',
         sur: LU,
@@ -159,8 +160,8 @@
         ].concat(M.provisoire ? [{nom: 'Dépenses que tu as saisies', v: -M.provisoire, sous: 'pas encore vues par la banque'}] : []),
         source: "Ta banque ne m'a pas encore permis de tout recalculer."
       };
-    // des paiements pas encore débités : je pars du chiffre que ton appli affiche, le calcul depuis ton relevé vient après
-    return autre() ? Object.assign(F.banque(), {plus: ['Refaire le calcul depuis ton relevé', F.releve]}) : F.releve();
+    // des paiements pas encore débités : je pars du chiffre de ta banque, le calcul depuis son export vient après
+    return autre() ? Object.assign(F.banque(), {plus: ["Refaire le calcul depuis l'export de ta banque", F.releve]}) : F.releve();
   };
   F.releve = () => {
     const M = NEO.M,
@@ -168,12 +169,12 @@
       A = M.audit,
       L = M.ops.filter((o) => o.mois > A.baseMois);
     return {
-      nom: 'Sur ton compte',
+      nom: ceQue(M),
       v: M.solde,
       op: '+',
       sur: CALC,
       L: [
-        {nom: 'Fin ' + mois(A.baseMois), v: A.base, sous: 'solde écrit sur ton relevé'},
+        {nom: 'Fin ' + mois(A.baseMois), v: A.base, sous: 'export de ta banque'},
         {
           nom: nbo(L.length) + ' depuis',
           v: b.r2(b.sum(L, (o) => o.montant)),
@@ -182,8 +183,7 @@
         }
       ],
       source:
-        'Ta banque affiche ' +
-        P(A.banque) +
+        maj(b.banqueDit(M, P)) +
         ' au ' +
         date(A.date) +
         '.' +
@@ -198,7 +198,7 @@
       d = b.r2(M.solde - A.banque),
       t = b.r2(b.sum(L, (x) => b.n(x.montant))),
       prov = b.r2(-(M.provisoire || 0));
-    const R = [{nom: 'Solde affiché par ta banque', v: A.banque, sous: 'le ' + date(A.date)}].concat(
+    const R = [{nom: 'Solde donné par ta banque', v: A.banque, sous: 'le ' + date(A.date)}].concat(
       L.map((x) => ({nom: net(x.libelle), v: b.n(x.montant), sous: date(x.date) + ', pas encore débité'}))
     );
     if (Math.abs(prov) > 0.004) R.push({nom: 'Dépenses que tu as dites', v: prov, sous: 'en attente de la banque'});
@@ -210,7 +210,9 @@
       op: '+',
       sur: CALC,
       L: R,
-      source: 'Ta banque met 1 à 3 jours à débiter un paiement par carte. Moi je le compte tout de suite.'
+      source:
+        'Ta banque met 1 à 3 jours à débiter un paiement par carte. Moi je le compte tout de suite.' +
+        (/^ton appli/.test(b.banqueDit(M)) ? '' : ' Ton appli peut en avoir déjà retiré une partie.')
     };
   };
   // n'importe quel jour, passé ou futur
@@ -224,11 +226,13 @@
     if (i < T.auj) {
       const p = b.prevM(m),
         i0 = T.idx(m + '-01'),
-        L = [];
+        L = [],
+        clos = (x) => (M.D.historique || []).some((h) => h.mois === x && h.solde_fin != null), // ta banque a donné ce mois en entier
+        bq = b.banqueLe(M, d);
       for (let k = i0; k <= i; k++) (T.ops[k] || []).forEach((o) => L.push(o));
       const s = b.r2(b.sum(L, (o) => o.montant));
       return {
-        nom: 'Sur ton compte le ' + date(d) + ' ' + d.slice(0, 4) + ' au soir',
+        nom: 'Ce que tu avais le ' + date(d) + ' ' + d.slice(0, 4) + ' au soir',
         v: T.A[i],
         op: '+',
         sur: CALC,
@@ -236,7 +240,7 @@
           {
             nom: p < M.months[0] ? 'Au départ de tes relevés' : 'Fin ' + mois(p),
             v: b.r2(T.A[i] - s) === b.r2(i0 > 0 ? T.A[i0 - 1] : T.A[i] - s) ? b.r2(T.A[i] - s) : T.A[i0 - 1],
-            sous: 'solde écrit sur ton relevé'
+            sous: p < M.months[0] || clos(p) ? 'export de ta banque' : 'refait depuis tes opérations'
           },
           {
             nom: L.length ? nbo(L.length) + ' du 1er au ' + +d.slice(8) : 'Aucune opération',
@@ -245,7 +249,12 @@
             f: L.length ? () => parPoste(L, nbo(L.length) + ' en ' + mois(m)) : null
           }
         ],
-        source: 'Ton relevé de banque ' + B().deM(m) + ". Chaque achat est compté le jour où tu l'as fait."
+        source:
+          (clos(m) ? "L'export de ta banque pour " + mois(m) : 'Les alertes de ta banque, et ce que tu notes') +
+          ". Chaque achat est compté le jour où tu l'as fait." +
+          (bq && Math.abs(bq.v - T.A[i]) > 0.004
+            ? ' ' + maj(bq.dit) + ' ' + P(bq.v) + ' : une carte est débitée un à trois jours après.'
+            : '')
       };
     }
     const O = [],
@@ -255,7 +264,7 @@
       vO = b.r2(-b.sum(O, (o) => o.montant)),
       vie = b.r2(T.A[i] - M.solde - vS - vO),
       nj = i - T.auj,
-      L = [{nom: "Sur ton compte aujourd'hui", v: M.solde, f: F.solde}];
+      L = [{nom: M.vieux ? 'Ce que tu avais le ' + date(M.vuLe) : "Ce que tu as aujourd'hui", v: M.solde, f: F.solde}];
     if (S.length)
       L.push({
         nom: b.plural(S.length, 'paye'),

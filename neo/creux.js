@@ -140,7 +140,7 @@
           '</div>'
         : "<p>Aucune piste ouverte ne rapporte chaque mois : la somme est à prendre sur tes dépenses, ou sur une rentrée d'argent.</p>") +
       '<h3>Ce qui creuse</h3><div class="n-liste">' +
-      NEO.ligne('Sur ton compte fin ' + b.MOISL[+NEO.M.cur.slice(5, 7) - 1], P0(t.base)) +
+      NEO.ligne('Ce que tu aurais fin ' + b.MOISL[+NEO.M.cur.slice(5, 7) - 1], P0(t.base)) +
       NEO.ligne('Tes payes', P0(t.s, {signe: 1}), {sous: b.plural(t.n, 'mois', 'mois')}) +
       NEO.ligne('Charges, loyer et dettes', P0(-t.o)) +
       NEO.ligne('Vie de tous les jours', P0(-t.v)) +

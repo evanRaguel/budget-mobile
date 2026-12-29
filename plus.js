@@ -395,7 +395,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
           "</b> de dépenses que tu as saisies sur la page et que la banque n'a pas encore passées.</p>";
       if (M.soldeBanque != null && M.soldeBanque !== M.solde)
         h +=
-          '<p>La banque affiche ' +
+          '<p>Ta banque donne ' +
           B.eur(M.soldeBanque) +
           ' : la différence (' +
           B.eur(M.soldeBanque - M.solde) +
@@ -3392,7 +3392,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       B.row(
         "Ton argent net aujourd'hui",
         B.eur0(net),
-        'compte (' +
+        'ce que tu as (' +
           B.eur0(M.solde) +
           ') moins tes dettes (' +
           B.eur0(M.dettes.reste) +

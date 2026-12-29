@@ -546,7 +546,8 @@
           E.date.slice(0, 4) +
           ', tu avais ' +
           b.eur(E.solde) +
-          ' sur ton compte. ' +
+          b.ceSoirLa(M, E.date, E.solde) +
+          ' ' +
           (M.vieux ? 'Le ' + b.fj(M.vuLe) + ', ' : 'Ce soir, ') +
           b.eur(M.solde) +
           '.',

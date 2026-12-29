@@ -462,6 +462,55 @@
         return ' ' + (x === 'milieu' ? 'mi' : x) + ' ' + NMOIS[+k.slice(5) - 1] + ' ' + k.slice(0, 4);
       }
     );
+    // « du 1er janvier à aujourd'hui », « entre novembre et maintenant » : depuis ce jour-là, pas l'un en face de l'autre
+    if (!/ (?:compar\w*|differences?|ecarts?) /.test(s))
+      s = s.replace(
+        new RegExp(
+          ' (?:du|de|d|depuis|entre) ((?:le |l )?(?:debut (?:du |de |d )(?:l )?(?:mois|annee)|(?:debut |mi |fin )?' +
+            RM +
+            '(?: 20\\d\\d)?|(?:1er|\\d{1,2}) ' +
+            RM +
+            '(?: 20\\d\\d)?|(?:annee )?20\\d\\d)) (?:a|au|jusqu a|et) (?:aujourd hui|maintenant|ce jour|present)(?= )',
+          'g'
+        ),
+        ' depuis $1'
+      );
+    // « l'année 2025 », « au début de l'année dernière », « à la fin de l'année 2028 » : une seule date, jamais une année en face d'une autre
+    const an0 = +cur.slice(0, 4),
+      jour0 = auj.slice(5),
+      eu = !fut && / (?:avais|avait|restait|etait|ai|a) /.test(s),
+      borne = (t) => / (?:depuis|avant|apres|ici|jusqu|partir)(?: (?:a|au|de|du|d|la|le|l))*$/.test(t);
+    s = s.replace(
+      new RegExp(' (' + NMOIS.join('|') + '|noel|ete|hiver|printemps|automne|rentree) (?:de |d )?(?:l )?annee (20[2-3]\\d)(?= )', 'g'),
+      ' $1 $2'
+    );
+    s = s.replace(
+      / (debut|milieu|mi|fin) (?:de |d )?(?:l |cette )?(?:annee|an)(?: (?:de )?(20[2-3]\d)| (derniere?|passee?|precedente|d avant|prochaine?|qui vient|suivante?))?(?= )/g,
+      (m, x, y, z, off, t) => {
+        const bout = x === 'milieu' ? 'mi' : x;
+        if (y || z) return ' ' + bout + ' ' + (y || an0 + (/^(?:prochain|qui|suivant)/.test(z) ? 1 : -1));
+        if (borne(t.slice(0, off))) return m; // « depuis le début de l'année », « avant la fin de l'année » : leurs règles, plus bas
+        // celui qui vient, ou le dernier passé, selon le temps de la phrase
+        const k =
+          bout === 'debut'
+            ? +(fut && jour0 > '03-31')
+            : bout === 'mi'
+              ? +(fut && jour0 > '07-31') - (eu && jour0 < '06-01')
+              : -(eu && jour0 < '10-01');
+        return ' ' + bout + ' ' + (an0 + k);
+      }
+    );
+    s = s.replace(
+      / (?:(de|sur|pendant|durant|en|pour|dans) )?(?:toute )?(?:l |cette )?annee (20[2-3]\d)(?= )/g,
+      (m, x, y) => (x ? ' en ' : ' ') + y
+    );
+    // « au milieu du mois », « j'ai dépensé combien au début du mois ? » : ces jours-là, pas tout le mois
+    s = s.replace(/ (debut|milieu|mi) du mois(?= )(?! (?:a|au|jusqu) )/g, (m, x, off, t) => {
+      if (borne(t.slice(0, off))) return m;
+      const d = +auj.slice(8),
+        k = x === 'debut' ? (fut && d > 10 ? b.nextM(cur) : cur) : fut && d > 20 ? b.nextM(cur) : eu && d < 11 ? b.prevM(cur) : cur;
+      return ' ' + (x === 'milieu' ? 'mi' : x) + ' ' + NMOIS[+k.slice(5) - 1] + ' ' + k.slice(0, 4);
+    });
     // « en octobre, novembre et décembre » : trois mois qui se suivent
     s = s.replace(
       new RegExp(
@@ -720,7 +769,11 @@
       }
       const z = seul(periodes(t, M, venir)),
         p = z && z.P.length === 1 ? z.P[0] : null;
-      if (p && !p.tout && !p.glisse) return {a: p.a, b: p.b, nom: sansEn(p.nom), fin, mois: !!p.mois};
+      if (p && !p.tout && !p.glisse) {
+        // « jusqu'à début 2028 », « depuis Pâques » : un jour, pas la période qui l'entoure
+        const un = /^(?:début \d{4}|à Pâques) /.test(p.nom) && p.point;
+        return {a: un || p.a, b: un || p.b, nom: sansEn(p.nom).replace(/ \([^)]*\)$/, ''), fin, mois: !!p.mois && !un};
+      }
       return r ? {a: r.le.a, b: r.le.b, nom: sansEn(r.le.nom), fin} : null;
     };
     // le plus long début de phrase qui soit une date
@@ -1094,7 +1147,7 @@
         }
       ],
       [
-        new RegExp(' (?:depuis|a partir de) (?:le debut de |debut |l annee )?' + RY + ' '),
+        new RegExp(' (?:depuis|a partir de) (?:(?:le )?(?:tout )?debut (?:de )?|l annee )?' + RY + ' '),
         (m) => Object.assign(mPm(m[1] + '-01', cur, 'depuis janvier ' + m[1]), {glisse: true})
       ],
       [
@@ -1225,7 +1278,7 @@
         new RegExp(' (?:le |la |du |de la |au |a la )?(jour|matin|midi|soir|veille|reveillon) de noel(?: ' + RY + ')? '),
         (m) => {
           const j = /^(?:veille|reveillon)$/.test(m[1]) ? '-12-24' : '-12-25',
-            y = m[2] || (cur.slice(0, 4) + j <= auj || fut ? cur.slice(0, 4) : +cur.slice(0, 4) - 1);
+            y = m[2] || an0 + (fut ? +(an0 + j < auj) : -(an0 + j > auj));
           return mJour(y + j);
         }
       ],
@@ -1260,9 +1313,10 @@
         }
       ],
       [
-        new RegExp(' (?:a |pour |au )?noel(?: ' + RY + ')? '),
+        new RegExp(' (?:a |pour |au )?noel(?: ' + RY + '| (prochain))? '),
         (m) => {
-          let y = m[1] || (auj.slice(5) >= '12-15' ? cur.slice(0, 4) : +cur.slice(0, 4) - (fut ? 0 : 1));
+          // passé le 25, le Noël qui vient est celui de l'année prochaine
+          const y = m[1] || (m[2] || fut ? an0 + +(jour0 > '12-25') : an0 - +(jour0 < '12-15'));
           return mPl(y + '-12-15', y + '-12-31', 'à Noël ' + y + ' (du 15 au 31 décembre)');
         }
       ],
@@ -1280,7 +1334,8 @@
           }[m[1]];
           let y = +(m[2] || cur.slice(0, 4));
           if (!m[2] && m[3] === 'prochain') y += y + '-' + S[0] > cur ? 0 : 1;
-          else if (!m[2] && !fut && y + '-' + S[0] > cur) y--;
+          else if (!m[2] && !fut && (m[3] ? y + '-' + S[1] >= cur : y + '-' + S[0] > cur))
+            y--; // « l'hiver dernier », dit en janvier ou en février : pas celui-ci
           else if (!m[2] && fut && y + '-' + S[1] < cur) y++; // « cet été », dit en décembre pour plus tard
           // « mes prélèvements cet été », dit en juin : celui qui vient, il est plus près que l'autre
           if (
@@ -1336,7 +1391,100 @@
           });
         }
       ],
-      [new RegExp(' (?:a la )?fin (?:de |d )?' + RY + ' '), (m) => mJour(m[1] + '-12-31', 'fin ' + m[1])],
+      [new RegExp(' (?:(?:a )?la )?fin (?:de |d )?' + RY + ' '), (m) => mJour(m[1] + '-12-31', 'fin ' + m[1])],
+      // « au premier trimestre », « au dernier semestre 2025 » : trois ou six mois, et je dis lesquels
+      [
+        new RegExp(
+          ' (?:(?:au|le|du|sur le|pendant le|dans le|en) )?(?:(1 ?er|premier|2 ?e(?:me)?|deuxieme|second|3 ?e(?:me)?|troisieme|4 ?e(?:me)?|quatrieme|dernier|prochain|ce) (trimestre|semestre)|(trimestre|semestre) (dernier|passe|precedent|d avant|prochain|qui vient|en cours))(?: (?:de )?' +
+            RY +
+            ')? '
+        ),
+        (m) => {
+          const w = m[1] || m[4],
+            L = (m[2] || m[3]) === 'trimestre' ? 3 : 6,
+            nb = 12 / L,
+            k0 = Math.floor((+cur.slice(5) - 1) / L),
+            rang = /^\d/.test(w) ? +w[0] - 1 : {premier: 0, deuxieme: 1, second: 1, troisieme: 2, quatrieme: 3}[w];
+          let y = +(m[5] || an0),
+            // « le dernier trimestre » : celui qui se termine ce mois-ci, sinon celui d'avant
+            k =
+              rang != null
+                ? rang
+                : w === 'dernier' && m[1]
+                  ? m[5]
+                    ? nb - 1
+                    : k0 - +(+cur.slice(5) % L !== 0)
+                  : k0 + (/^(?:prochain|qui vient)$/.test(w) ? 1 : /^(?:ce|en cours)$/.test(w) ? 0 : -1);
+          if (k >= nb && rang != null) return null;
+          if (rang != null && !m[5]) y += fut && k < k0 ? 1 : !fut && k > k0 ? -1 : 0;
+          if (k < 0) y -= 1;
+          if (k >= nb) y += 1;
+          k = (k + nb) % nb;
+          const x = y + '-' + p2(k * L + 1),
+            z = y + '-' + p2(k * L + L);
+          return mPm(
+            x,
+            z,
+            'au ' +
+              ['1er', '2e', '3e', '4e'][k] +
+              ' ' +
+              (m[2] || m[3]) +
+              ' ' +
+              y +
+              ' (' +
+              b.deMois(x) +
+              ' à ' +
+              b.MOISL[+z.slice(5) - 1] +
+              ')'
+          );
+        }
+      ],
+      // les autres fêtes : celle de l'année dite, sinon la dernière passée, ou celle qui vient
+      [
+        new RegExp(
+          ' (?:(?:a|au|pour|le jour de|le week end de) )?(?:la )?(paques|toussaint|(?:saint|st) valentin|halloween|pentecote|ascension)(?: ' +
+            RY +
+            '| (derniere?|passee?|prochaine?))? '
+        ),
+        (m) => {
+          if (/ (?:vacances?|conges?|soldes?) (?:de |d )?$/.test(s.slice(0, m.index + 1))) return null;
+          const w = m[1].slice(0, 3),
+            le1 = (y) =>
+              w === 'paq'
+                ? b.paques(y)
+                : w === 'pen'
+                  ? b.addDays(b.paques(y), 49)
+                  : w === 'asc'
+                    ? b.addDays(b.paques(y), 39)
+                    : y + {tou: '-11-01', hal: '-10-31'}[w] || y + '-02-14',
+            apres = m[3] ? /^p\w*n/.test(m[3]) : fut;
+          let y = +(m[2] || an0);
+          if (!m[2] && apres && le1(y) < auj) y++;
+          if (!m[2] && !apres && le1(y) > auj) y--;
+          const d = le1(y),
+            n =
+              {paq: 'à Pâques', pen: 'à la Pentecôte', asc: "à l'Ascension", tou: 'à la Toussaint', hal: 'à Halloween'}[w] ||
+              'à la Saint-Valentin';
+          return w === 'paq'
+            ? mPl(
+                b.addDays(d, -2),
+                b.addDays(d, 1),
+                n + ' ' + y + ' (du ' + b.fj(b.addDays(d, -2)) + ' au ' + b.fj(b.addDays(d, 1)) + ')',
+                {
+                  point: d
+                }
+              )
+            : mJour(d, n + ' (' + b.fj(d) + ' ' + y + ')');
+        }
+      ],
+      // « début 2026 », « mi-2026 » : un jour pour un solde, quelques mois pour des dépenses, et je dis lesquels
+      [
+        new RegExp(' (?:(?:au|en|a la|la|le) )?(?:tout )?(debut|mi) (?:de |d )?' + RY + ' '),
+        (m) =>
+          m[1] === 'debut'
+            ? Object.assign(mPm(m[2] + '-01', m[2] + '-03', 'début ' + m[2] + ' (de janvier à mars)'), {point: m[2] + '-01-01'})
+            : Object.assign(mPm(m[2] + '-06', m[2] + '-07', 'mi-' + m[2] + ' (juin et juillet)'), {point: m[2] + '-06-30'})
+      ],
       [
         new RegExp(
           ' (?:en |de |d |du mois de |au mois de |pour |le mois de |mois de |du mois d |au mois d )?' +
@@ -4635,6 +4783,21 @@
   const POURRAI = /^ (?:et |alors |mais )?quand (?:est ce que |c est que )?(?:je|j) (?:pourrai|pourrais|vais pouvoir) /;
   const DEMAIN_DIT =
     / quand (?:est ce que |c est que |que )?(?:(?:je|j|on|il|elle|ca|ce|c) |(?:mon|ma|mes|le|la|les|l) \w+ )(?:ne |m |me |y |n )?(?:\w+(?:rai|ras|ra|rons|ront)|vais|va|vont) /;
+  // « combien j'avais ? », « combien j'aurai à … ? », sans un jour que je sache lire : surtout pas ton solde d'aujourd'hui.
+  // Sauf « ce soir », « une fois tout payé », ou rien du tout (« combien il me restera ? ») : là, c'est bien lui.
+  const DECOR =
+      / (?:sur|dans) (?:le|la|l|mon|ma|mes) (?:compte|banque|poche|appli)\w*(?: bancaire| courant)?(?= )| (?:au (?:final|total|bout)|a la (?:fin|banque)|en (?:tout|banque))(?= )/g,
+    TOUT_PAYE =
+      / (?:(?:une )?fois|quand j aurai|apres avoir) (?:\w+ ){0,3}?(?:payer?s?|payees?|regler?|reglees?)(?= )| apres (?:les |mes |toutes (?:les |mes ))?(?:charges|factures|prelevements|paiements)(?= )/,
+    CE_SOIR = / (?:ce soir|ce midi|ce matin|cette nuit|cet aprem|cet apres midi|tout a l heure|aujourd hui|maintenant)(?= )/;
+  function jourPerdu(s) {
+    if (TOUT_PAYE.test(s) || CE_SOIR.test(s)) return false;
+    if (/ (?:avais|avait|restait|etait) /.test(s)) return true;
+    return (
+      / (?:aurai|aura|restera) /.test(s) &&
+      / (?:a|au|aux|en|le|la|les|l|pour|pendant|vers|lors|avant|apres|depuis|ici|debut|fin|mi|dans|quand) \w/.test(s.replace(DECOR, ' '))
+    );
+  }
   function comprendre1(q, prec, o) {
     const s1 = norm(q);
     if (!prec && POURRAI.test(s1)) {
@@ -4663,6 +4826,7 @@
             {q}
           )
         : c1;
+    if (c && c.m === 'solde' && !c.per.length && !prec && jourPerdu(s1)) return null;
     if (c && /^(?:acheter|envie)$/.test(c.m) && !c.ents.length && c.mots.length === 1 && c.mots[0] === 'ps5') {
       const E = entites(' playstation ', NEO.M, false).E;
       if (E.length) Object.assign(c, {ents: E, mots: []});
@@ -5350,6 +5514,14 @@
           return Object.assign({}, p, {point: p.b});
         if (/^dans les 30 jours /.test(p.nom)) return Object.assign({}, p, {nom: p.nom.slice(18)}); // « après le 10 » : ce jour-là, payé
         return p;
+      });
+    // « combien j'ai dépensé fin 2025 ? » : les trois derniers mois de cette année-là, et je dis lesquels, pas le seul 31 décembre
+    if (/^(?:depense|recu|nombre|moyenne|gros|dernier|premier|top|part|evolution|comparer|normal|bilan|prochain)$/.test(c.m))
+      c.per = c.per.map((p) => {
+        const y = p.jour && /^fin 20\d\d$/.test(p.nom) && p.nom.slice(4);
+        return y
+          ? {a: y + '-10-01', b: y + '-12-31', mois: true, nom: p.nom + " (d'octobre à décembre)", futur: y + '-10' > M.cur, pos: p.pos}
+          : p;
       });
     // « je dépense plus le week-end que la semaine ? » : un jour de l'un en face d'un jour de l'autre
     if (
@@ -9807,9 +9979,9 @@
         (E.jour ? ', <b>' + P(E.jour) + '</b> sont sortis' + (E.ville ? ', ' + e(aVille(E.ville)) : '') : ", rien n'est sorti") +
         // un seul paiement ce jour-là : son nom, tout de suite
         (E.jour && L.filter((o) => o.v < 0).length === 1 ? ' : ' + e(NEO.joli(L.find((o) => o.v < 0).o)) : '') +
-        '. Tu avais ' +
+        (per.a === M.today ? '. Tu as ' : '. Tu avais ') +
         P(E.solde) +
-        ' sur ton compte.',
+        b.ceSoirLa(M, per.a, E.solde, P),
       notes: M.fdm.list
         .filter((x) => x.retard && x.prevu === per.a)
         .slice(0, 2)
@@ -9904,15 +10076,13 @@
       if (R) return R;
     }
     if (!per || (per.b >= M.today && per.a <= M.today && !per.point && !(per.un && per.futur))) {
-      const A = M.audit,
-        d = b.ecartBanque(M);
+      const d = b.ecartBanque(M);
       return {
         gros: M.solde,
-        // « j'ai combien sur mon compte ? » : le chiffre de ton appli d'abord, puis ce qu'elle n'a pas encore retiré
+        // « j'ai combien sur mon compte ? » : le chiffre de ta banque d'abord, puis ce qu'elle n'a pas encore retiré
         phrase:
           (d > 0.004 && !M.vieux
-            ? 'Ta banque affiche ' +
-              P(A.banque) +
+            ? maj(b.banqueDit(M, P)) +
               ', mais ' +
               P(d) +
               (d < 2 ? " n'est pas encore débité" : ' ne sont pas encore débités') +
@@ -9930,10 +10100,12 @@
               '</b>.'),
         notes: [
           d < -0.004
-            ? 'Ta banque affiche ' + P(A.banque) + " : j'ai déjà ajouté ce que tu viens de recevoir."
+            ? maj(b.banqueDit(M, P)) + " : j'ai déjà ajouté ce que tu viens de recevoir."
             : d > 0.004 && M.vieux
-              ? 'Ta banque affichait ' + P(A.banque) + " : j'ai déjà retiré ce qui n'était pas encore débité."
-              : '',
+              ? maj(b.banqueDit(M, P)) + " : j'ai déjà retiré ce qui n'était pas encore débité."
+              : d > 0.004 && !/^ton appli/.test(b.banqueDit(M))
+                ? 'Ton appli peut en avoir déjà retiré une partie.'
+                : '',
           M.lues.sans ? P(M.lues.sans) + " sont partis sans détail : ta banque n'a pas encore dit pourquoi." : ''
         ].filter(Boolean),
         jour: M.today,
@@ -10013,14 +10185,18 @@
         S0 = debut ? matin : E.solde;
       return {
         gros: S0,
-        phrase: dit + (debut ? ' au matin' : '') + ', tu avais <b>' + P(S0) + '</b> sur ton compte.',
+        phrase: dit + (debut ? ' au matin' : '') + ', tu avais <b>' + P(S0) + '</b>' + b.ceSoirLa(M, debut ? T.date(i - 1) : d, S0, P),
         notes: [
           bouge && d !== M.today
             ? debut
               ? 'Le soir : ' + P(E.solde) + (L.length ? ', après ' + b.plural(L.length, 'opération') : '') + '.'
               : "C'est ton solde du soir. Le matin : " + P(matin) + '.'
             : '',
-          (M.vieux ? 'Le ' + b.fj(M.vuLe) : "Aujourd'hui") + ' : ' + P(M.solde) + ', soit ' + P(M.solde - S0, {signe: 1}) + '.'
+          Math.abs(M.solde - S0) < 0.005
+            ? M.vieux || d === M.today
+              ? ''
+              : "C'est pareil aujourd'hui."
+            : (M.vieux ? 'Le ' + b.fj(M.vuLe) : "Aujourd'hui") + ' : ' + P(M.solde) + ', soit ' + P(M.solde - S0, {signe: 1}) + '.'
         ].filter(Boolean),
         jour: debut ? T.date(i - 1) : d,
         ligne: [Math.max(0, i - 45), Math.min(T.N - 1, i + 45)],
@@ -10049,7 +10225,7 @@
         dit +
         ', tu devrais avoir ' +
         (pres ? 'environ <b>' + P0(x) + '</b>' : 'entre <b>' + P0(Math.min(x, y)) + '</b> et <b>' + P0(Math.max(x, y)) + '</b>') +
-        ' sur ton compte.',
+        '.',
       notes: [
         pres ? 'Enveloppes tenues ou rythme actuel : à cette date, ça ne change presque rien.' : NEO.etat.outils.allures(x, y).note,
         y < 0 ? 'À ton rythme actuel, tu passes sous zéro.' : x < 0 ? 'Si tu dépenses toutes tes enveloppes, tu passes sous zéro.' : '',
@@ -12702,8 +12878,13 @@
         jours: true
       };
     } else [i0, i1] = plageJ(per);
-    let k = i0;
+    let k = i0,
+      plus = null; // ta banque a pu écrire plus haut : un paiement par carte n'y était pas encore débité
     for (let i = i0; i <= i1; i++) if (bas ? A[i] < A[k] : A[i] > A[k]) k = i;
+    for (let i = i0; !bas && i <= i1; i++) {
+      const q = b.banqueLe(M, T.date(i));
+      if (q && q.v > (plus ? plus.v : A[k]) + 0.004) plus = q;
+    }
     return {
       gros: A[k],
       phrase:
@@ -12718,7 +12899,17 @@
         ' ' +
         T.date(k).slice(0, 4) +
         '.',
-      notes: [(M.vieux ? 'Le ' + b.fj(M.vuLe) : "Aujourd'hui") + ' : ' + P(M.solde) + '.'],
+      notes: [
+        plus
+          ? (plus.releve ? 'Ton relevé' : 'Le mail de ta banque') +
+            ' du ' +
+            b.fj(plus.le) +
+            (plus.releve ? ' dit ' : ' disait ') +
+            P(plus.v) +
+            ', avant de débiter des achats que tu avais déjà faits.'
+          : '',
+        (M.vieux ? 'Le ' + b.fj(M.vuLe) : "Aujourd'hui") + ' : ' + P(M.solde) + '.'
+      ].filter(Boolean),
       jour: T.date(k),
       ligne: [Math.max(0, k - 30), Math.min(T.N - 1, k + 30)],
       ops: NEO.base(M).L.filter((x) => x.date === T.date(k)),
@@ -13851,6 +14042,7 @@
     CHERCHEUR,
     objet,
     norm,
+    jourPerdu,
     tesMots: (s) => maBanque(appris(s)),
     periodes,
     entites,

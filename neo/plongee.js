@@ -16,6 +16,11 @@
     moy = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0),
     dansJ = (k) =>
       k === 0 ? "aujourd'hui" : k === 1 ? 'demain' : k > 0 ? 'dans ' + k + ' jours' : k === -1 ? 'hier' : 'il y a ' + -k + ' jours';
+  // un soir passé, ta banque a parfois dit un autre chiffre : elle débite une carte un à trois jours plus tard
+  const autreBanque = (i, v) => {
+    const k = B().banqueLe(NEO.M, NEO.T.date(i));
+    return k && Math.abs(k.v - v) > 0.004 ? (k.releve ? 'ton relevé dit ' : 'ta banque disait ') + P(k.v) : '';
+  };
   const teinte = (o) => H.TEINTE[o.grp] || H.TEINTE.Autres;
   const aCote = (E) =>
     E.projMois + E.detMois > 0.005
@@ -195,7 +200,7 @@
       ]);
     } else if (!E.futur) {
       h += cles([
-        ['Sur ton compte', P(E.solde), dansJ(i - T.auj), '', 'jour:' + i],
+        ['Ce que tu avais', P(E.solde), autreBanque(i, E.solde) || dansJ(i - T.auj), '', 'jour:' + i],
         [
           'Sorti ce jour-là',
           P(E.jour),
@@ -218,14 +223,14 @@
         [
           pr ? b.esc(F.scen[0].nom).replace(/^./, (c) => c.toUpperCase()) : 'Si tu tiens tes enveloppes',
           P(T.A[i], {rond: !pr}),
-          'sur ton compte',
+          'ce soir-là',
           T.A[i] < 0 ? 'n-alerte' : '',
           'jour:' + i
         ],
         [
           pr ? b.esc(F.scen[1].nom).replace(/^./, (c) => c.toUpperCase()) : 'À ton rythme actuel',
           P(T.Bas[i], {rond: !pr}),
-          'sur ton compte',
+          'ce soir-là',
           T.Bas[i] < 0 ? 'n-alerte' : ''
         ],
         [

@@ -96,7 +96,7 @@
       // les cartes seulement : le plus tard où ta banque devrait toutes les avoir débitées
       tard = sorti.reduce((x, o) => (ids.has(o.id) && debits(o.date)[1] > x ? debits(o.date)[1] : x), ''),
       lu = (c.vus || []).find((v) => v >= 10 && Math.abs(v - A.banque) >= 1 && Math.abs(v - m.solde) >= 1),
-      affiche = 'Ta banque affiche ' + P(A.banque) + ' (le ' + b.fj(A.date) + ')';
+      affiche = maj(b.banqueDit(m, P)) + ' (le ' + b.fj(A.date) + ')';
     return {
       gros: somme,
       court: sorti.length ? P(somme) : 'rien',
@@ -408,7 +408,14 @@
     return {
       gros: m.solde,
       court: 'le ' + b.fj(jour),
-      phrase: '<b>Le ' + b.fj(jour) + '.</b> Ta banque affichait alors <b>' + P(bq == null ? m.solde : bq) + '</b>.',
+      phrase:
+        '<b>Le ' +
+        b.fj(jour) +
+        '.</b> ' +
+        maj(b.quiDit(m.audit && m.audit.source)) +
+        ' disait alors <b>' +
+        P(bq == null ? m.solde : bq) +
+        '</b>.',
       notes: [
         bq != null && Math.abs(bq - m.solde) > 0.005
           ? 'Ton vrai solde : ' + P(m.solde) + ', une fois comptés les paiements pas encore passés.'
@@ -2805,8 +2812,36 @@
         '((?: a (?:la |le |l |ma |mon |mes )?[a-z][a-z -]{1,22}?)?) (?:(en|fin|a la fin (?:de|du mois de|d)|apres|au mois de|debut|a partir de) (' +
         MOIS.join('|') +
         ')(?: (20\\d\\d))?|(?:a la |en )?fin (?:(?:de |d )?(?:l )?(annee)|(?:de |en )?(20\\d\\d)))$'
+    ),
+    // « combien je devrai début 2028 ? », « à la fin de l'année prochaine ? » : ce qui reste dû ce jour-là, jamais un solde
+    RENDS_AN = new RegExp(
+      '^(?:et )?' +
+        RENDS +
+        ENCORE +
+        '((?: a (?!la (?:debut|milieu|mi|fin) )(?:la |le |l |ma |mon |mes )?[a-z][a-z -]{1,22}?)?) (?:(?:a la|au|en) )?(?:tout )?(debut|milieu|mi|fin) (?:(?:de |d )?(?:l )?annee )?(?:de )?(?:(20\\d\\d)|(prochaine))$'
     );
   R.unshift(
+    [
+      RENDS_AN,
+      (m, q, t) => {
+        if (
+          !/\b(?:devrai|devra|devrais|reste|restera|resterait|encore|toujours)\b/.test(t) ||
+          !M().dettes ||
+          !M().dettes.list.some((x) => x.reste > 0)
+        )
+          return null;
+        const y = +(m[4] || +M().cur.slice(0, 4) + 1),
+          fin = m[3] === 'debut' ? y - 1 + '-12-31' : y + (m[3] === 'fin' ? '-12-31' : '-06-30'),
+          qui = m[2].trim() ? NEO.familier.dette(m[2].trim().replace(/^a /, '')) : null;
+        if (m[2].trim() && !qui) return null;
+        return fin < M().today ? null : {cadre: cadre({q, s0: C.norm(q), m: 'dettefin', noms: qui ? [qui] : [], fin})};
+      }
+    ],
+    // « je dépense plus au début ou à la fin du mois ? », « quelle semaine du mois je dépense le plus ? » : une habitude, pas ce mois-ci en face de rien
+    [
+      /^(?:est ce que )?(?:(?:a )?quel(?:le)? (?:moment|semaine|periode|partie) (?:du|de) mois .{0,30}(?:plus|moins)|(?:je|on) (?:depense|claque|paye|paie|lache|sors) (?:toujours |souvent |beaucoup )?(?:plus|moins)(?: d argent)? (?:au|en|a la) (?:debut|milieu|fin) (?:(?:du|de) mois(?: (?:ou|qu) .{3,30})?|ou (?:au|en|a la) (?:debut|milieu|fin) (?:du|de) mois))$/,
+      () => false
+    ],
     [
       RENDS_LE,
       (m, q, t) => {

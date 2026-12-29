@@ -1584,7 +1584,7 @@
         gros: F.reste,
         phrase: X.q ? danger(X) : faits(X),
         cles: [
-          ['Sur ton compte', P(m.solde), m.vieux ? 'le ' + b.fj(m.vuLe) : '', '', 'solde'],
+          [m.vieux ? 'Ce que tu avais' : 'Ce que tu as', P(m.solde), m.vieux ? 'le ' + b.fj(m.vuLe) : '', '', 'solde'],
           ['À payer avant la paye', P(F.tot), b.plural(F.list.length, 'paiement')],
           X.q ? ['Il manque', P(X.q.v), '', 'n-alerte', 'reste'] : ['Libre', P(F.reste), b.plural(F.jours, 'jour'), '', 'reste'],
           ['Prochaine paye', P0(m.salaireMois(m.payMois)), (m.payAttendue ? 'attendue depuis le ' : 'vers le ') + b.fj(m.payPrevue)],
@@ -1607,11 +1607,15 @@
         court: zero ? 'oui' : 'non',
         preuve: 'solde',
         phrase:
-          (zero ? '<b>Oui.</b> Ton compte est à ' : '<b>Non.</b> ' + (m.vieux ? 'Le ' + b.fj(m.vuLe) + ', tu avais ' : 'Tu as ')) +
+          (zero
+            ? '<b>Oui.</b> ' + (m.vieux ? 'Le ' + b.fj(m.vuLe) + ', tu étais à ' : 'Tu es à ')
+            : '<b>Non.</b> ' + (m.vieux ? 'Le ' + b.fj(m.vuLe) + ', tu avais ' : 'Tu as ')) +
           '<b>' +
           P(m.solde) +
-          '</b>' +
-          (zero ? '. ' + (X.q ? X.q.dire(P(X.q.v)) : '') : ' ' + b.surCompte(m) + '.'),
+          '</b> ' +
+          b.surCompte(m) +
+          '.' +
+          (zero && X.q ? ' ' + X.q.dire(P(X.q.v)) : ''),
         notes: zero
           ? ["Chaque paiement refusé peut coûter des frais : évite la carte tant que ta paye n'est pas là."]
           : [
@@ -1943,7 +1947,7 @@
           'solde'
         ],
         A && A.banque != null
-          ? [A.banque, "c'est le solde affiché par ta banque" + (A.date ? ' le ' + b.fj(String(A.date).slice(0, 10)) : ''), 'banque']
+          ? [A.banque, "c'est le solde donné par ta banque" + (A.date ? ' le ' + b.fj(String(A.date).slice(0, 10)) : ''), 'banque']
           : null,
         A && A.explique && A.ecart > 0.5 ? [A.ecart, "c'est ce que tu as déjà payé et que ta banque n'a pas encore retiré", 'route'] : null,
         F.reste >= 0
@@ -3419,9 +3423,9 @@
           ? "<b>Rien</b>, d'après ce que tu m'as dit"
           : dit
             ? "D'après ce que tu m'as dit"
-            : 'Je ne vois que ce compte-ci : <b>' + P(m.solde) + '</b>') +
+            : 'Je ne vois que ce compte-ci : <b>' + P(m.solde) + '</b> ' + b.surCompte(m)) +
         (dit
-          ? ' : « ' + e(dit) + ' ». Je ne vois que ton compte courant : <b>' + P(m.solde) + '</b>.'
+          ? ' : « ' + e(dit) + ' ». Je ne vois que ton compte courant : <b>' + P(m.solde) + '</b> ' + b.surCompte(m) + '.'
           : '. Tes autres comptes, je ne les vois pas.'),
       notes: [
         V.length
@@ -4557,7 +4561,9 @@
       phrase: !A
         ? "<b>Je ne peux pas encore vérifier :</b> ta banque ne m'a donné aucun solde."
         : A.explique
-          ? '<b>Voilà ce que je sais.</b> Ta banque affichait ' +
+          ? '<b>Voilà ce que je sais.</b> ' +
+            maj(b.quiDit(m.audit.source)) +
+            ' disait ' +
             P(A.banque) +
             ' le ' +
             b.fj(A.date) +
@@ -4565,7 +4571,7 @@
               ? ' : je retombe dessus au centime.'
               : d > 0
                 ? ". J'en ai retiré " + P(d) + ' déjà payés mais pas encore débités : ça fait <b>' + P(m.solde) + '</b>.'
-                : '. Avec ' + P(-d) + ' déjà reçus mais pas encore affichés : ça fait <b>' + P(m.solde) + '</b>.')
+                : '. Avec ' + P(-d) + ' déjà reçus depuis : ça fait <b>' + P(m.solde) + '</b>.')
           : '<b>Tu as raison de douter :</b> il y a ' +
             P(Math.abs(A.ecart)) +
             " d'écart entre ta banque et mes opérations. Donne-moi ton solde, je cherche d'où il vient.",

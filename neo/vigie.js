@@ -125,7 +125,7 @@
           j: 0,
           sur: 1,
           cles: [
-            ['Sur ton compte', P(c.M.solde)],
+            ["Ce que tu as aujourd'hui", P(c.M.solde)],
             ['Déjà promis', P(F.tot), "d'ici le " + c.pay]
           ],
           actions: [['Voir ce qui doit sortir', 'demander', 'q', "ce qui tombe d'ici la paye"]]
@@ -948,8 +948,9 @@
       if (c.M.solde < 0)
         return {
           niveau: 'urgent',
-          titre: c.M.vieux ? 'Le ' + c.b.fj(c.M.vuLe) + ', ton compte était à ' + P(c.M.solde) : 'Ton compte est à ' + P(c.M.solde),
+          titre: c.M.vieux ? 'Le ' + c.b.fj(c.M.vuLe) + ', tu étais à ' + P(c.M.solde) : 'Tu es à ' + P(c.M.solde),
           phrase:
+            (c.b.ecartBanque(c.M) > 0.004 ? "C'est le chiffre une fois tes derniers achats débités. " : '') +
             'Chaque paiement peut coûter 8 € de frais. ' +
             (c.M.aveugle ? 'Donne-moi ton solde : je saurai si ta paye a tout effacé.' : "Rien d'autre ne doit sortir avant la paye."),
           eur: 60 - c.M.solde,

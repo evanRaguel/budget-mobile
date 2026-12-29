@@ -1930,7 +1930,19 @@
     if (!c) {
       NEO.feuille({
         titre: "Ta ville aujourd'hui",
-        html: '<p>Ton compte est à ' + P(NEO.M.solde) + '. ' + (NEO.M.solde >= 0 ? bilan(NEO.M.solde) : '') + '</p>'
+        html:
+          '<p>' +
+          (NEO.M.vieux
+            ? 'Le ' + b.fj(NEO.M.vuLe) + (NEO.M.solde < 0 ? ', tu étais à ' : ', tu avais ')
+            : NEO.M.solde < 0
+              ? 'Tu es à '
+              : 'Tu as ') +
+          P(NEO.M.solde) +
+          ' ' +
+          b.surCompte(NEO.M) +
+          '. ' +
+          (NEO.M.solde >= 0 ? bilan(NEO.M.solde) : '') +
+          '</p>'
       });
       return;
     }
@@ -1944,7 +1956,7 @@
         ' », fin ' +
         quandMois(x) +
         '.</p><div class="n-liste">' +
-        NEO.ligne("Sur ton compte aujourd'hui", P(c.solde)) +
+        NEO.ligne("Ce que tu as aujourd'hui", P(c.solde)) +
         NEO.ligne('Le reste ' + b.deMois(NEO.M.cur), P(c.mois, {signe: 1})) +
         NEO.ligne('Tes salaires', P(c.s, {signe: 1}), {sous: b.plural(c.n, 'mois', 'mois')}) +
         NEO.ligne('Charges, loyer et dettes', P(-c.o)) +

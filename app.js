@@ -2302,8 +2302,8 @@
         : 'tu as ' + g(chances(p)) + ' de passer sous zéro';
   }
 
-  /* où est cet argent ? « sur ton compte » seulement si ta banque affiche ce chiffre-là. Tant qu'un paiement par carte n'est pas débité,
-     ton appli en montre un autre : je le dis, sinon elle a l'air de me contredire. */
+  /* où est cet argent ? « sur ton compte » seulement si ta banque dit ce chiffre-là. Tant qu'un paiement par carte n'est pas débité,
+     elle en dit un autre : je le dis, sinon elle a l'air de me contredire. */
   function ecartBanque(M) {
     const A = M.audit;
     return A && A.explique ? r2(A.banque - M.solde) : 0;
@@ -2311,6 +2311,62 @@
   function surCompte(M) {
     const d = ecartBanque(M);
     return d > 0.004 ? 'une fois tes derniers achats débités' : d < -0.004 ? 'tout compté' : 'sur ton compte';
+  }
+  /* d'où je tiens le chiffre de ta banque : son mail du matin, ou ton appli quand tu l'as recopiée. Jamais « ton appli affiche » de moi-même :
+     elle peut retirer un paiement par carte avant ce mail, et je ne la vois pas. */
+  function quiDit(source) {
+    const x = String(source || '');
+    return /\bmail\b|alerte|top infos/i.test(x) ? 'le mail de ta banque' : /^toi|appli/i.test(x) ? 'ton appli' : 'ta banque';
+  }
+  // « le mail de ta banque dit 1 000 € » ; dire : la façon d'écrire un montant
+  function banqueDit(M, dire) {
+    return quiDit(M.audit.source) + (M.vieux ? ' disait ' : ' dit ') + (dire || eur)(M.audit.banque);
+  }
+  // ce qu'elle disait un soir passé : son mail du lendemain matin donne ce solde-là, un relevé celui du jour où il s'arrête
+  function banqueLe(M, d) {
+    const L = M.soldes || [],
+      x = L.filter((s) => s.date === addDays(d, 1) && deLaNuit(s)).pop() || L.filter((s) => s.date === d && s.source === 'relevé').pop();
+    if (!x) return null;
+    // le mail porte la date du lendemain : je la dis, sinon tu lirais un autre chiffre dans celui du jour
+    const releve = x.source === 'relevé',
+      quand = x.date === M.today ? 'ce matin, ' : 'le ' + fj(x.date) + ' au matin, ';
+    return {
+      v: n(x.solde_banque != null ? x.solde_banque : x.solde),
+      le: x.date,
+      releve,
+      dit: releve ? 'ton relevé dit' : quand + quiDit(x.source) + ' disait'
+    };
+  }
+  // la fin de « tu avais 1 000 € », un soir passé : « sur ton compte » seulement si ta banque disait ce chiffre-là
+  function ceSoirLa(M, d, v, dire) {
+    if (d >= M.today) return ' ' + surCompte(M) + '.';
+    const k = banqueLe(M, d),
+      e = k ? r2(k.v - v) : 0;
+    if (!k) return '.';
+    if (Math.abs(e) < 0.005) return ' sur ton compte.';
+    return (
+      (e > 0 ? ' une fois tes achats débités. ' : ' tout compté. ') +
+      k.dit.replace(/^./, (x) => x.toUpperCase()) +
+      ' ' +
+      (dire || eur)(k.v) +
+      '.'
+    );
+  }
+  // la même chose en deux mots, sous un solde passé ; rien si ta banque disait pareil, ou si je ne sais pas ce qu'elle disait
+  function noteSoir(M, d, v, dire) {
+    const k = banqueLe(M, d);
+    if (!k || Math.abs(k.v - v) < 0.005) return '';
+    const pas = k.le === M.today ? "n'y sont pas encore" : "n'y étaient pas encore";
+    return k.dit + ' ' + (dire || eur)(k.v) + (k.v > v ? ' : des achats déjà faits ' : ' : des sommes déjà reçues ') + pas;
+  }
+  // sous un solde : pourquoi ta banque en dit un autre ; rien si elle dit le même
+  function noteBanque(M, dire) {
+    const d = ecartBanque(M),
+      q = dire || eur;
+    if (Math.abs(d) < 0.005) return '';
+    return (
+      banqueDit(M, q) + ' : ' + (d > 0 ? q(d) + " déjà dépensés n'y sont pas encore" : "ce que tu viens de recevoir n'y est pas encore")
+    );
   }
 
   /* ce qui manque avant la paye, avec les mêmes mots partout ; null si ton argent va jusque-là.
@@ -4590,15 +4646,7 @@
             ? 'attendue entre le ' + fj(M.payDateMin) + ' et le ' + fj(M.payDate) + ', je prends la date la plus tardive'
             : 'attendue le ' + fj(M.payDate)) +
       '), et de ta façon de dépenser.</p>';
-    h +=
-      '<div class="flow">' +
-      row(
-        M.vieux ? 'Sur ton compte le ' + fj(M.vuLe) : "Sur ton compte aujourd'hui",
-        eur(M.solde),
-        M.soldeBanque && M.soldeBanque !== M.solde
-          ? 'la banque affiche ' + eur(M.soldeBanque) + ' : ' + eur(M.soldeBanque - M.solde) + ' sont déjà engagés (carte en attente)'
-          : ''
-      );
+    h += '<div class="flow">' + row(M.vieux ? 'Ce que tu avais le ' + fj(M.vuLe) : "Ce que tu as aujourd'hui", eur(M.solde), noteBanque(M));
     projets.forEach((o) => {
       h += row('− ' + esc(o.label), '−' + eur(o.montant), 'au plus tard le ' + fjj(o.date), 'minus');
     });
@@ -4901,7 +4949,8 @@
     // flux
     const debut = M.finMois[prevM(M.cur)];
     let f = '';
-    if (debut != null) f += row('Solde au 1er ' + MOISL[+M.cur.slice(5, 7) - 1], eur(debut));
+    if (debut != null)
+      f += row('Ce que tu avais au 1er ' + MOISL[+M.cur.slice(5, 7) - 1], eur(debut), noteSoir(M, addDays(M.cur + '-01', -1), debut));
     f += row('+ Salaire', '+' + eur(s.salaire), tot.note);
     if (s.aides)
       f += row(
@@ -4935,7 +4984,7 @@
     if (s.epargneOut) f += row('− Mis de côté', '−' + eur(s.epargneOut));
     const calc = (debut || 0) + s.salaire + s.aides + s.extra + s.prets + s.epargneIn - s.dep - s.projets - s.dettes - s.epargneOut;
     f += row(
-      "= Solde aujourd'hui",
+      "= Ce que tu as aujourd'hui",
       eur(M.solde),
       debut != null && Math.abs(calc - M.solde) > 1
         ? '⚠ ' +
@@ -4943,7 +4992,7 @@
             " d'écart entre ce calcul (" +
             eur(calc) +
             ') et ton vrai solde : le solde de départ vient de ton relevé et une opération est sans doute comptée en double ou manquante. Je vérifie au prochain passage ; ton vrai solde est celui de la banque.'
-        : '',
+        : noteBanque(M),
       'tot'
     );
     $('flow').innerHTML = f;
@@ -7581,6 +7630,12 @@
     risqueDit,
     ecartBanque,
     surCompte,
+    quiDit,
+    banqueDit,
+    banqueLe,
+    ceSoirLa,
+    noteBanque,
+    noteSoir,
     manque,
     SUR,
     infoRendu,

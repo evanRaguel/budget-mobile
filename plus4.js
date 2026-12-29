@@ -264,7 +264,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       h =
         '<h2>Écart de ' +
         B.eur(au.ecart) +
-        ' entre ta banque et tes opérations</h2><p>Ta banque affiche ' +
+        ' entre ta banque et tes opérations</h2><p>Ta banque donne ' +
         B.eur(au.banque) +
         ' (' +
         srcB(au.source) +
@@ -1720,7 +1720,9 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       B.eur0(moy(R.dep, R.nbMois)) +
       ' par mois' +
       (R.nbMoisP ? ' · ' + B.eur0(moy(R.depP, R.nbMoisP)) + ' en ' + (y - 1) : '') +
-      '</small></div><div class="kpi"><span>Ton compte</span><div class="num">' +
+      '</small></div><div class="kpi"><span>' +
+      (M.cur.slice(0, 4) === String(y) ? 'Ce que tu as' : 'Au 31 décembre') +
+      '</span><div class="num">' +
       (R.finSolde != null ? B.eur0(R.finSolde) : '—') +
       '</div><small>' +
       (R.debutSolde != null ? 'au 1er janvier : ' + B.eur0(R.debutSolde) : '') +
@@ -1732,14 +1734,18 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         '<h3>Du 1er janvier ' +
         (encours ? "à aujourd'hui" : 'au 31 décembre') +
         '</h3>' +
-        B.row('Ton compte au 1er janvier', B.eur(R.debutSolde)) +
+        B.row('Ce que tu avais au 1er janvier', B.eur(R.debutSolde)) +
         C.L.map((l) => B.row(l[0], B.eur(Math.abs(l[1])), l[2] || '')).join('') +
         B.row(
-          '= Ton compte ' + (encours ? "aujourd'hui" : 'au 31 décembre'),
+          encours ? "= Ce que tu as aujourd'hui" : '= Ce que tu avais au 31 décembre',
           '<b>' + B.eur(R.finSolde) + '</b>',
-          Math.abs(C.ecart) < 0.005
+          (Math.abs(C.ecart) < 0.005
             ? 'le compte tombe juste, au centime'
-            : 'il manque ' + B.eur(Math.abs(C.ecart)) + ' : une opération que je ne connais pas'
+            : 'il manque ' + B.eur(Math.abs(C.ecart)) + ' : une opération que je ne connais pas') +
+            // ta banque débite une carte un à trois jours plus tard : elle écrit un autre chiffre au 31 décembre, et je dis pourquoi
+            (encours
+              ? B.noteBanque(M) && ' · ' + B.noteBanque(M)
+              : ' · ' + (B.noteSoir(M, y + '-12-31', R.finSolde) || "tous tes achats de l'année sont comptés, même débités après"))
         ) +
         '<h3>En détail</h3>';
     else inner += B.row('Projets payés à part', B.eur(R.projets)) + B.row('Dettes remboursées', B.eur(R.dettes));
@@ -2085,7 +2091,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
             B.merchant(r.libelle) === B.merchant(o.libelle)
         );
     doc.h2('Le mois en chiffres');
-    if (debut != null) doc.ligne('Solde au début du mois', B.eur(debut));
+    if (debut != null) doc.ligne('Ce que tu avais au début du mois', B.eur(debut), {sub: B.noteSoir(M, B.addDays(m + '-01', -1), debut)});
     doc.ligne('Salaire', B.eur(s.salaire), {sub: B.payesPour(M, [m]).note});
     if (s.aides) doc.ligne('Aides reçues', B.eur(s.aides));
     if (s.extra) doc.ligne('Revenus en plus', B.eur(s.extra));
@@ -2097,7 +2103,15 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     if (s.projets) doc.ligne('Projets payés à part', '−' + B.eur(s.projets));
     if (s.dettes) doc.ligne('Dettes remboursées', '−' + B.eur(s.dettes));
     if (s.epargneOut) doc.ligne('Mis de côté', '−' + B.eur(s.epargneOut));
-    if (fin != null) doc.ligne(m === M.cur ? "Solde aujourd'hui" : 'Solde à la fin du mois', B.eur(fin), {bold: true, trait: true});
+    if (fin != null)
+      doc.ligne(m === M.cur ? "Ce que tu as aujourd'hui" : 'Ce que tu avais à la fin du mois', B.eur(fin), {
+        bold: true,
+        trait: true,
+        sub:
+          m === M.cur
+            ? B.noteBanque(M)
+            : B.noteSoir(M, B.addDays(B.nextM(m) + '-01', -1), fin) || 'tous tes achats du mois sont comptés, même débités après'
+      });
     const env = {};
     (M.D.enveloppes || []).forEach((e) => {
       env[e.categorie] = B.n(e.budget);
@@ -2287,7 +2301,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
           h += '<p>Ta banque donne exactement le même chiffre (' + srcB(au.source) + ', ' + B.fj(au.date) + ').</p>';
         else
           h +=
-            '<p>Ta banque affiche ' +
+            '<p>Ta banque donne ' +
             B.eur(au.banque) +
             ' (' +
             srcB(au.source) +
