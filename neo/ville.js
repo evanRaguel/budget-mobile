@@ -229,13 +229,25 @@
         g.selectNodeContents(n);
         Array.from(g.getClientRects()).forEach(pose);
       }
+      e.querySelectorAll('svg').forEach((v) => pose(v.getBoundingClientRect())); // la petite flèche au bout d'une phrase en fait partie
     });
     (pleins || []).forEach((e) => e && e.getClientRects().length && pose(e.getBoundingClientRect()));
     return Z;
   }
+  // les boutons posés sur la scène ; `fixes` : ceux de la barre du haut, qui ne défilent pas avec elle
+  function boitesDe(scene, dedans, fixes) {
+    const o = scene ? scene.getBoundingClientRect() : {left: 0, top: 0},
+      lire = (haut) => (e) => {
+        const q = e && e.getClientRects().length ? e.getBoundingClientRect() : {width: 0};
+        return q.width ? [[q.left - o.left, q.top - haut, q.width, q.height]] : [];
+      };
+    return [].concat(...Array.from(dedans || [], lire(o.top)), ...Array.from(fixes || [], lire(0)));
+  }
   // il garde sa vraie hauteur et glisse jusqu'à la place libre la plus proche ; rend null s'il n'y en a pas. r : son rayon, L : la largeur du ciel
-  function degage(xy, r, Z, L) {
+  // Z : les mots, jamais devant lui ; P : les boutons, évités quand il reste de la place
+  function degage(xy, r, Z, L, P) {
     const [x, y] = xy;
+    if (P && P.length) return degage(xy, r, Z.concat(P), L) || degage(xy, r, Z, L);
     // d'abord bien à l'aise, puis au plus près des mots, quitte à toucher le bord de l'écran
     for (const [m, b] of [
       [r + 7, r + 7],
@@ -980,6 +992,7 @@
   }
   window.VILLE = {
     motsDe,
+    boitesDe,
     degage,
     couleurs,
     ciel,

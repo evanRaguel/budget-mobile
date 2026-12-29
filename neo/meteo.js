@@ -39,7 +39,7 @@
       c: '#d4d1e1'
     },
     {
-      max: 0.6,
+      max: 0.5, // l'orage, c'est plus d'une chance sur deux : il commence le jour où ton rythme te mène sous zéro, comme dans les alertes
       nom: 'Pluie',
       ico: '<path d="M7.300 15h10a3.900 3.900 0 00.500-7.800A5.900 5.900 0 006.500 8.500 3.300 3.300 0 007.300 15z"/><path d="M8.600 18l-.9 2.600M12.600 18l-.9 2.600M16.600 18l-.9 2.600"/>',
       c: '#8fceff'
@@ -124,13 +124,26 @@
     let h = '';
     if (niveau(Z.risques[pire]) <= 1) {
       // ces jours-ci tout va bien, et plus loin ? Annoncer le beau temps sans dire l'orage qui suit, ce serait te rassurer pour rien
-      let loin = -1;
-      for (let t = Z.n; t <= S.T; t++) if (niveau(S.risque(t, Z.f)) >= 2 && (loin < 0 || S.risque(t, Z.f) > S.risque(loin, Z.f))) loin = t;
-      h = TEMPS[n0.n].nom + (n0.b < Z.n - 1 ? jusque(n0.b) : loin < 0 ? ' tout du long' : jusque(Z.n - 1)) + '. ';
-      if (loin < 0) h += 'Le jour le plus juste : ' + court(pire) + '.';
+      let prem = -1;
+      for (let t = Z.n; t <= S.T && prem < 0; t++) if (niveau(S.risque(t, Z.f)) >= 2) prem = t;
+      h = TEMPS[n0.n].nom + (n0.b < Z.n - 1 ? jusque(n0.b) : prem < 0 ? ' tout du long' : jusque(Z.n - 1)) + '. ';
+      if (prem < 0) h += 'Le jour le plus juste : ' + court(pire) + '.';
       else {
-        h += 'Après, ça se gâte : ' + TEMPS[niveau(S.risque(loin, Z.f))].nom.toLowerCase() + ' ' + court(loin);
-        h += S.payes.indexOf(loin + 1) >= 0 ? ', la veille de ta paye.' : '.';
+        // d'ici la paye qui suit : le temps le plus dur, et le premier jour où il arrive. Le jour le plus risqué, tout seul, ferait croire à un répit d'ici là
+        const paye = S.payes.find((t) => t > prem),
+          fin = paye == null ? S.T : paye - 1;
+        let k = 0,
+          d = prem;
+        for (let t = prem; t <= fin; t++) {
+          const n = niveau(S.risque(t, Z.f));
+          if (n > k) {
+            k = n;
+            d = t;
+          }
+        }
+        h += 'Après, ça se gâte : ' + TEMPS[k].nom.toLowerCase();
+        if (paye != null && d === fin) h += ' ' + court(d) + ', la veille de ta paye.';
+        else h += ' dès ' + court(d) + (paye != null && niveau(S.risque(fin, Z.f)) >= 2 ? ", jusqu'à ta paye." : '.');
       }
     } else {
       h = n0.n >= 2 ? TEMPS[n0.n].nom + " dès aujourd'hui." : TEMPS[n0.n].nom + jusque(n0.b) + '.';
@@ -1029,12 +1042,12 @@ void main(){
           Z.vus[t] += d * Math.min(1, dt * 7);
         } else Z.vus[t] = Z.risques[t];
       }
-    // un éclair de temps en temps, là où le risque passe 60 %, jamais plus d'un toutes les 4 secondes
+    // un éclair de temps en temps, là où l'orage commence, jamais plus d'un toutes les 4 secondes
     eclair.t += dt;
     if (eclair.g > 0.01) eclair.g *= Math.exp(-dt * 5.5);
     else eclair.g = 0;
     if (!NEO.reduit && eclair.t > eclair.prochain && Z.entree >= 1) {
-      const L = Z.risques.map((r, t) => (r >= 0.6 ? t : -1)).filter((t) => t >= 0);
+      const L = Z.risques.map((r, t) => (r >= TEMPS[3].max ? t : -1)).filter((t) => t >= 0);
       eclair.t = 0;
       eclair.prochain = 4 + Math.random() * 5;
       if (L.length) {

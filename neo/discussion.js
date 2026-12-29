@@ -140,6 +140,7 @@
     const s = String(t || '')
       .replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, '$1')
       .replace(/\*\*/g, '')
+      .replace(/(^|\n)\s*(?:[-•]|\d+[.)])\s+/g, '$1') // sur une seule ligne, un tiret de liste ne veut plus rien dire
       .replace(/\s+/g, ' ')
       .trim();
     return s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + '…' : s;

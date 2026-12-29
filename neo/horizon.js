@@ -1828,8 +1828,9 @@
     if (!window.ASTRES || !scene) return;
     const c = cielDe(i, {L: S.L, sol: S.sol, e: S.e}),
       Z = VILLE.motsDe($('n-heros'), [$('n-etiq'), $('n-grand'), $('n-sous'), $('n-sous2')], [$('n-dock')]),
-      lune = VILLE.degage(c.lune.xy, 13, Z, S.L);
-    c.soleil = VILLE.degage(c.soleil, 17, Z, S.L) || c.soleil;
+      boites = VILLE.boitesDe($('n-heros'), [$('n-vigie'), $('n-px-b')], $('n-tete').querySelectorAll('button')),
+      lune = VILLE.degage(c.lune.xy, 13, Z, S.L, boites);
+    c.soleil = VILLE.degage(c.soleil, 17, Z, S.L, boites) || c.soleil;
     if (lune) c.lune.xy = lune;
     else c.lune.on = false;
     const m = c.m,

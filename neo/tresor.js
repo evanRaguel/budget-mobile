@@ -164,7 +164,8 @@
         [I.L * (portrait() ? 0.7 : 0.62), Math.max(I.H * 0.09, yh * (1 - 0.8 * Math.sin(l.el * RAD)))],
         13,
         V2.motsDe(el, [$('tr-tete')], [$('n-dock')]),
-        I.L
+        I.L,
+        V2.boitesDe(el, el.querySelectorAll('#tr-tete button, #tr-outils button'), $('n-tete').querySelectorAll('button'))
       ),
       cle = [
         Math.round(hs * 2),

@@ -244,9 +244,10 @@
     if (!I.L) return;
     // ni le soleil ni la lune derrière les mots de l'en-tête
     const Z = V2.motsDe(el, [$('l-tete')], [$('n-dock')]),
+      boites = V2.boitesDe(el, el.querySelectorAll('#l-tete button, #l-outils button'), $('n-tete').querySelectorAll('button')),
       sol0 = [I.L * (portrait() ? 0.86 : 0.9), yh * (1 - 0.7 * Math.sin(Math.max(-6, hs) * RAD))],
-      soleil = V2.degage(sol0, 17, Z, I.L) || sol0,
-      lune = V2.degage([I.L * 0.86, yh * (1 - 0.72 * Math.sin(hl * RAD))], 13, Z, I.L),
+      soleil = V2.degage(sol0, 17, Z, I.L, boites) || sol0,
+      lune = V2.degage([I.L * 0.86, yh * (1 - 0.72 * Math.sin(hl * RAD))], 13, Z, I.L, boites),
       cle = [
         Math.round(hs * 2),
         Math.round(m.nuages * 8),
