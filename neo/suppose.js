@@ -1065,7 +1065,7 @@
               ', et ' +
               (F.reste >= 0 ? 'il te resterait toujours ' + P(F.reste) : 'il te manquerait toujours ' + P(-F.reste)) +
               " jusqu'à ta paye."
-            : '<b>Pas maintenant :</b> tu as ' + P(m.solde) + ' sur ton compte, et il faut ' + PX(v) + '.',
+            : '<b>Pas maintenant :</b> tu as ' + P(m.solde) + ' ' + b.surCompte(m) + ', et il faut ' + PX(v) + '.',
         notes: [maj(O.danger(X))],
         due: lignes(D),
         ops: [],

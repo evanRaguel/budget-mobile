@@ -135,7 +135,14 @@
       dire(
         'solde-bas-' + jourDe(debut),
         'Solde sous 100 € : ' + b.eur(M.solde),
-        'Sur ton compte le ' + b.fj(jourDe(M.soldeDate || M.today)) + '. Pour vivre ' + M.payJusqua + ' : ' + b.eur(F.reste) + '.'
+        b.surCompte(M).replace(/^./, (x) => x.toUpperCase()) +
+          ', le ' +
+          b.fj(jourDe(M.soldeDate || M.today)) +
+          '. Pour vivre ' +
+          M.payJusqua +
+          ' : ' +
+          b.eur(F.reste) +
+          '.'
       );
     }
     // le jour de la paye, ce qui tombe demain compte déjà et elle, pas encore : ce n'est pas une alerte tant qu'elle n'est pas en retard

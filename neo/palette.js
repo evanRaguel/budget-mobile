@@ -541,7 +541,10 @@
       if (!a.fait)
         plus(
           'dette',
-          b.enTitre(String(a.texte).split(/[.:(]/)[0], 90),
+          b.enTitre(
+            NEO.choseCourte(a.texte)[0].replace(/^./, (x) => x.toUpperCase()),
+            90
+          ),
           'À faire' + (a.echeance ? ' avant le ' + b.fj(String(a.echeance).slice(0, 10)) : ''),
           () => NEO.dossier('accueil', 'actions'),
           {m: 'demarche', d: a.texte, w: 2}

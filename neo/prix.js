@@ -10,7 +10,8 @@
     ici = true, // on regarde aujourd'hui
     prix = 0,
     attente = 0,
-    peint = 0;
+    peint = 0,
+    mesure = null; // ouverte, elle suit la largeur des mots du haut
 
   const lire = (t) => {
     const v = parseFloat(String(t).replace(/\s/g, '').replace(',', '.'));
@@ -86,7 +87,11 @@
   function ouvrir(v) {
     if (ouvert) return;
     ouvert = true;
+    placer();
+    // l'alerte du haut peut s'écrire après l'ouverture : la place se remesure dès que les mots changent de taille
+    if (window.ResizeObserver) (mesure = mesure || new ResizeObserver(placer)).observe($('n-prix').parentNode);
     $('n-prix').classList.add('ouvert');
+    $('n-heros').classList.add('n-px-la');
     $('n-px-o').hidden = false;
     $('n-px-b').setAttribute('aria-expanded', 'true');
     const i = $('n-px');
@@ -104,6 +109,8 @@
     clearTimeout(attente);
     clearTimeout(peint);
     $('n-prix').classList.remove('ouvert');
+    $('n-heros').classList.remove('n-px-la');
+    if (mesure) mesure.disconnect();
     $('n-px-o').hidden = true;
     $('n-px-b').setAttribute('aria-expanded', 'false');
     if (rendre) $('n-px-b').focus({preventScroll: true});

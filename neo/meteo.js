@@ -179,7 +179,7 @@
         : maj(B().chances(r)) + " d'être sous zéro.</p>") +
       '<p class="w-entre">' +
       (t === 0
-        ? P(NEO.M.solde) + ' sur ton compte en ce moment.'
+        ? P(NEO.M.solde) + ' ' + B().surCompte(NEO.M) + (B().ecartBanque(NEO.M) ? '.' : ' en ce moment.')
         : 'Sans doute entre ' + P(b.lo, {rond: 1}) + ' et ' + P(b.hi, {rond: 1}) + '.') +
       (paye ? '<br>Ta paye arrive : ' + P(-paye.montant, {rond: 1}) + '.' : '') +
       (dus.length

@@ -662,7 +662,7 @@
       id: 'v-restes',
       titre: P(G.solde / 100) + ' encore là',
       html:
-        '<p class="n-note">L\'argent qui est sur ton compte aujourd\'hui, et le jour où il est arrivé.</p><div class="n-liste">' +
+        '<p class="n-note">L\'argent que tu as aujourd\'hui, et le jour où il est arrivé.</p><div class="n-liste">' +
         G.restes
           .map((l) =>
             NEO.ligne(esc(SO[l.s][0]), P(l.c / 100), {

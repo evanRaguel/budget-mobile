@@ -120,7 +120,7 @@
         return {
           niveau: 'urgent',
           titre: 'Il va te manquer ' + P(-F.reste) + ' avant la paye',
-          phrase: P(F.tot) + " sont déjà promis d'ici le " + c.pay + ', pour ' + P(c.M.solde) + ' sur ton compte.',
+          phrase: P(F.tot) + " sont déjà promis d'ici le " + c.pay + ', pour ' + P(c.M.solde) + ' ' + c.b.surCompte(c.M) + '.',
           eur: -F.reste,
           j: 0,
           sur: 1,
@@ -333,7 +333,7 @@
         cles: c.M.aveugle
           ? []
           : [
-              ["Aujourd'hui sur ton compte", P(c.M.solde)],
+              ["Ce que tu as aujourd'hui", P(c.M.solde)],
               ['Le soir du paiement', P0(a) === P0(z) ? P0(a) : P0(a) + ' à ' + P0(z), 'selon ton rythme', ok ? '' : 'n-alerte']
             ],
         due: L.map((y) => y),
@@ -1226,7 +1226,7 @@
           cle: x.id || d,
           ligne: [T.auj, z, i],
           cles: [
-            ["Aujourd'hui sur ton compte", P(c.M.solde)],
+            ["Ce que tu as aujourd'hui", P(c.M.solde)],
             ['Le soir du paiement', P0(soir), 'selon ton rythme', 'n-alerte']
           ],
           actions: jour
@@ -1401,16 +1401,23 @@
       Object.assign({}, x, {mois: c.b.moisPaye(x.date)})
     );
   };
+  // trop long : je coupe avant un « et », un « pour »… : un titre se tient tout seul, la suite est dans le détail. À défaut, au dernier mot entier
+  const tenir = (q) => {
+    const y = q.slice(0, 76),
+      k = Math.max(...[' et ', ' puis ', ' pour ', ' avant ', ' dès ', ' quand ', ' avec ', ' sinon '].map((m) => y.lastIndexOf(m)));
+    return k > 22 ? y.slice(0, k).replace(/[\s,;:]+$/, '') : y.replace(/\s\S*$/, '') + '…';
+  };
   // une chose à faire en deux morceaux : l'essentiel, puis le détail
   const couper = (NEO.choseCourte = (t) => {
     const s0 = net(t),
       apres = (/^(?:après|une fois|dès)[^:]*(?=:\s)/i.exec(s0) || [''])[0].trim(),
-      s = s0.replace(/^(avant|mi-|à la|jusqu|printemps|début|fin|après|une fois|dès)[^:]*:\s*/i, ''),
+      // « Fin janvier : … » annonce une date, « Finir janvier… : » dit déjà quoi faire
+      s = s0.replace(/^(?:(?:avant|printemps|début|fin|après|une fois|dès)(?=\s)|mi-|à la|jusqu)[^:]*:\s*/i, ''),
       si = /^si /i.test(s) ? Math.max(0, s.indexOf(', ') + 2) : 0,
       k0 = s.slice(si).search(/ : |\. |, | > /),
       k = k0 < 0 ? -1 : k0 + si,
       q = k > 12 ? s.slice(0, k) : s,
-      z = q.length > 78 ? q.slice(0, 76).replace(/\s\S*$/, '') + '…' : q,
+      z = q.length > 78 ? tenir(q) : q,
       r = maj1(s.slice(q.length).replace(/^[\s,.:;>]+/, ''));
     return [z, (apres ? apres + '. ' : '') + (z !== q ? maj1(s) : r)];
   });

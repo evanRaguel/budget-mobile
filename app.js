@@ -2302,6 +2302,17 @@
         : 'tu as ' + g(chances(p)) + ' de passer sous zéro';
   }
 
+  /* où est cet argent ? « sur ton compte » seulement si ta banque affiche ce chiffre-là. Tant qu'un paiement par carte n'est pas débité,
+     ton appli en montre un autre : je le dis, sinon elle a l'air de me contredire. */
+  function ecartBanque(M) {
+    const A = M.audit;
+    return A && A.explique ? r2(A.banque - M.solde) : 0;
+  }
+  function surCompte(M) {
+    const d = ecartBanque(M);
+    return d > 0.004 ? 'une fois tes derniers achats débités' : d < -0.004 ? 'tout compté' : 'sur ton compte';
+  }
+
   /* ce qui manque avant la paye, avec les mêmes mots partout ; null si ton argent va jusque-là.
      Le jour où la paye est attendue, rien n'est perdu : tout dépend d'elle. */
   function manque(M) {
@@ -4536,7 +4547,7 @@
     }
     if (Q) {
       $('lede').innerHTML =
-        Q.dire('<b>' + eur(Q.v) + '</b>') + ' ' + eur(F.tot) + ' sont déjà promis, pour ' + eur(M.solde) + ' sur ton compte.';
+        Q.dire('<b>' + eur(Q.v) + '</b>') + ' ' + eur(F.tot) + ' sont déjà promis, pour ' + eur(M.solde) + ' ' + surCompte(M) + '.';
       return;
     }
     $('lede').innerHTML =
@@ -7568,6 +7579,8 @@
     chances,
     sousZero,
     risqueDit,
+    ecartBanque,
+    surCompte,
     manque,
     SUR,
     infoRendu,

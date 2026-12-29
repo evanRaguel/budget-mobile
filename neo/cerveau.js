@@ -9904,13 +9904,22 @@
       if (R) return R;
     }
     if (!per || (per.b >= M.today && per.a <= M.today && !per.point && !(per.un && per.futur))) {
-      const A = M.audit;
+      const A = M.audit,
+        d = b.ecartBanque(M);
       return {
         gros: M.solde,
+        // « j'ai combien sur mon compte ? » : le chiffre de ton appli d'abord, puis ce qu'elle n'a pas encore retiré
         phrase:
-          (M.vieux ? 'Le ' + b.fj(M.vuLe) + ', tu avais <b>' : 'Tu as <b>') +
-          P(M.solde) +
-          '</b> sur ton compte.' +
+          (d > 0.004 && !M.vieux
+            ? 'Ta banque affiche ' +
+              P(A.banque) +
+              ', mais ' +
+              P(d) +
+              (d < 2 ? " n'est pas encore débité" : ' ne sont pas encore débités') +
+              ' : tu as vraiment <b>' +
+              P(M.solde) +
+              '</b>.'
+            : (M.vieux ? 'Le ' + b.fj(M.vuLe) + ', tu avais <b>' : 'Tu as <b>') + P(M.solde) + '</b> ' + b.surCompte(M) + '.') +
           (M.payPerdue && M.vieux
             ? ''
             : ' Une fois payé ce qui doit tomber avant la paye, il te ' +
@@ -9920,9 +9929,11 @@
               P(Math.abs(F.reste)) +
               '</b>.'),
         notes: [
-          A && A.explique && Math.abs(A.ecart) >= 0.005
-            ? 'Ta banque affiche ' + P(A.banque) + " : j'ai déjà retiré ce qui n'est pas encore débité."
-            : '',
+          d < -0.004
+            ? 'Ta banque affiche ' + P(A.banque) + " : j'ai déjà ajouté ce que tu viens de recevoir."
+            : d > 0.004 && M.vieux
+              ? 'Ta banque affichait ' + P(A.banque) + " : j'ai déjà retiré ce qui n'était pas encore débité."
+              : '',
           M.lues.sans ? P(M.lues.sans) + " sont partis sans détail : ta banque n'a pas encore dit pourquoi." : ''
         ].filter(Boolean),
         jour: M.today,
@@ -10236,7 +10247,7 @@
         gros: F.reste,
         phrase: b.manque(M).dire('<b>' + P(-F.reste) + '</b>'),
         notes: [
-          P(F.tot) + ' doivent partir, pour ' + P(M.solde) + ' sur ton compte.',
+          P(F.tot) + ' doivent partir, pour ' + P(M.solde) + ' ' + b.surCompte(M) + '.',
           M.payJour ? 'Avec elle, il te resterait ' + P(F.reste + M.salaireMois(M.payMois)) + '.' : ''
         ].filter(Boolean),
         ops: [],
@@ -10302,7 +10313,7 @@
         court: M.payJour ? 'oui, avec ta paye' : 'non',
         phrase: (M.payJour ? '<b>Oui, dès que ta paye est là.</b> ' : '<b>Non.</b> ') + q.dire('<b>' + P(q.v) + '</b>'),
         notes: [
-          P(F.tot) + ' doivent partir, pour ' + P(M.solde) + ' sur ton compte.',
+          P(F.tot) + ' doivent partir, pour ' + P(M.solde) + ' ' + b.surCompte(M) + '.',
           M.payJour
             ? 'Ne dépense rien avant de la voir. Avec elle, il te resterait ' + P(F.reste + M.salaireMois(M.payMois)) + '.'
             : 'Regarde si une de ces sommes peut attendre ta paye.'
@@ -12412,7 +12423,9 @@
       phrase =
         'Tu y es déjà : ' +
         P(M.solde) +
-        ' sur ton compte. ' +
+        ' ' +
+        b.surCompte(M) +
+        '. ' +
         (M.payJour
           ? "Ta paye est attendue aujourd'hui."
           : M.payAttendue
@@ -13040,10 +13053,13 @@
         phrase:
           'Tu as déjà plus que ' +
           P(v) +
-          ' sur ton compte : ' +
+          ' : ' +
           P(M.solde) +
-          '. Mais une fois tout payé avant la paye, il te reste ' +
-          P(M.fdm.reste) +
+          ' ' +
+          b.surCompte(M) +
+          '. Mais quand tout ce qui doit tomber avant la paye sera payé, il te ' +
+          (M.fdm.reste < 0 ? 'manquera ' : 'restera ') +
+          P(Math.abs(M.fdm.reste)) +
           '.',
         ops: [],
         n: 0,
@@ -13426,7 +13442,7 @@
         maj(M.aveugleDit) +
         '. Ce jour-là, ' +
         (M.payPerdue
-          ? 'tu avais <b>' + P(M.solde) + '</b> sur ton compte.'
+          ? 'tu avais <b>' + P(M.solde) + '</b> ' + b.surCompte(M) + '.'
           : (q ? 'il allait te manquer <b>' + P(q.v) : 'il te restait <b>' + P(M.fdm.reste)) + '</b> ' + M.payJusqua + '.'),
       notes: ['Donne-moi le solde que ta banque affiche : je recale tout, et je te réponds pour de bon.'],
       ops: [],

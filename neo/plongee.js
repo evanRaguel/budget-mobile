@@ -396,7 +396,7 @@
             .join('') +
           '<p class="n-note">Ta banque ne les montre pas encore. Elles s\'effacent toutes seules quand la vraie opération arrive.</p>'
       });
-    if (L.length > 1) L.push({n: 'Vraiment sur ton compte', v: M.solde, t: 'tot'});
+    if (L.length > 1) L.push({n: 'Ce que tu as vraiment', v: M.solde, t: 'tot'});
     if (M.payPerdue && M.vieux) return L; // une paye a pu arriver depuis : ce qui restait ce jour-là ne veut plus rien dire
     if (F.tot) L.push({n: 'Déjà promis avant la paye', v: -F.tot, d: F.list.map((o) => ligneDue(o, NEO.T.idx(o.date), 1)).join('')});
     L.push({n: 'Libre', v: F.reste, t: 'tot', d: '<p>Ce que tu peux dépenser sans toucher à ce qui est promis.</p>'});

@@ -912,6 +912,29 @@ html.n-fige .n-date i {
     width: var(--px-w, 460px);
   }
 }
+/* entre les deux, pas assez de ciel à droite des mots : ouverte, elle se pose sur eux, comme sur un téléphone */
+@media (min-width: 900px) and (max-width: 959px) {
+  .n-prix.ouvert {
+    left: -8px;
+    right: -8px;
+    top: -6px;
+    width: auto;
+  }
+  .n-px-la #n-vigie {
+    visibility: hidden;
+  }
+}
+/* là où elle se pose, deux boutons ronds dépasseraient d'elle : ils reviennent quand elle se ferme */
+.n-px-la #n-son,
+.n-px-la #n-bureau {
+  visibility: hidden;
+}
+/* « Tu as… (ta banque affiche…), dont… » : une seule ligne */
+@media (min-width: 1200px) {
+  .n-sous2 {
+    max-width: none;
+  }
+}
 .n-regle {
   position: absolute;
   left: 0;

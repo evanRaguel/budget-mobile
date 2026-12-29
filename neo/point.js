@@ -77,7 +77,7 @@
           ? M.muet.replace(/^t/, 'T') +
             '. Ce jour-là, ' +
             (M.payPerdue
-              ? 'tu avais ' + e(M.solde) + ' sur ton compte'
+              ? 'tu avais ' + e(M.solde) + ' ' + b.surCompte(M)
               : (F.reste >= 0 ? 'il te restait ' : 'il allait te manquer ') + e(Math.abs(F.reste)) + ' ' + M.payJusqua) +
             '. Donne-moi ton solde et je recale tout.'
           : F.reste >= 0

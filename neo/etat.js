@@ -1189,12 +1189,16 @@
         F = X.F,
         a = m.vieux ? 'Le ' + b.fj(m.vuLe) + ', tu avais ' : 'Tu as ';
       if (X.q)
-        return a + P(m.solde) + ' sur ton compte, et ' + P(F.tot) + ' doivent partir ' + (m.payJour ? 'avant ta paye' : m.payDici) + '.';
+        return (
+          a + P(m.solde) + ' ' + b.surCompte(m) + ', et ' + P(F.tot) + ' doivent partir ' + (m.payJour ? 'avant ta paye' : m.payDici) + '.'
+        );
       return (
         a +
         P(m.solde) +
-        ' sur ton compte. ' +
-        (F.tot ? 'Une fois payé ce qui doit tomber (' + P(F.tot) + '), il te reste ' : "Rien ne doit tomber d'ici là : il te reste ") +
+        ' ' +
+        b.surCompte(m) +
+        '. ' +
+        (F.tot ? 'Moins ce qui doit tomber (' + P(F.tot) + '), il te reste ' : "Rien ne doit tomber d'ici là : il te reste ") +
         (seul(F)
           ? '<b>' + P(F.reste) + "</b> pour aujourd'hui."
           : P(F.reste) + ' pour ' + b.plural(F.jours, 'jour') + ', soit <b>' + P(F.parJour) + '</b> par jour.')
@@ -1607,7 +1611,7 @@
           '<b>' +
           P(m.solde) +
           '</b>' +
-          (zero ? '. ' + (X.q ? X.q.dire(P(X.q.v)) : '') : ' sur ton compte.'),
+          (zero ? '. ' + (X.q ? X.q.dire(P(X.q.v)) : '') : ' ' + b.surCompte(m) + '.'),
         notes: zero
           ? ["Chaque paiement refusé peut coûter des frais : évite la carte tant que ta paye n'est pas là."]
           : [
@@ -2423,7 +2427,9 @@
             (m.payJour ? 'avant ta paye' : m.payDici) +
             ', pour ' +
             P(m.solde) +
-            ' sur ton compte.'
+            ' ' +
+            b.surCompte(m) +
+            '.'
           : '',
         vise(X),
         finMois(c)
@@ -2488,7 +2494,7 @@
           ? 'Et ' +
             b.plural(G.act.length, 'chose déjà promise', 'choses déjà promises') +
             " d'ici deux semaines, la plus proche : " +
-            TX(b.min1(String(G.act[0].texte).replace(/ ?[:(].*$/, ''))) +
+            TX(b.min1(NEO.choseCourte(G.act[0].texte)[0])) +
             ' (' +
             (G.act[0].echeance <= m.today ? 'maintenant' : 'le ' + b.fj(String(G.act[0].echeance).slice(0, 10))) +
             ').'
@@ -3128,7 +3134,13 @@
     return {
       gros: m.solde,
       phrase: bas
-        ? '<b>Sans doute ton solde :</b> ' + (m.vieux ? 'le ' + b.fj(m.vuLe) + ', ' : '') + 'tu avais ' + P(m.solde) + ' sur ton compte.'
+        ? '<b>Sans doute ton solde :</b> ' +
+          (m.vieux ? 'le ' + b.fj(m.vuLe) + ', ' : '') +
+          'tu avais ' +
+          P(m.solde) +
+          ' ' +
+          b.surCompte(m) +
+          '.'
         : "<b>Ce n'est sans doute pas ton solde :</b> tu as " +
           P(m.solde) +
           '. Insère ta carte et tape ton code : le plus souvent, seul le sans contact est refusé.',
@@ -3611,7 +3623,7 @@
       phrase: X.q
         ? danger(X)
         : (F.tot
-            ? 'Tu as ' + P(m.solde) + ' sur ton compte, mais <b>' + P(F.tot) + '</b> sont déjà promis avant ta paye. Il reste '
+            ? 'Tu as ' + P(m.solde) + ' ' + b.surCompte(m) + ', mais <b>' + P(F.tot) + '</b> sont déjà promis avant ta paye. Il reste '
             : 'Rien ne doit partir avant ta paye : il te reste ') +
           (seul(F)
             ? '<b>' + P(F.reste) + "</b> pour aujourd'hui, dernier jour avant ta paye."
@@ -4630,7 +4642,9 @@
       html:
         '<ol class="et-pas"><li><b>Ton solde</b> ' +
         P(m.solde) +
-        ' : ce que tu as sur ton compte.</li><li><b>Moins ce qui doit tomber</b> ' +
+        ' : ce que tu as ' +
+        b.surCompte(m) +
+        '.</li><li><b>Moins ce qui doit tomber</b> ' +
         P(F.tot) +
         ' : ce qui est déjà promis avant ta paye.</li><li><b>Égale ton argent libre</b> ' +
         P(F.reste) +
