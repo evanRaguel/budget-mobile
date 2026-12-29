@@ -1,6 +1,6 @@
 'use strict';
-/* La plongée : sous la surface, d'où vient chaque chiffre. Le jour choisi, la recette du chiffre du jour, ce qui part avant la paye, les enveloppes, les dettes.
-   Et les fiches qui s'ouvrent quand on touche une bulle, une bouée ou un poisson. */
+/* Le dessous des chiffres : d'où vient chacun. Le jour choisi, la recette du chiffre du jour, ce qui part avant la paye, les enveloppes, les dettes.
+   Et les fiches qui s'ouvrent quand on touche une étiquette, une tour ou une enseigne. */
 (function () {
   const NEO = window.NEO,
     H = window.HORIZON,

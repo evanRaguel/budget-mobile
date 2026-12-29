@@ -1264,7 +1264,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     if (window.NEO) {
       // la page neuve a ses propres réglages : une seule porte
       el.innerHTML =
-        '<h2>Réglages de la page</h2><p class="note">Cacher les montants, voir les prix en heures de travail, le son, les tiroirs, le mode phare, un autre appareil : tout est au même endroit.</p>' +
+        '<h2>Réglages de la page</h2><p class="note">Cacher les montants, voir les prix en heures de travail, le son, les tiroirs, le mode bureau, un autre appareil : tout est au même endroit.</p>' +
         '<button type="button" class="ghost" data-act="outils">Ouvrir les réglages rapides</button>';
       return;
     }

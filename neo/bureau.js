@@ -124,7 +124,12 @@
   const q = (s) => P.el.querySelector(s);
   function peindreCiel() {
     const c = HO().cielDe(null, {L: P.L, sol: P.sol, e: P.e}),
-      cle = [c.pal, round(c.el * 3), P.L, P.H, P.sol, c.lune.on && round(c.lune.xy[1] / 6)].join();
+      Z = VILLE.motsDe(P.el, [q('.fa-haut')], [q('.fa-cmd')]),
+      lune = VILLE.degage(c.lune.xy, 13, Z, P.L);
+    c.soleil = VILLE.degage(c.soleil, 17, Z, P.L) || c.soleil;
+    if (lune) c.lune.xy = lune;
+    else c.lune.on = false;
+    const cle = [c.pal, round(c.el * 3), P.L, P.H, P.sol, round(c.soleil[0] / 6), c.lune.on && c.lune.xy.map((v) => round(v / 6))].join();
     if (cle === P.cleC) return false;
     P.cleC = cle;
     const neuf = P.pal !== c.pal + P.L + P.H + P.sol;

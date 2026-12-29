@@ -238,16 +238,31 @@
       hs = force != null ? force : A ? A.soleil(t, GWADA[0], GWADA[1]).el : 45,
       w = window.HORIZON && window.HORIZON.S && window.HORIZON.S.meteo,
       m = w && force == null ? {nuages: w.nuages, pluie: w.pluie} : {nuages: 0.3, pluie: 0},
-      cle = [Math.round(hs * 2), Math.round(m.nuages * 8), Math.round(m.pluie * 6), I.L, I.H, Math.round(t / 6e5)].join();
-    if (cle === E.cleL || !I.L) return;
+      l = A ? A.lune(t, GWADA[0], GWADA[1]) : {el: 30, az: 180, phase: 0.5},
+      hl = force != null && force < 0 ? 40 : l.el,
+      yh = I.H * (portrait() ? 0.62 : 0.8);
+    if (!I.L) return;
+    // ni le soleil ni la lune derrière les mots de l'en-tête
+    const Z = V2.motsDe(el, [$('l-tete')], [$('n-dock')]),
+      sol0 = [I.L * (portrait() ? 0.86 : 0.9), yh * (1 - 0.7 * Math.sin(Math.max(-6, hs) * RAD))],
+      soleil = V2.degage(sol0, 17, Z, I.L) || sol0,
+      lune = V2.degage([I.L * 0.86, yh * (1 - 0.72 * Math.sin(hl * RAD))], 13, Z, I.L),
+      cle = [
+        Math.round(hs * 2),
+        Math.round(m.nuages * 8),
+        Math.round(m.pluie * 6),
+        I.L,
+        I.H,
+        Math.round(t / 6e5),
+        Math.round(soleil[0] / 4),
+        lune ? Math.round(lune[0] / 4) : ''
+      ].join();
+    if (cle === E.cleL) return;
     E.cleL = cle;
     E.P = V2.couleurs(hs, m);
     E.nua = m.nuages;
     const P2 = E.P,
       bas = I.H + 2,
-      l = A ? A.lune(t, GWADA[0], GWADA[1]) : {el: 30, az: 180, phase: 0.5},
-      hl = force != null && force < 0 ? 40 : l.el,
-      yh = I.H * (portrait() ? 0.62 : 0.8),
       etoiles =
         A && P2.nuit > 0.02
           ? A.etoiles(t, GWADA[0], GWADA[1]).map((s) => ({
@@ -265,8 +280,8 @@
       rue: bas,
       etoiles,
       nuages: m.nuages,
-      soleil: [I.L * (portrait() ? 0.86 : 0.9), yh * (1 - 0.7 * Math.sin(Math.max(-6, hs) * RAD))],
-      lune: {on: hl > 0.5 && P2.nuit > 0.05, xy: [I.L * 0.86, yh * (1 - 0.72 * Math.sin(hl * RAD))], phase: l.phase}
+      soleil,
+      lune: {on: !!lune && hl > 0.5 && P2.nuit > 0.05, xy: lune, phase: l.phase}
     });
     el.style.setProperty('--ciel', V2.css(P2.ciel[4]));
     net = 0;

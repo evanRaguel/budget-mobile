@@ -169,7 +169,7 @@
     eclairer(t.clientX, t.clientY, true);
     if (ev.type === 'touchstart') ev.stopImmediatePropagation();
   }
-  // dans le noir, le doigt éclaire et rien d'autre : ni la mer, ni l'île, ni un graphique ne doit le sentir
+  // dans le noir, le doigt éclaire et rien d'autre : ni la ville, ni la 3D, ni un graphique ne doit le sentir
   function sourd(ev) {
     if (L.on && ev.pointerType !== 'mouse' && !horsLampe(ev.target) && !eclaire(ev.clientX, ev.clientY)) ev.stopImmediatePropagation();
   }

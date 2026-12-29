@@ -315,8 +315,19 @@
           (futur || i === T.auj ? 'te reste ' : 'te restait ') +
           P(v, {rond: 1}) +
           ' et ça ne descend pas plus bas de deux semaines.'
-        : 'au plus bas, le ' + b.fj(T.date(m)) + ', il ' + (futur ? 'te restera ' : 'te restait ') + P(v, {rond: 1}) + '.')
+        : (futur ? 'il te restera ' : 'il te restait ') +
+          P(v, {rond: 1}) +
+          ' le ' +
+          b.fj(T.date(m)) +
+          (futur ? suite(T, m) : ', au plus bas.'))
     );
+  }
+  // la phrase ne regarde que deux semaines : ce qui vient juste après se dit aussi, sinon « au plus bas » mentirait
+  function suite(T, m) {
+    const fin = Math.min(T.N - 1, m + 45);
+    let k = m;
+    while (k <= fin && T.Bas[k] >= 0) k++;
+    return k <= fin ? ', puis tu passes sous zéro le ' + B().fj(T.date(k)) + ', à ton rythme actuel.' : ', au plus bas des deux semaines.';
   }
   const maj = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   let tDit = 0;

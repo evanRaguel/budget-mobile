@@ -1827,7 +1827,12 @@
   function cielDuJour(i) {
     if (!window.ASTRES || !scene) return;
     const c = cielDe(i, {L: S.L, sol: S.sol, e: S.e}),
-      m = c.m,
+      Z = VILLE.motsDe($('n-heros'), [$('n-etiq'), $('n-grand'), $('n-sous'), $('n-sous2')], [$('n-dock')]),
+      lune = VILLE.degage(c.lune.xy, 13, Z, S.L);
+    c.soleil = VILLE.degage(c.soleil, 17, Z, S.L) || c.soleil;
+    if (lune) c.lune.xy = lune;
+    else c.lune.on = false;
+    const m = c.m,
       cle = [c.pal, Math.round(c.el * 3), c.soleil.concat(c.lune.xy).map((x) => Math.round(x / 3)), S.L, S.Hh, S.sol].join();
     if (cle === S.cleC) return;
     S.cleC = cle;

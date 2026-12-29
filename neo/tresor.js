@@ -156,12 +156,28 @@
       hs = soir(A ? A.soleil(t, GWADA[0], GWADA[1]).el : -6),
       w = window.HORIZON && window.HORIZON.S && window.HORIZON.S.meteo,
       m = w ? {nuages: w.nuages, pluie: w.pluie} : {nuages: 0.3, pluie: 0},
-      cle = [Math.round(hs * 2), Math.round(m.nuages * 8), Math.round(m.pluie * 6), I.L, I.H, Math.round(t / 6e5)].join();
-    if (cle === E.cleL || !I.L) return;
+      l = A ? A.lune(t, GWADA[0], GWADA[1]) : {el: 40, phase: 0.5},
+      yh = I.H * 0.66;
+    if (!I.L) return;
+    // la lune ne passe pas derrière les mots de l'en-tête
+    const lune = V2.degage(
+        [I.L * (portrait() ? 0.7 : 0.62), Math.max(I.H * 0.09, yh * (1 - 0.8 * Math.sin(l.el * RAD)))],
+        13,
+        V2.motsDe(el, [$('tr-tete')], [$('n-dock')]),
+        I.L
+      ),
+      cle = [
+        Math.round(hs * 2),
+        Math.round(m.nuages * 8),
+        Math.round(m.pluie * 6),
+        I.L,
+        I.H,
+        Math.round(t / 6e5),
+        lune ? Math.round(lune[0] / 4) : ''
+      ].join();
+    if (cle === E.cleL) return;
     E.cleL = cle;
     E.P = V2.couleurs(hs, m);
-    const l = A ? A.lune(t, GWADA[0], GWADA[1]) : {el: 40, phase: 0.5},
-      yh = I.H * 0.66;
     V2.ciel(fond, {
       L: I.L,
       H: I.H,
@@ -178,11 +194,7 @@
         : [],
       nuages: m.nuages,
       soleil: null,
-      lune: {
-        on: l.el > 0.5,
-        xy: [I.L * (portrait() ? 0.7 : 0.62), Math.max(I.H * 0.09, yh * (1 - 0.8 * Math.sin(l.el * RAD)))],
-        phase: l.phase
-      }
+      lune: {on: !!lune && l.el > 0.5, xy: lune, phase: l.phase}
     });
     TE = null;
     net = 0;
@@ -1661,6 +1673,7 @@
     puces();
     fil();
     lire();
+    lumiere(); // l'en-tête est écrit : la lune lui laisse la place
     viser(true);
     if (premiere) {
       premiere = false;

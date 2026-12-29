@@ -2,7 +2,7 @@
 /* Repères de vie : un jour où quelque chose a changé. Le drapeau se pose n'importe où sur tes années, et la page compare
    la même durée des deux côtés, poste par poste, puis dit si l'écart résiste au hasard (moteur/avantapres.js).
    Deux repères arrivent tout seuls, lus dans ta fiche : ton contrat et ta voiture. Les époques trouvées par le calcul se proposent aussi.
-   Chaque repère flotte sur la mer, se pose sur le calendrier et sur les courbes, et le cerveau comprend « depuis la voiture ».
+   Chaque repère se montre dans le décor, se pose sur le calendrier et sur les courbes, et le cerveau comprend « depuis la voiture ».
    Rangé dans tes réglages : les mêmes sur tous tes appareils. */
 (function () {
   const NEO = window.NEO,
@@ -1198,8 +1198,11 @@
               P0(Math.abs(ecr(r.tot))) +
               (r.tot.d > 0 ? ' de plus' : ' de moins') +
               " par mois qu'avant. " +
-              MOTS_VERDICT[r.tot.verdict] +
-              '.',
+              (r.court || r.tot.verdict === 'tot'
+                ? MOTS_VERDICT.tot + '.'
+                : r.tot.verdict === 'hasard'
+                  ? "Ce n'est pas encore sûr : un écart pareil arrive par hasard " + fois(r.tot.p) + ' fois sur 100.'
+                  : MOTS_VERDICT[r.tot.verdict] + ' : ' + enClair(r).replace(/^U/, 'u')),
             eur: Math.min(60, Math.abs(r.tot.d)),
             j: 3,
             sur: 0.9,

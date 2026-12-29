@@ -213,6 +213,46 @@
   const nappe = (x, y) =>
     bruit(x, y) * 0.5 + bruit(x * 2.1 + 9, y * 2.1) * 0.26 + bruit(x * 4.3, y * 4.3 + 5) * 0.15 + bruit(x * 8.7, y * 8.7) * 0.09;
 
+  /* ---------- un astre ne passe jamais derrière des mots ---------- */
+  // les mots posés sur une scène, ligne par ligne, mesurés là où ils sont ; `pleins` : ce qui occupe toute sa place (le menu de côté)
+  function motsDe(scene, racines, pleins) {
+    const Z = [];
+    if (!scene) return Z;
+    const o = scene.getBoundingClientRect(),
+      g = document.createRange(),
+      pose = (q) => q.width && Z.push([q.left - o.left, q.top - o.top, q.width, q.height]);
+    racines.forEach((e) => {
+      if (!e || !e.getClientRects().length) return;
+      const w = document.createTreeWalker(e, 4);
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        if (!n.data.trim()) continue;
+        g.selectNodeContents(n);
+        Array.from(g.getClientRects()).forEach(pose);
+      }
+    });
+    (pleins || []).forEach((e) => e && e.getClientRects().length && pose(e.getBoundingClientRect()));
+    return Z;
+  }
+  // il garde sa vraie hauteur et glisse jusqu'à la place libre la plus proche ; rend null s'il n'y en a pas. r : son rayon, L : la largeur du ciel
+  function degage(xy, r, Z, L) {
+    const [x, y] = xy;
+    // d'abord bien à l'aise, puis au plus près des mots, quitte à toucher le bord de l'écran
+    for (const [m, b] of [
+      [r + 7, r + 7],
+      [r + 2, r * 0.4]
+    ]) {
+      const R = Z.filter((z) => y > z[1] - m && y < z[1] + z[3] + m).map((z) => [z[0] - m, z[0] + z[2] + m]),
+        libre = (v) => !R.some((q) => v > q[0] && v < q[1]);
+      if (libre(x)) return xy;
+      const c = []
+        .concat(...R)
+        .filter((v) => v >= b && v <= L - b && libre(v))
+        .sort((p, q) => abs(p - x) - abs(q - x));
+      if (c.length) return [c[0], y];
+    }
+    return null;
+  }
+
   /* ---------- le ciel : dégradé, soleil, lune, étoiles ---------- */
   function ciel(cv, o) {
     const {L, H, d, P, rue} = o,
@@ -939,6 +979,8 @@
     return {l: L, m, yt};
   }
   window.VILLE = {
+    motsDe,
+    degage,
     couleurs,
     ciel,
     nuages,

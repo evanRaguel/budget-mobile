@@ -45,7 +45,9 @@
       mi = document.createElement('canvas'),
       sol = document.createElement('canvas'),
       tours = document.createElement('canvas'),
-      soleil = [l * 0.82, haut(s.el)];
+      Z = V.motsDe(fond, [fond.parentElement]),
+      soleil = V.degage([l * 0.82, haut(s.el)], 17, Z, l) || [l * 0.82, haut(s.el)],
+      lune = V.degage([l * 0.76, haut(n.el)], 13, Z, l);
     V.ciel(ciel, {
       L: l,
       H: h,
@@ -54,7 +56,7 @@
       rue,
       nuages: 0.34,
       soleil,
-      lune: {on: n.el > 0.5, xy: [l * 0.76, haut(n.el)], phase: n.phase},
+      lune: {on: !!lune && n.el > 0.5, xy: lune, phase: n.phase},
       etoiles:
         P.nuit > 0.02
           ? A.etoiles(t, LIEU.lat, LIEU.lon).map((e) => ({

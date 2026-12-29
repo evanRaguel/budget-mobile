@@ -138,6 +138,9 @@
           ef = Z.effort(0, 0, c.b.SUR),
           d = c.b.addDays(c.M.payDate, -1),
           m = Z.bande(Math.max(0, Z.J1 - 1));
+        // le premier jour sous zéro à ce rythme : le même que celui de « je passe sous zéro quand ? »
+        let bas = null;
+        for (let i = c.T.auj; hab.soldePaye < 0 && bas == null && i < c.T.paye; i++) if (c.T.Bas[i] < 0) bas = i;
         if (r <= c.b.SUR)
           return {
             calme: 'À ta façon habituelle, ' + c.b.risqueDit(c.M, r) + '. Tu y arriverais avec ' + P(hab.soldePaye) + '.'
@@ -146,7 +149,9 @@
           niveau: r > 0.6 ? 'urgent' : 'attention',
           titre: maj1(c.b.chances(r)) + ' de passer sous zéro avant ta paye',
           phrase:
-            "Si tu dépenses comme d'habitude, tu arrives au " +
+            "Si tu dépenses comme d'habitude, tu " +
+            (bas == null ? '' : 'passes sous zéro le ' + c.b.fj(c.T.date(bas)) + ' et tu ') +
+            'arrives au ' +
             c.pay +
             ' avec ' +
             P(hab.soldePaye) +
@@ -228,11 +233,17 @@
       }
       if (neg == null) return {calme: "Au plus bas d'ici 60 jours : " + P0(T.Bas[mi]) + ' le ' + c.b.fj(T.date(mi)) + '.'};
       const dur = T.A[ma] < 0;
+      // à ce rythme, le compte passe déjà sous zéro avant la paye : une autre alerte le dit, celle-ci raconte la suite
+      let encore = false;
+      for (let i = T.auj; i < T.paye; i++) if (T.Bas[i] < 0) encore = true;
       return {
         niveau: dur ? 'urgent' : 'attention',
-        titre: 'Sous zéro le ' + c.b.fj(T.date(neg)) + ' à ton rythme actuel',
+        suit: encore && 'manque',
+        titre: encore
+          ? 'Après ta paye, de nouveau sous zéro le ' + c.b.fj(T.date(neg))
+          : 'Sous zéro le ' + c.b.fj(T.date(neg)) + ' à ton rythme actuel',
         phrase:
-          'Tu descendrais à ' +
+          (encore ? 'À ton rythme actuel, tu descendrais à ' : 'Tu descendrais à ') +
           P0(T.Bas[mi]) +
           ' le ' +
           c.b.fj(T.date(mi)) +
@@ -453,7 +464,7 @@
           L.slice(0, 3)
             .map((x) => e(x.cat) + ' +' + P0(-x.r).replace('+', ''))
             .join(', ') +
-          (L.length > 3 ? '…' : '') +
+          (L.length > 3 ? ' et ' + c.b.plural(L.length - 3, 'autre') : '') +
           '. Ton budget par jour en tient déjà compte.',
         eur: t * 0.4,
         j: 0,
@@ -1392,14 +1403,16 @@
   };
   // une chose à faire en deux morceaux : l'essentiel, puis le détail
   const couper = (NEO.choseCourte = (t) => {
-    const s = net(t).replace(/^(avant|mi-|à la|jusqu|printemps|début|fin)[^:]*:\s*/i, ''),
+    const s0 = net(t),
+      apres = (/^(?:après|une fois|dès)[^:]*(?=:\s)/i.exec(s0) || [''])[0].trim(),
+      s = s0.replace(/^(avant|mi-|à la|jusqu|printemps|début|fin|après|une fois|dès)[^:]*:\s*/i, ''),
       si = /^si /i.test(s) ? Math.max(0, s.indexOf(', ') + 2) : 0,
       k0 = s.slice(si).search(/ : |\. |, | > /),
       k = k0 < 0 ? -1 : k0 + si,
       q = k > 12 ? s.slice(0, k) : s,
       z = q.length > 78 ? q.slice(0, 76).replace(/\s\S*$/, '') + '…' : q,
       r = maj1(s.slice(q.length).replace(/^[\s,.:;>]+/, ''));
-    return [z, z !== q ? s : r];
+    return [z, (apres ? apres + '. ' : '') + (z !== q ? maj1(s) : r)];
   });
   veille(
     'faire',
@@ -1442,7 +1455,7 @@
           phrase:
             e(maj1(couper(r[0].a.texte)[0])) +
             (r.length > 1 ? ', et ' + c.b.plural(r.length - 1, 'autre') : '') +
-            ". Coche-la si c'est fait, ou laisse tomber.",
+            (r.length > 1 ? '. Coche ce qui est fait, laisse tomber le reste.' : ". Coche-la si c'est fait, ou laisse tomber."),
           eur: 14,
           j: 2,
           sur: 0.7,
@@ -2037,6 +2050,12 @@
     const H = masques(),
       L = w.L;
     L.sort((x, y) => (y.tete || 0) - (x.tete || 0) || (y.niveau === 'urgent') - (x.niveau === 'urgent') || y.score - x.score);
+    // une alerte qui raconte la suite d'une autre se lit juste après elle, jamais avant
+    L.filter((x) => x.suit).forEach((x) => {
+      const i = L.indexOf(x),
+        k = L.findIndex((y) => y.v.id === x.suit);
+      if (k > i) L.splice(k, 0, L.splice(i, 1)[0]);
+    });
     R = {
       c: w.c,
       tous: w.tous,
