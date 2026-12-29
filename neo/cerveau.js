@@ -336,6 +336,30 @@
       [/ c est (quand|combien|ouu|pourquoi) (?:que |qu )/g, ' $1 ']
     ],
     orthographe = (s) => ORTHO.reduce((t, [re, par]) => t.replace(re, par), s);
+  /* « vingt-cinq euros », « soixante et onze », « mille deux cents » : un nombre écrit en plusieurs mots est un seul nombre,
+     lu comme dans la dictée (moteur/saisie.js). « douze euros cinquante » aussi. Un mot seul, sans euros, reste un mot. */
+  const MOT_NB =
+      '(?:une?|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingts?|trente|quarante|cinquante|soixante|cents?|mille)',
+    SUITE_NB = new RegExp('(^|[^a-z0-9])(' + MOT_NB + '(?:(?:[ -]+et)?[ -]+' + MOT_NB + ')+)(?![a-z0-9])', 'g'),
+    SEUL_NB = new RegExp('(^|[^a-z0-9])(' + MOT_NB + ')(?= (?:euros?|balles)(?![a-z]))', 'g'),
+    BOUT_NB = new RegExp('( (?:euros?|balles) )(' + MOT_NB + ')(?= (?:de|d|en|chez|a|au|pour|hier|ce|et|le|la|aujourd)[^a-z]| *$)', 'g'),
+    lu = (w) => (window.SAISIE ? window.SAISIE.enLettres(w, 0) : null);
+  function nombres(s) {
+    if (!/euro|balles|vingt|trente|quarante|cinquante|soixante|cent|mille|dix|quatre/.test(s)) return s;
+    return s
+      .replace(SUITE_NB, (m, a, x) => {
+        const W = x.split(/[ -]+/),
+          L = [];
+        while (W.length) {
+          const y = lu(W);
+          L.push(y && y.n > 1 ? String(y.v) : W[0]);
+          W.splice(0, y && y.n > 1 ? y.n : 1);
+        }
+        return a + L.join(' ');
+      })
+      .replace(SEUL_NB, (m, a, x) => (lu([x]) ? a + lu([x]).v : m))
+      .replace(BOUT_NB, (m, a, x) => (lu([x]) && lu([x]).v >= 10 && lu([x]).v < 100 ? a + lu([x]).v : m));
+  }
   function norm(q) {
     let s =
       ' ' +
@@ -343,11 +367,13 @@
         .toLowerCase()
         .replace(/où/g, ' ouu ') +
       ' ';
-    s = s
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/œ/g, 'oe')
-      .replace(/[\u00a0\u202f]/g, ' ');
+    s = nombres(
+      s
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/œ/g, 'oe')
+        .replace(/[\u00a0\u202f]/g, ' ')
+    );
     s = s
       .replace(/(^|[^\d])(20\d\d)-(\d\d)-(\d\d)(?!\d)/g, '$1 @$2x$3x$4 ')
       .replace(
@@ -1951,6 +1977,7 @@
     ['futur|le futur|mon futur|avenir|mon avenir|c est quoi mon (?:futur|avenir)', 'espace', 'futur'],
     ['gagner|opportunites|carte au tresor|rue des gains|enseignes?|pistes', 'espace', 'gagner'],
     ['plan d attaque', 'gagner', 'attaque'],
+    ['(?:mes |les |tes )?papiers|mon dossier', 'gagner', 'papiers'],
     ['simulateur d appel|simulateur', 'gagner', 'appel'],
     ['levier salaire|levier', 'gagner', 'levier'],
     ['semaine de travail', 'gagner', 'heures'],

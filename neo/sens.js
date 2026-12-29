@@ -885,6 +885,32 @@
     c0 &&
     ((c0.sup && c0.sup.t === 'flou') ||
       (/^(?:premier|dernier)$/.test(c0.m) && !(c0.ents || []).length && (c0.mots || []).concat(c0.ignores || []).length > 0));
+  /* Des tournures que les règles lisent toujours bien : comptées sur les 14 000 phrases d'apprentissage, elles ont raison à chaque
+     fois. La partie apprise n'y touche pas. X : un poste, un magasin, un contrat ; P : quelqu'un ; V : une ville ; D : une date ; N : un nombre */
+  const ART = '(?:(?:le|la|les|l|mon|ma|mes|du|des|un|une) )?',
+    SURES = [
+      ['depense', '^(?:(?:et|alors|donc) )?(?:(?:de|d|en|pour|chez|a|au|aux|dans) )?' + ART + '[XPV]$'], // « le pain », « pour quelqu'un »
+      ['depense', '^(?:combien|mes)\\b.* chez [XP](?: D)?$'],
+      ['depense', '^combien (?:sur |pour |pendant )?D (?:en|de|d|pour|chez) ' + ART + '[XPV]$'],
+      ['acheter', '\\bachet.* N\\b'], // « j'achète une console à 400 € »
+      ['moyenne', '^(?=.*\\bcombien\\b)(?=.*\\bcout)(?=.*\\b[XP]\\b).* (?:par|chaque|tous les|toutes les) '],
+      ['autrefois', '\\bsi\\b.*\\b(?:avais|avait|etais|etait)\\b(?!.* paye N$)'],
+      [
+        'fiche',
+        '^(?!c est quoi|qu est ce|c quoi|j ai (?!droit|une?|la|ma|combien)\\b)(?!.*\\brembours)(?=(?:\\S+ ){0,8}\\S+$).*\\b(?:fiche|mutuelle|titre|bulletin)\\b'
+      ],
+      ['dettes', '^(?:combien |est ce que )*(?:je|j) (?:lui |leur )?dois\\b(?!.*\\b(?:donner|limiter|payer|mettre)\\b).* a '],
+      ['contrat', '^(?!si |a la fin|j ai )(?=.*\\bcontrat\\b).*\\b(?:quand|expire|finit?|termine|jusqu|date)\\b'],
+      ['contrats', '^combien (?:me |m )?(?:ca )?cout.*\\bX$'],
+      ['reste', '\\breste\\b.*\\bpaye$'],
+      ['gros', '^(?:le |mon )?(?:max|maximum) que j ai depense']
+    ].map(([m, r]) => [m, new RegExp(r)]),
+    sure = (c0, j) => {
+      const m = c0.m || 'depense';
+      // un jour de la semaine, un montant au plus ou au moins : la question toute faite les perdrait
+      if (m === 'depense' && ((c0.wd || []).length || c0.max != null || c0.min != null)) return true;
+      return SURES.some(([k, r]) => k === m && r.test(j)) && !(c0.ents || []).some((y) => /^Rembours/.test((y.v || [])[0] || ''));
+    };
   // les règles ont le dernier mot : la partie apprise n'a rien à dire sur cette phrase
   function tranchee(q, c0) {
     const vide = renvoyee(c0);
@@ -902,6 +928,7 @@
         seul = !(c0.ents || []).length && !(c0.mots || []).length && (c0.ignores || []).length === 1 && c0.ignores[0];
       if (de === 'X' || (seul && de === seul)) return true;
     }
+    if (c0 && !vide && sure(c0, x.j.join(' '))) return true;
     return x.j.length < 2 || x.j.length > 60 || !!(c0 && verifiees() && connue(x));
   }
   // rend {c: la question lue}, avec `relu` quand la phrase a été ramenée à une autre, et `autre` : ce que les règles avaient lu, elles

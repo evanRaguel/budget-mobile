@@ -157,6 +157,88 @@
     });
     return cocher(M, id, etape);
   }
+  /* ---------- ce qu'il faut pour l'avoir : chaque condition, cochée contre ce que je sais de toi ---------- */
+  // une condition : {id, t, ok : 1 remplie, 0 à vérifier, 2 papier à préparer, -1 pas remplie ; n : la preuve ; u : la page officielle ;
+  //   etape : l'étape qui la vérifie ; p : le papier, le même pour toutes les pistes ; age : son âge maximum en jours ; q et bon : la question à te poser et la bonne réponse ;
+  //   cert : les chances une fois la bonne réponse donnée ; ios : la version d'iOS que demande l'application }
+  const PAPIERS = {
+    identite: "Ta carte d'identité ou ton passeport",
+    domicile: 'Un justificatif de domicile à ton nom',
+    hebergement: "L'attestation de la personne qui t'héberge, avec sa pièce d'identité et son justificatif",
+    rib: 'Le RIB de ton compte actuel',
+    paie: 'Ta dernière fiche de paie',
+    impot: "Ton dernier avis d'impôt",
+    scolarite: 'Ton certificat de scolarité'
+  };
+  const COURTS = {
+    identite: "ta carte d'identité",
+    domicile: 'ton justificatif de domicile',
+    hebergement: "l'attestation d'hébergement",
+    rib: 'ton RIB',
+    paie: 'ta dernière fiche de paie',
+    impot: "ton avis d'impôt",
+    scolarite: 'ton certificat de scolarité'
+  };
+  const NEUF = 31; // un papier que tu viens de sortir a déjà un mois au plus : il reste valable son âge maximum moins un mois
+  const papiers = () => (REG() ? REG().get('papiers', {}) : null) || {};
+  function papier(code, jour) {
+    // prêt une fois, prêt pour toutes les pistes qui le demandent
+    if (!REG()) return;
+    const D = Object.assign({}, papiers());
+    if (jour) D[code] = jour;
+    else delete D[code];
+    REG().set('papiers', D);
+    SIG++;
+  }
+  function repondre(id, c, v) {
+    // la même réponse une deuxième fois l'enlève
+    return noter(id, (e) => {
+      const K = Object.assign({}, e.k);
+      if (K[c] === v) delete K[c];
+      else K[c] = v;
+      if (Object.keys(K).length) e.k = K;
+      else delete e.k;
+    });
+  }
+  function telephone() {
+    // la version d'iOS : lue ici sur un iPhone, sinon la dernière que ton téléphone a notée
+    const lu = (s) => String(s || '').match(/(\d+)[._](\d+)/),
+      u = typeof navigator === 'undefined' ? null : String(navigator.userAgent || '').match(/iPhone OS (\d+_\d+)/),
+      f = REG() ? (REG().get('fluidite', {}) || {}).iphone : null,
+      v = lu(u ? u[1] : f && f.systeme);
+    // depuis iOS 26, Safari dit toujours 18.6 ou 18.7 : c'est un minimum
+    return v ? {v: +v[1], t: v[1] + '.' + v[2] + (+v[1] === 18 && +v[2] >= 6 ? ' ou plus récent' : '')} : null;
+  }
+  function conditions(M, id, L) {
+    const b = B(),
+      K = (etats()[id] || {}).k || {},
+      D = papiers(),
+      T = Array.isArray(L) ? L.filter((c) => c && typeof c === 'object' && String(c.t || '').trim()) : [];
+    return T.map((c, i) => {
+      const x = Object.assign({}, c, {id: String(c.id || 'c' + i), t: String(c.t), n: String(c.n || '')}),
+        ok = b.n(c.ok);
+      if (c.ios) {
+        const v = telephone();
+        x.etat = v && v.v >= c.ios ? 'ok' : 'voir';
+        x.n = !v
+          ? 'Je le saurai quand tu ouvriras cette page sur ton téléphone.'
+          : 'Ton iPhone est sous iOS ' + v.t + (v.v >= c.ios ? '.' : ' : mets-le à jour avant de commencer.');
+      } else if (c.p || ok === 2) {
+        x.p = c.p || id + '.' + x.id;
+        const d = jourDe(D[x.p]),
+          vieux = !!d && b.n(c.age) > 0 && b.diffDays(d, M.today) > c.age - NEUF;
+        x.pret = d && !vieux ? d : null;
+        x.vieux = vieux ? d : null;
+        x.etat = x.pret ? 'ok' : 'papier';
+      } else if (c.q) {
+        x.repondu = K[x.id] || null;
+        x.etat = x.repondu ? (x.repondu === (c.bon || 'oui') ? 'ok' : 'non') : ok === 1 ? 'ok' : 'voir';
+      } else if (c.etape) x.etat = nbFait(((etats()[id] || {}).e || {})[c.etape]) ? 'ok' : 'voir';
+      else x.etat = ok === 1 ? 'ok' : ok === -1 ? 'non' : 'voir';
+      return x;
+    });
+  }
+
   /* ---------- une fiche de veille devient une piste ---------- */
   function groupeDe(v) {
     if (GROUPES[v.groupe]) return v.groupe;
@@ -243,6 +325,10 @@
       if (n.remise != null && p.voies.length > 1)
         p.voies = p.voies.map((x, k) => (k ? Object.assign({}, x, {gain_mois: b.n(n.remise), certitude: b.n(n.remise) ? 1 : 0}) : x));
     }
+    // une condition pas remplie ferme la piste ; une bonne réponse à ce qui n'était pas sûr relève ses chances
+    p.C = conditions(M, id, lire(v.conditions, []) || []);
+    p.ferme = (!p.plusTard && p.C.find((c) => c.etat === 'non')) || null;
+    if (!p.note && p.cert) p.cert = Math.max(p.cert, ...p.C.map((c) => (c.repondu && c.etat === 'ok' ? b.n(c.cert) : 0)));
     p.inconnu = !p.mois && p.unique <= 0 && !p.note;
     p.etapes = (
       E.length ? E : [{id: 'faire', t: p.action || p.titre, min: p.effort, type: p.lien ? 'site' : 'regarder', lien: p.lien}]
@@ -416,7 +502,7 @@
     let av = null,
       fini = true,
       plein = null; // plein : le jour où l'argent arrive sur le nouveau compte
-    const arret = p.etapes.some((s) => s.arret && s.arret.indexOf((e.c || {})[s.id]) >= 0);
+    const arret = !!p.ferme || p.etapes.some((s) => s.arret && s.arret.indexOf((e.c || {})[s.id]) >= 0);
     p.etapes.forEach((s) => {
       const n = nbFait(fait[s.id]),
         fois = Math.max(1, b.n(s.fois) || 1),
@@ -533,6 +619,43 @@
     return L;
   }
   const trouver = (M, id) => liste(M).find((p) => p.id === cle(id)) || null;
+  // ce qui a été vérifié et n'est pas pour toi ; une offre finie n'a plus rien à dire
+  function ecartees(M) {
+    const v = (M.D.veille || []).find((x) => cle(x.id) === 'ecartees'),
+      L = v ? lire(v.ecartees, []) : [];
+    return Array.isArray(L)
+      ? L.filter((x) => x && x.nom && (!x.fin || String(x.fin).slice(0, 10) >= M.today)).map((x) => Object.assign({le: v.date}, x))
+      : [];
+  }
+  // les papiers que demandent les pistes à commencer dans le mois, chacun une seule fois, avec toutes celles qu'il ouvre
+  function dossier(M) {
+    const b = B(),
+      T = {};
+    liste(M)
+      .filter((p) => p.active && p.C.some((c) => PAPIERS[c.p]) && p.E.prochaine && p.E.prochaine === p.E.L.find((s) => !s.auto))
+      .filter((p) => b.diffDays(M.today, p.E.prochaine.prevu) <= 31)
+      .forEach((p) =>
+        p.C.filter((c) => PAPIERS[c.p]).forEach((c) => {
+          const x = T[c.p] || (T[c.p] = {p: c.p, t: PAPIERS[c.p], n: '', age: 0, L: [], pret: null, vieux: null});
+          x.L.push(p);
+          // la demande la plus stricte vaut pour toutes
+          if (b.n(c.age) && (!x.age || c.age < x.age)) x.age = c.age;
+          if (c.n && (!x.n || c.age === x.age)) x.n = c.n;
+          if (c.vieux) x.vieux = c.vieux;
+          x.pret = c.pret;
+        })
+      );
+    const L = Object.keys(T).map((k) => T[k]);
+    L.forEach((x) => {
+      if (x.vieux) x.pret = null;
+    });
+    const P = liste(M).filter((p) => L.some((x) => x.L.indexOf(p) >= 0));
+    return {
+      L: L.sort((x, y) => y.L.length - x.L.length),
+      P: P.sort((x, y) => String(x.fin || '9').localeCompare(String(y.fin || '9')) || y.gain - x.gain),
+      gain: b.r2(b.sum(P, (p) => p.gain))
+    };
+  }
   function total(M, d0) {
     // ce qu'il y a à prendre d'ici un an, en commençant tel jour
     const b = B(),
@@ -995,6 +1118,12 @@
     minutesDe,
     cle,
     estPiste,
+    ecartees,
+    dossier,
+    papier,
+    repondre,
+    PAPIERS,
+    COURTS,
     MARGE,
     SEJOUR,
     URGENT,

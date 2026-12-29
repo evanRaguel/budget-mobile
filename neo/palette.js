@@ -85,6 +85,7 @@
     ['Futurs parallèles', 'scenarios et si simulation', 'futur', 'futurs', "Plusieurs vies possibles, comparées jusqu'en 2034."],
     ['Ma prévision, notée', 'justesse fiable erreurs', 'futur', 'note', 'Mes prévisions passées, face à ce qui est arrivé.'],
     ["Plan d'attaque", 'missions temps libre minutes', 'gagner', 'attaque', 'Tu as 5, 15 ou 60 minutes : quoi faire.'],
+    ['Tes papiers', 'identite domicile justificatif rib dossier banque', 'gagner', 'papiers', 'Préparés une fois, pour toutes tes pistes.'],
     ["Le simulateur d'appel", 'telephone telephoner negocier operateur', 'gagner', 'appel', "T'entraîner avant d'appeler."],
     ['Ta semaine de travail', 'heures de vie temps', 'gagner', 'heures', 'Tes dépenses en heures de travail.'],
     ['Le levier salaire', 'augmentation salaire negociation', 'gagner', 'levier', 'Ce que change un salaire plus haut.'],
@@ -850,26 +851,29 @@
       c = $('classique');
     return f && f.classList.contains('on') ? f : c && c.classList.contains('on') ? c : null;
   };
-  // le bloc devant toi : celui qui occupe le haut de l'écran
   const cadre = (s) => {
     // la carte, ou le tiroir qui la porte ; sur ordinateur ce tiroir n'a pas de boîte
     const r = s._t && s._t.getBoundingClientRect();
     return r && r.height ? r : s.getBoundingClientRect();
   };
   const blocs = () => [...document.querySelectorAll('#m-' + NEO.espace + ' .n-bloc')].filter((s) => cadre(s).height > 20);
+  // le bloc devant toi : celui qui occupe le haut de l'écran
   const devant = () => blocs().filter((s) => cadre(s).bottom > 130 && cadre(s).top < innerHeight * 0.6)[0] || null;
   let visee = null;
   function sauter(d) {
     const S = blocs().sort((a, b) => cadre(a).top - cadre(b).top || cadre(a).left - cadre(b).left);
     if (!S.length) return;
-    let i =
-      visee && S.includes(visee) && Math.abs(cadre(visee).top - 74) < innerHeight
-        ? S.indexOf(visee)
-        : scrollY < 200
-          ? -1
-          : S.indexOf(devant());
-    i += d;
-    if (d > 0 && S[i] && Math.abs(cadre(S[i]).top - 74) < 60 && i < S.length - 1) i++; // déjà devant toi : le suivant
+    // un bloc visé peut s'être vidé en se dessinant : on repart alors de l'endroit où l'écran se trouve
+    const haut = (s) => cadre(s).top - 74,
+      ici = (s) => Math.abs(haut(s)) < 60;
+    let i;
+    if (visee && S.includes(visee) && Math.abs(haut(visee)) < innerHeight) {
+      i = S.indexOf(visee) + d;
+      while (S[i] && ici(S[i]) && (d < 0 || S[i + 1])) i += d; // déjà devant toi : celui d'à côté
+    } else {
+      i = d > 0 ? S.findIndex((s) => haut(s) > 60) : S.filter((s) => haut(s) < -60).length - 1;
+      if (d > 0 && i < 0) i = S.length - 1;
+    }
     if (i < 0) {
       visee = null;
       NEO.glisser(0);

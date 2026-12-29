@@ -152,6 +152,17 @@
       ouvert: 1,
       lire: (M) => [P0(PT().total(M).attendu), "à aller chercher d'ici un an"]
     },
+    papiers: {
+      nom: 'Tes papiers',
+      signe: '<path d="M7 3.500h7l4 4v13H7z"/><path d="M14 3.500v4h4M10 12h5M10 15.500h5"/>',
+      lire: (M) => {
+        const D = PT().dossier(M),
+          k = D.L.length;
+        return k > 1
+          ? [D.L.filter((x) => x.pret).length + ' sur ' + k, 'à préparer une seule fois, pour ' + n(D.P.length, 'piste')]
+          : false;
+      }
+    },
     appel: {
       nom: "Le simulateur d'appel",
       signe:

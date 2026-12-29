@@ -1472,7 +1472,8 @@
     // une aide précise que la page ne calcule pas : ton agent la cherche
     [
       /^(?=.*\b(?:rsa|prime de noel|cheque energie|bourse|crous|visale|mobili jeune)\b)(?=.*\b(?:droit|avoir|toucher|touche|demander|recevoir|eligible|marche)\b).{6,70}$/,
-      (m, q, t) => (/\bmobili jeune\b/.test(t) ? null : false)
+      // … sauf si elle est déjà vérifiée : une de tes pistes, ou une aide écartée avec sa raison
+      (m, q, t) => (NEO.gains && NEO.gains.connue(' ' + t + ' ') ? null : false)
     ],
     [
       /^(?:combien )?(?:je|on) (?:gagne|touche)(?: combien)? (?:par an|a l annee|chaque annee|sur l annee|sur un an|en un an)(?: en tout)?$/,

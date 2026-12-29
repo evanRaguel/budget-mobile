@@ -21,7 +21,7 @@
       return c ? {cadre: Object.assign(c, {q})} : null;
     },
     euros = (x) => String(x).replace('.', ',') + ' €',
-    CONGE = (q, sous) => (NEO.fiche && NEO.fiche.conges && NEO.fiche.conges() ? vers(q, 'fiche', {ton: 'conges', sous}) : null),
+    CONGE = (q, sous) => (NEO.fiche && NEO.fiche.conges && NEO.fiche.conges() ? vers(q, 'fiche', {ton: 'conges', sous}) : false), // sans fiche de paie, seul ton agent peut répondre
     // « telle marque ça m'a coûté combien » : quand aucun magasin, poste ou contrat ne porte ce nom, on le cherche mot pour mot
     inconnue = (nom, reste) => {
       const x = nom.replace(/^(?:et |mais |alors |donc )+/, '').trim();
@@ -124,6 +124,41 @@
           : ''
       ].filter(Boolean)
     });
+  };
+
+  /* ---------- 1 ter. le mois à venir où il sort le plus ---------- */
+  // chaque mois se compte comme dans « combien va sortir en mars ? » : ce qui est prévu, et tes achats de tous les jours
+  C.REP.moischer = (c) => {
+    const b = B(),
+      m = M(),
+      de = c.an && c.an + '-01' > m.cur ? c.an + '-01' : b.nextM(m.cur),
+      L = [];
+    for (let x = de; L.length < 12 && (!c.an || x.slice(0, 4) === c.an) && x <= '2034-12'; x = b.nextM(x)) {
+      const per = C.periodes(' en ' + NEO.plat(b.fml(x)).trim() + ' ', m, true).P[0],
+        k = per && cadre({q: c.q, s0: '', m: 'vivre', per: [per]}),
+        v = k && C.REP.vivre(k);
+      if (v && v.gros) L.push({m: x, v: v.gros, k});
+    }
+    const T = L.slice().sort((x, y) => y.v - x.v),
+      a = T[0],
+      z = T[T.length - 1];
+    if (!a) return C.REP.record(cadre({q: c.q, s0: '', m: 'record', par: 'mois', per: []}));
+    return {
+      gros: a.v,
+      court: b.fml(a.m) + ', environ ' + b.eur0(a.v),
+      phrase: '<b>' + maj(b.fml(a.m)) + '</b> : environ <b>' + b.eur0(a.v) + '</b> à sortir, à ton rythme actuel.',
+      cles: T.slice(1, 3)
+        .map((x) => ['Ensuite', b.eur0(x.v), b.fml(x.m)])
+        .concat(T.length > 3 ? [['Le plus léger', b.eur0(z.v), b.fml(z.m)]] : []),
+      notes: ['Tout est compté : tes charges, tes dettes et tes achats de tous les jours. La paye est à part.'],
+      ops: [],
+      n: L.length,
+      prevu: true,
+      suites: [
+        ['Ce qui sort en ' + b.fml(a.m), a.k],
+        ['Ma fin de mois la plus basse', dem('quel mois va être le plus dur' + (c.an ? ' en ' + c.an : '') + ' ?')]
+      ].filter((x) => x[1])
+    };
   };
 
   /* ---------- 1 bis. l'heure où ta banque écrit ---------- */
@@ -425,8 +460,258 @@
             ? 'cet été'
             : null;
   };
-  const RECU = '(?:recue?|eue?|touchee?|percue?|versee?|viree?|payee?)';
+  const RECU = '(?:recue?|eue?|touchee?|percue?|versee?|viree?|payee?)',
+    // « avant le voyage », « avant de partir en vacances » : un départ ou une chose prévue, pas une date
+    MOMENT =
+      '(?:(?:mon |le )?depart (?:en |pour |a |au |de )?|que je parte? (?:en |a |au )?|de partir (?:en |a |au )?)?(?:la |le |les |l |mon |ma |mes )?(?!\\d)(.{3,30})',
+    avantQuoi = (sens, x) =>
+      C.periodes(' ' + x + ' ', M(), true).P.length || /\b(?:debut|fin|milieu)\b/.test(x)
+        ? null
+        : 'ma paye arrive ' + sens + ' la ' + x + ' ?';
+  const PAR = '(?:par|chaque|tous les|toutes les) (jour|semaine|mois|an)s?',
+    DU = '(?:(?:le|la|les|l|mon|ma|mes|un|une|du|des|de|d) )*',
+    // une charge connue de toi : un contrat, ou une chose qui se prélève
+    // et quand plusieurs portent ce nom (deux assurances), la réponse les donne toutes
+    charge = (x) => {
+      const n = NEO.contrats ? NEO.contrats.nommes(' ' + x + ' ').length : 0;
+      return n === 1
+        ? "c'est quand le prochain prélèvement " + x + ' ?'
+        : n > 1 && !/ et /.test(x)
+          ? 'mes ' + x.replace(/s?$/, 's') + ' passent quand ?'
+          : null;
+    },
+    // la lecture simple, gardée telle quelle quand elle dit bien ce qu'on attend
+    tenir = (q, mode) => ((dem(q) || {}).m === mode ? lue(q, q) : null),
+    dette = (x) => M().dettes.list.some((y) => y.reste > 0 && NEO.plat(x).includes(NEO.plat(y.nom).trim())),
+    // « la semaine dernière », « en novembre » : rien d'autre que cette période, et elle est finie
+    periodeFinie = (x) => {
+      const r = C.periodes(' ' + x + ' ', M(), false);
+      // « en février », dit en décembre : sans doute celui qui vient, pas celui d'il y a dix mois
+      return (
+        r.P.length === 1 &&
+        !/[a-z]/.test(r.s) &&
+        r.P[0].a < r.P[0].b &&
+        r.P[0].b < M().today &&
+        (/ \d{4} /.test(' ' + x + ' ') || B().diffDays(r.P[0].b, M().today) <= 62)
+      );
+    };
   R.unshift(
+    // --- « je dépense 20 € de plus par semaine », « je vis avec 10 € par jour » : une supposition, dite sans « et si »
+    [
+      new RegExp(
+        '^(?:si )?(?:je|j) (depense|vis avec|gagne|economise) ' + N + EU + '(?: (de plus|en plus|de moins|en moins))? ' + PAR + '$'
+      ),
+      (m) =>
+        'et si je ' +
+        (m[1] === 'depense' && !m[3] ? 'vis avec' : m[1].replace('depense', 'dépense').replace('economise', 'économise')) +
+        ' ' +
+        euros(m[2]) +
+        (m[3] ? ' ' + m[3].replace('en ', 'de ') : '') +
+        ' par ' +
+        m[4] +
+        ' ?'
+    ],
+    // --- « je prends un café à 2 € par jour » : ce que ça fait dans l'année
+    [
+      new RegExp('^(?:je|j|on) (?:me )?(?:prends?|achete|bois|boit|mange|paye|paie|fume) .{3,30} (?:a|pour) ' + N + EU + ' ' + PAR + '$'),
+      (m) => euros(m[1]) + ' par ' + m[2] + ', ça fait combien par an ?'
+    ],
+    // --- « j'arrête le tabac et le resto »
+    [/^(?:je|j) arrete (?:de |d )?(?!tout$|la$|ca$).{3,40}$/, (m, q) => ((dem('et si ' + q) || {}).m === 'si' ? 'et si ' + q : null)],
+    // --- « et si je change rien ? » : la même chose que « si je continue comme ça »
+    [
+      /^(?:et )?si (?:(?:je|on|j) (?:ne |n )?(?:change|changeais|bouge|modifie|fais) rien(?: du tout| a rien)?|rien ne change|rien (?:ne )?changeait)$/,
+      () => 'et si je continue comme ça ?'
+    ],
+    // --- « ça part quand mon assurance ? », « le forfait il passe quand ? »
+    [
+      new RegExp('^(?:ca|c|il|elle|ils) (?:part|passe|tombe|arrive|se preleve|est preleve)(?:nt|e|es)? quand ' + DU + '(.{3,24})$'),
+      (m) => charge(m[1])
+    ],
+    [
+      new RegExp('^' + DU + '(.{3,24}?) (?:ca |il |elle |ils )?(?:part|passe|tombe|arrive|se preleve|est preleve)(?:nt|e|es)? quand$'),
+      (m) => charge(m[1])
+    ],
+    // --- « il faut que je paye le loyer j'aurai assez ? »
+    [
+      /^(?:il faut que je|je dois|faut que je) (?:paye|paie|payer|regle|regler) (.{3,30}?) (?:est ce que )?(?:et )?(?:je vais avoir|j (?:aurai|ai|aurais)|ca va|ca passe)(?: assez| de quoi| les moyens| passer)?$/,
+      (m) => {
+        const x = "j'ai assez pour payer " + m[1] + ' ?',
+          r = dem(x);
+        return r && r.m === 'payer' && ((r.du || {}).L || []).length ? x : null;
+      }
+    ],
+    // --- « je peux me l'acheter ? » : le prix manque, la page dit jusqu'où tu peux aller
+    [
+      /^(?:est ce que )?(?:je|j) (?:peux|pourrais|pourrai|peut) (?:me |m )?(?:l |le |la |les )?(?:acheter|offrir|permettre|payer)(?: ca| cela)?$/,
+      () => "je peux m'acheter un truc ?"
+    ],
+    // --- « et si ma paye baissait ? » : de combien ? « une mission à 80 € » : de l'argent en plus, une fois
+    [
+      /^si (?:ma|la|mon|le) (?:paye|paie|salaire) (?:baisse|baissait|diminue|diminuait|chute|chutait|augmente|augmentait|monte|montait|(?:est|etait) (?:plus|moins) (?:basse?|haute?|grande?|gros|grosse|petite?|elevee?))$/,
+      (m, q) => tenir(q, 'si')
+    ],
+    [
+      new RegExp(
+        '^(?:est ce que )?(?:je|j) (?:(?:peux|pourrais|vais|dois) )?(?:faire|fais|prendre|prends|accepter|accepte|avoir) (?:une |un |la |le |des )?(?:petite? )?(?:mission|extra|service|remplacement|boulot|job|taf)s? (?:a|pour|de|qui paye|payee?) ' +
+          N +
+          EU +
+          '$'
+      ),
+      (m, q) => tenir(q, 'si')
+    ],
+    // --- « combien j'ai payé en contrat … » : ce que le contrat t'a pris, pas sa date de fin
+    [
+      /^combien (?:est ce que )?j ai (?:deja )?(?:paye|depense|mis|donne|verse|laisse) (?:en |pour |a |sur |dans )?(?:le |mon |un |l )?(?:contrat|abonnement|forfait) (?:chez |de |d |a )?(.{3,20})$/,
+      (m) => {
+        const r = dem("combien j'ai dépensé chez " + m[1] + ' ?');
+        return r && (r.ents || []).length ? "combien j'ai dépensé chez " + m[1] + ' ?' : null;
+      }
+    ],
+    // --- « combien pour quelqu'un ? » : ce que tu as dépensé, sauf si tu lui dois de l'argent
+    [
+      /^(?:et )?combien (?:c est )?pour (.{3,20})$/,
+      (m, q) => {
+        const r = dem(q);
+        return r && (r.m || 'depense') === 'depense' && (r.ents || []).length === 1 && !dette(m[1]) ? lue(q, q) : null;
+      }
+    ],
+    // --- « montre-moi le graphique de novembre »
+    [
+      /^(?:(?:montre|donne|fais|affiche|dessine)(?: moi)? )?(?:le |un |la |les |mon |mes )?(?:graphiques?|graphes?|courbes?|diagrammes?|camemberts?) (?:de |d |du |des |en |pour |sur )(.{3,30})$/,
+      (m, q) => {
+        const r = dem('mes dépenses en ' + m[1]);
+        return r &&
+          (r.m || 'depense') === 'depense' &&
+          ((r.ents || []).length || (r.per || []).length) &&
+          !(r.ignores || []).length &&
+          !(r.mots || []).length
+          ? 'mes dépenses en ' + m[1]
+          : null;
+      }
+    ],
+    // --- « 5 € de pain hier et 20 € de courses » : plusieurs achats, chacun avec son prix et son poste
+    [
+      new RegExp(
+        '^(?!.*\\b(?:si|combien|quand|quoi|quel(?:le)?s?|peux|peut|faut|veux|vais|va|aurai|gagne|recu|recois|touche|chaque|par|entre|ou|ouu|plus|moins|20\\d\\d|\\d+ (?:fois|jours?|mois|ans?|semaines?|heures?|litres?|km|kilometres?|personnes?))\\b).*\\b' +
+          N +
+          '\\b.*\\b' +
+          N +
+          '\\b'
+      ),
+      (m, q) => {
+        const r = NEO.phrase && NEO.phrase.lire(q);
+        return r &&
+          r.genre === 'depense' &&
+          r.bons.length > 1 &&
+          r.bons.length === r.achats.length &&
+          r.bons.every((z) => z.cat && z.cat !== 'À identifier')
+          ? vers(q, 'noter', {dit: {g: 'depense', v: r.total}})
+          : null;
+      }
+    ],
+    // --- « 20 € de courses à tel endroit » : un achat et sa ville, pas une question sur la ville
+    [
+      new RegExp(
+        '^(?!.*\\b(?:si|combien|quand|quoi|quel(?:le)?s?|peux|peut|faut|veux|vais|va|gagne|recu|recois|par|ou|ouu|plus|moins|(?:a|pour) ' +
+          N +
+          ' euros)\\b).*\\b' +
+          N +
+          ' euros\\b'
+      ),
+      (m, q) => {
+        const r = NEO.phrase && NEO.phrase.lire(q),
+          z = r && r.genre === 'depense' && r.achats.length === 1 ? r.bons[0] : null;
+        return z &&
+          z.montant >= 1 &&
+          z.montant <= 150 &&
+          z.cat &&
+          z.cat !== 'À identifier' &&
+          C.entites(C.norm(q), M(), false).E.some((x) => /^(?:ville|zone)$/.test(x.t))
+          ? vers(q, 'noter', {dit: {g: 'depense', v: r.total}})
+          : null;
+      }
+    ],
+    // --- « t'as vu ma paye ? »
+    [
+      /^(?:t as|tu as|as tu|ta|tas|t a) (?:bien )?vu (?:que )?(?:j ai (?:recu|eu|touche) )?(?:ma|la|mon) (?:paye|paie|salaire)(?: (?:est |a ete )?(?:arrivee?|tombee?|la))?$/,
+      () => 'ma paye est arrivée ?'
+    ],
+    // --- « repas à 1 euro » : la carte étudiante, si la piste existe
+    [
+      /^(?:(?:les?|des|un|mes) )?(?:repas|resto u|crous) (?:a |pour )(?:1|un) euros?(?: (?:au |du )?crous| etudiants?)*$/,
+      (m, q) => tenir(q, 'piste')
+    ],
+    [/^qu est ce que l inflation$/, () => "c'est quoi l'inflation ?"],
+    // --- « courses 80 € la semaine dernière » : déjà payé, à retrouver ou à dater
+    [
+      new RegExp(
+        '^(?!.*\\b(?:je|on|tu|si|peux|combien|quand|achete|acheter|payer|prendre)\\b)(?:(.{3,25}?) (?:a |pour )?' +
+          N +
+          ' euros|' +
+          N +
+          ' euros (?:de |d |en |chez )(.{3,25}?)) ((?:la|le|les|en|au|cette|ce) .{3,30})$'
+      ),
+      (m, q) => {
+        const x = m[1] || m[4],
+          c = periodeFinie(m[5]) ? dem("combien j'ai dépensé en " + x + ' ?') : null;
+        return c && (c.ents || []).length && !(c.ignores || []).length ? vers(q, 'noter', {dit: {g: 'depense', v: +(m[2] || m[3])}}) : null;
+      }
+    ],
+    // --- « j'ai pris 20 € de courses et payé un café » : le deuxième n'a pas de prix, la dictée le dit
+    [
+      new RegExp(
+        '^j ai (?:mis|paye|depense|claque|pris|laisse|sorti) ' +
+          N +
+          ' euros (?:de |d |en |chez |pour )?.{3,25} et (?:j ai )?(?:aussi )?(?:payer?|acheter?|pris|prendre) (?:un |une |des |du |le |la )?[a-z ]{3,25}$'
+      ),
+      (m, q) => vers(q, 'noter', {dit: {g: 'depense', v: +m[1]}})
+    ],
+    // --- « la paye de mars elle arrive avant les vacances ? » : si elle est déjà là, c'est oui ; sinon, l'ordre des deux dates
+    [
+      new RegExp(
+        '^(?:est ce que )?(?:ma|la|mon|le) (?:prochaine? )?(?:paye|paie|salaire)(?: (?:du mois )?(?:de |d )?' +
+          MOIS +
+          ')?(?: (?:est ce qu )?(elle|il))? (?:arrive|arrivera|tombe|tombera|passe|passera|vient|viendra|sera la|est la|est versee?) (?:bien )?(avant ou apres|avant|apres) ' +
+          MOMENT +
+          '$'
+      ),
+      (m, q) => (m[1] || m[2] ? (m[1] && payeDe(q, m[1], null, 'recue')) || avantQuoi(m[3], m[4]) : null)
+    ],
+    [
+      new RegExp('^(?:est ce que )?je (?:suis|serai|vais etre) (?:bien )?payee? (avant|apres) ' + MOMENT + '$'),
+      (m) => avantQuoi(m[1], m[2])
+    ],
+    // --- « c'est quoi le mois le plus cher en 2027 ? » : le mois à venir où il sort le plus, pas un record du passé
+    [
+      /^(?:(?:c est|ce sera|ca sera|quel est|quel sera|dis moi|lequel est) )?(?:quoi |quel |dans quel |en quel )?(?:le |mon )?mois (?:(?:qui )?(?:va|vas|sera|serait|risque)(?: (?:d |de )?(?:me |m )?(?:etre|couter|coute))? |(?:ouu |que )?je vais (?:depenser|payer|sortir) )?(?:le |la )?plus(?: (?:chere?|charges?|couteux|depensier|lourd|d argent))?(?: a venir| pour moi| d argent)?(?: (?:en|de|pour|sur|dans|d ici)? ?(20\d\d|l an prochain|l annee prochaine|l annee qui vient|les prochains mois|les mois a venir|les mois qui viennent))?$/,
+      (m, q, t) => {
+        const futur = /\b(?:va|vas|sera|serait|risque|vais|a venir|prochaine?s?|qui viennent?)\b/.test(t),
+          an = /^20/.test(m[1] || '') ? m[1] : /an prochain|annee/.test(m[1] || '') ? String(+M().cur.slice(0, 4) + 1) : null;
+        return (an ? an > M().cur.slice(0, 4) || (futur && an === M().cur.slice(0, 4)) : futur) ? vers(q, 'moischer', {an}) : null;
+      }
+    ],
+    // --- « combien je dépense le week-end par mois ? »
+    [
+      /^(?=.*\bcombien\b)(?=.*\bweek ?ends?\b)(?=.*\b(?:par|chaque|tous les) mois\b)(?!.*\ben moyenne le week)(?:(?:en|moyenne|par|chaque|tous|les?|mes|mois|combien|est|ce|que|je|on|me|depenses?|coute|coutent|claque|pendant|week|ends?|weekends?|d|argent) ?)+$/,
+      () => 'combien je dépense par mois en moyenne le week-end ?'
+    ],
+    // --- « c'est quoi mon budget tenable ? »
+    [
+      /^(?:(?:c est quoi|quel est|c est combien|dis moi|donne moi) )?(?:mon |le |un )?budget (?:vraiment )?(?:tenable|realiste|raisonnable|faisable)(?: pour moi)?(?: par (?:jour|mois))?$/,
+      (m, q, t) =>
+        /par jour/.test(t) ? 'combien je peux dépenser par jour ?' : 'combien je peux dépenser par mois sans passer sous zéro ?'
+    ],
+    // --- « je veux 500 € en juin je mets combien par semaine ? »
+    [
+      new RegExp(
+        '^(?:je (?:veux|voudrais|aimerais|vise)|il me faut) (?:avoir |mettre )?' +
+          N +
+          EU +
+          ' (?:de cote )?(?:(?:pour|en|d ici|avant|fin) )+(.{3,20}?) (?:je (?:mets|dois mettre|garde|economise)|il faut(?: que je)? (?:mettre|mette)|ca fait|c est) combien (?:de cote )?par (jour|semaine|mois)$'
+      ),
+      (m) => 'je mets combien de côté par ' + m[3] + ' pour avoir ' + euros(m[1]) + ' en ' + m[2] + ' ?'
+    ],
     // --- ta paye
     [
       new RegExp('^(?:j ai|on m a|il m a|ils m ont|mon (?:patron|employeur) m a) (?:(?:bien|deja|enfin) )*' + RECU + ' ' + PAYE + LA + '$'),
@@ -1233,7 +1518,12 @@
           .replace(/^l /, "l'")
           .replace(/ (?:en entier|entierement|completement|en tout|deja)$/, '');
         // « j'ai payé le voyage ? » se lit déjà : seuls « tout payé », « fini de payer » et « il me reste combien » passent par ici
-        if (/reste/.test(m[0])) return "j'ai assez pour payer " + x + ' ?';
+        if (/reste/.test(m[0])) {
+          // encore une somme à venir : son montant et sa date, à côté de ce qui est déjà payé ; sinon, « c'est déjà payé »
+          const q = "j'ai assez pour payer " + x + ' ?',
+            du = (dem(q) || {}).du || {};
+          return (du.L || []).length ? 'combien reste à payer pour ' + x + ' ?' : q;
+        }
         return / (?:tout|fini|entier|entierement|completement)(?= |$)/.test(m[0]) ? "j'ai payé " + x + ' ?' : null;
       }
     ],
@@ -1514,6 +1804,7 @@
       endettement: () => "Ton taux d'endettement",
       smicheure: () => "Le SMIC de l'heure",
       payemois: (c) => 'Ta paye de ' + B().fml(c.mois),
+      moischer: (c) => 'Le mois le plus cher' + (c.an ? ' en ' + c.an : ' à venir'),
       heurebanque: () => 'Le mail de ta banque',
       primes: () => 'Tes primes',
       achatquand: (c) => 'Maintenant ou ' + c.quand + ' ?'

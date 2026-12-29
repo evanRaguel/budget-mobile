@@ -67,6 +67,7 @@
     ondes = [],
     vols = [],
     GR = [],
+    refaire = true, // les groupes d'étiquettes sont à refaire
     grAt = 0; // S sources, F celles du thème, LX lieux, A trajets
   const E = {L: 0, H: 0, d: 1, cam: {}, ondes: [0, 0, 0, 0], but: null, T: 0, trace: 1.01, ep: 2};
 
@@ -188,7 +189,7 @@
       })
     );
     if (SC && ST.length) SC.etats(ST, VT);
-    GR = [];
+    refaire = true;
   }
 
   /* ---------- la caméra ---------- */
@@ -561,11 +562,14 @@
     }
     return t._r;
   }
+  let volT = 0,
+    PRIS = []; // les places prises par le titre, les boutons et les étiquettes : un chiffre en vol s'y efface
   function etiquettes(K, ms) {
     const z = $('mo-noms');
     if (!z) return;
     const cle = I.z.toFixed(2) + '|' + I.theme + '|' + I.sel + '|' + Math.round(I.lon / 3) + '|' + Math.round(I.lat / 3) + '|' + LX.length;
-    if (z._cle !== cle && (!GR.length || ms - grAt > 110 || !I.vol)) {
+    if (refaire || (z._cle !== cle && (ms - grAt > 110 || !I.vol))) {
+      refaire = false;
       z._cle = cle;
       grAt = ms;
       GR = grouper(K);
@@ -596,7 +600,9 @@
     const haut = $('mo-tete').offsetTop + $('mo-tete').offsetHeight,
       bas = (I.sel >= 0 ? $('mo-lu') : $('mo-pied')).offsetTop - 6,
       ou = el.querySelector('.mo-outils'),
-      pris = [[ou.offsetLeft - 4, ou.offsetTop - 4, I.L, ou.offsetTop + ou.offsetHeight + 4]].concat(large() ? lignesTitre(z) : []);
+      pris = (PRIS = [[ou.offsetLeft - 4, ou.offsetTop - 4, I.L, ou.offsetTop + ou.offsetHeight + 4]].concat(
+        large() ? lignesTitre(z) : []
+      ));
     const libre = (x, y, l, t) =>
       x >= 6 &&
       x + l <= I.L - 6 &&
@@ -672,19 +678,29 @@
       n.className = 'mo-vol';
       n.textContent = NEO.typo(s.chiffres[s.k]);
       $('mo-vols').appendChild(n);
-      vols.push({el: n, t: T, arc: s.arc, l: n.offsetWidth});
+      vols.push({el: n, t: T, arc: s.arc, l: n.offsetWidth, h: n.offsetHeight, o: 0});
     }
   }
   function voler(K, T) {
+    const vus = [],
+      pas = 1 - Math.exp(-14 * bor(T - volT, 0, 0.3)); // le même fondu à 15 ou à 120 images par seconde
+    volT = T;
     vols.forEach((v) => {
       const P = TR[v.arc],
         u = bor((T - v.t) / VOL, 0, 1) * window.GLOBE.NARC,
         i = Math.min(window.GLOBE.NARC - 1, Math.floor(u)),
         f = u - i,
         q = K.projeter([0, 1, 2].map((k) => P[i][k] * (1 - f) + P[i + 1][k] * f)),
-        o = bor(Math.min(u / 5, (window.GLOBE.NARC - u) / 5), 0, 1);
-      v.el.style.opacity = q[2] ? o.toFixed(2) : 0;
-      v.el.style.transform = 'translate(' + bor(q[0] - v.l / 2, 6, I.L - v.l - 6).toFixed(1) + 'px,' + (q[1] - 34).toFixed(1) + 'px)';
+        x = bor(q[0] - v.l / 2, 6, I.L - v.l - 6),
+        y = q[1] - 34,
+        // sur une étiquette ou sur l'autre chiffre, on ne lirait ni l'un ni l'autre : il s'efface, puis revient
+        // (il commence un peu avant de la toucher)
+        gene = [...PRIS, ...vus].some((r) => x < r[2] + 14 && x + v.l > r[0] - 14 && y < r[3] + 12 && y + v.h > r[1] - 12),
+        o = q[2] && !gene ? bor(Math.min(u / 5, (window.GLOBE.NARC - u) / 5), 0, 1) : 0;
+      v.o += (o - v.o) * pas;
+      v.el.style.opacity = v.o.toFixed(2);
+      v.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+      if (o) vus.push([x, y, x + v.l, y + v.h]);
     });
   }
 
@@ -1376,7 +1392,7 @@
       new ResizeObserver(() => {
         mesurer();
         molette();
-        GR = [];
+        refaire = true;
         reveiller();
       }).observe(el);
     setInterval(() => {

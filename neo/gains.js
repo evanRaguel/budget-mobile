@@ -105,6 +105,10 @@
   // ce que tu demandes à propos d'une piste : comment faire, jusqu'à quand, à quel prix, si c'est sûr, le temps que ça prend, ce que c'est
   const ANGLES = [
     [
+      'droit',
+      /\b(?:droit|eligible|conditions?|papiers?|justificatifs?|pieces?|documents?|dossier|(?:il )?(?:me |m en )?(?:faut|faudrait|faudra) (?:quoi|avoir quoi)|(?:ai |j ai )?besoin de quoi|(?:de quoi|qu est ce que) j ai besoin|(?:demandent?|exigent?)(?: ils)? (?:quoi|comme)|qu est ce qu (?:ils|il) (?:demandent?|exigent?))\b/
+    ],
+    [
       'comment',
       /\b(?:comment|(?:dois|faut|vais|peux|fais|je) (?:je |il |que je )?(?:faire |fasse )?quoi|faire quoi|quoi faire|(?:quelles?|les) (?:etapes?|demarches?)|par quoi|m y prendre)\b/
     ],
@@ -312,6 +316,8 @@
       !T(/\b(?:m a|j ai|depuis|paye|depense\w*)\b/)
     )
       return K('piste', {piste: r.p.id, angle: 'prix'});
+    // « j'ai droit à cette offre ? », « quels papiers pour… » : la phrase est entière, rien à deviner
+    if (r && !T(PAYE) && angleDe(s0) === 'droit' && r.p.C.length) return K('piste', {piste: r.p.id, angle: 'droit', lu: 1});
     if (r && !T(PAYE) && !C.periodes(s0, M(), false).P.length && (T(VEUT) || !enseigne(r.w, s0.trim() === r.w) || r.w.includes(' ')))
       return K('piste', {piste: r.p.id, angle: angleDe(s0)});
     // ton contrat : quand il finit, ce qui vient après
@@ -337,6 +343,17 @@
     // un fait que ta veille connaît
     const f = savoirDe(s0);
     if (f) return K('savoir', {savoir: f});
+    // une aide déjà vérifiée et qui n'est pas pour toi : la raison, tout de suite
+    const z = ecarteeDe(s0);
+    if (z) return K('pasdroit', {ecart: z, lu: 1});
+    // tes papiers, toutes pistes confondues
+    if (
+      T(
+        /^ (?:(?:quels?|c est quoi|liste|montre moi|donne moi|voir|combien de|les|mes|tous mes|ou sont|est ce que j ai) )*(?:les |mes |des |de )?(?:papiers?|justificatifs?|pieces justificatives|documents?)(?: (?:a (?:preparer|fournir|donner|avoir)|je dois (?:preparer|fournir|donner|avoir)|il (?:me )?faut|dois je preparer|pour (?:les |mes |ouvrir (?:un compte|des comptes|les comptes) ?)?(?:pistes?|banques?|primes?)?|sont (?:prets?|bons?)|prets?|qu il me faut))? $/
+      ) &&
+      PT().dossier(M()).L.length
+    )
+      return K('papiers', {lu: 1});
     if (T(/\b(?:comment|je veux|je voudrais|aide moi|conseils?|envie de)\b/) && T(/\b(?:de cote|epargner)\b/) && somme(s0) == null)
       return K('capacite');
     // « combien je peux gagner ce mois-ci ? » : ce qu'il y a à aller chercher, pas ce qui est déjà arrivé
@@ -404,6 +421,34 @@
           });
       });
     return r && !PAYE.test(s) ? r.id : null;
+  }
+  // les aides vérifiées et écartées : le nom entier, ce qui est entre parenthèses, ou chaque nom d'une liste
+  const ecartees = () => (PT().ecartees ? PT().ecartees(M()) : []);
+  function ecarteeDe(s) {
+    let r = null;
+    ecartees().forEach((x) => {
+      const nom = String(x.nom),
+        L = [nom.replace(/\(.*?\)/g, '')]
+          .concat((nom.match(/\((.*?)\)/) || []).slice(1), /,/.test(nom) ? nom.split(',') : [])
+          .map((w) =>
+            PT()
+              .norm(w)
+              .trim()
+              .replace(/ 20\d\d$/, '')
+              .replace(/^(?:primes?|aides?|livrets?) (?:de |d |du |des |l )?(?=\w{3,}.*)/, '')
+          )
+          .filter((w) => w.length > 2 && !/^(?:activite|logement|au logement)$/.test(w));
+      L.forEach((w) => {
+        if (s.includes(' ' + w + ' ') && (!r || w.length > r.w.length)) r = {nom, w};
+      });
+    });
+    return r &&
+      !PAYE.test(s) &&
+      (s.trim() === r.w ||
+        r.w.includes(' ') ||
+        /\b(?:droit|primes?|aides?|offres?|eligible|conditions?|demander|toucher|avoir|ouvrir|pourquoi|interessante?s?)\b/.test(s))
+      ? r.nom
+      : null;
   }
   // rien compris : peut-être qu'une fiche en parle (deux mots rares en commun au moins)
   function secours(s0, q) {
@@ -645,6 +690,7 @@
               .slice(0, 2)
               .map((t) => ' ' + TX(point(t)))
               .join('');
+    if (c.angle === 'droit') return p.C.length ? '<b>' + e(p.nom) + '.</b> ' + TX(NEO.piste.ditConditions(p)) : null;
     if (c.angle === 'temps') return '<b>' + min(p.E.minutes) + '</b> en tout, en ' + b.plural(ici.length, 'étape') + '.';
     if (c.angle === 'prix') return prixDe(p, c.q);
     if (c.angle === 'quoi') {
@@ -653,6 +699,85 @@
     }
     return null;
   }
+  // les conditions d'une piste, ce qui te reste à faire en premier ; cocher se fait dans sa fiche
+  const ETATS = {papier: ['à préparer', '#ffc766'], voir: ['à vérifier', '#ff8d78'], non: ['non', '#ff8d78'], ok: ['bon', '#46f0d2']},
+    conditions = (p) =>
+      '<div class="n-liste">' +
+      ['non', 'papier', 'voir', 'ok']
+        .map((k) =>
+          p.C.filter((x) => x.etat === k)
+            .map((x) =>
+              NEO.ligne(TX(x.t), x.pret ? 'prêt' : ETATS[k][0], {
+                puce: ETATS[k][1],
+                sous: k === 'ok' || !x.n ? '' : TX(x.n),
+                act: 'fp-fiche',
+                data: ' data-id="' + e(p.id) + '"'
+              })
+            )
+            .join('')
+        )
+        .join('') +
+      '</div>';
+  R.papiers = (c) => {
+    const b = B(),
+      D = PT().dossier(M()),
+      prets = D.L.filter((x) => x.pret).length,
+      reste = D.L.length - prets;
+    if (!D.L.length) return R.gagner(c);
+    return {
+      gros: reste,
+      phrase:
+        (reste
+          ? '<b>' +
+            b.plural(reste, 'papier') +
+            ' à préparer</b>, une seule fois' +
+            (prets ? ' (' + b.plural(prets, 'déjà prêt', 'déjà prêts') + ')' : '')
+          : '<b>Tout est prêt</b>') +
+        '. Ils ouvrent ' +
+        (D.P.length > 1 ? D.P.length + ' pistes' : e(D.P[0].nom)) +
+        ', ' +
+        P0(D.gain) +
+        ' en jeu.',
+      html:
+        '<div class="n-liste">' +
+        D.L.map((x) =>
+          NEO.ligne(TX(x.t), x.pret ? 'prêt' : 'à préparer', {
+            puce: ETATS[x.pret ? 'ok' : 'papier'][1],
+            sous: 'Pour ' + e(b.etListe(x.L.map((p) => p.nom))),
+            act: 'g-voir',
+            data: ' data-k="papiers"'
+          })
+        ).join('') +
+        '</div>',
+      act: voir('Cocher ceux que tu as', 'papiers'),
+      suites: [
+        ['Les dates limites', K2(c, 'limites')],
+        ['Toutes les pistes', K2(c, 'gagner')]
+      ],
+      ops: [],
+      n: 0,
+      source: SRC()
+    };
+  };
+  R.pasdroit = (c) => {
+    const x = ecartees().find((y) => y.nom === c.ecart);
+    if (!x) return R.gagner(c);
+    return {
+      gros: 0,
+      court: 'pas pour toi',
+      phrase: '<b>' + e(NEO.typo(x.nom)) + ' : pas pour toi.</b> ' + TX(x.raison || ''),
+      notes: [TX(x.revoir || '')].filter(Boolean),
+      act: /^https:\/\//.test(x.lien || '') ? ['Voir la source', 'g-source', ' data-u="' + e(x.lien) + '"'] : null,
+      suites: [
+        ['Ce qui est pour moi', K2(c, 'gagner')],
+        ['Les dates limites', K2(c, 'limites')]
+      ],
+      ops: [],
+      n: 0,
+      source: x.le ? 'Vérifié le ' + B().fj(x.le) + '.' : SRC(),
+      court2: 'ma vérification'
+    };
+  };
   R.piste = (c) => {
     const b = B(),
       p = PT().trouver(M(), c.piste);
@@ -670,7 +795,7 @@
         st === 'touchee'
           ? '<b>' + P(touche.v) + '</b> ' + (p.vu ? 'déjà arrivés sur ton compte' : "déjà touchés, d'après toi") + ' avec ' + e(p.nom) + '.'
           : st === 'ecartee'
-            ? e(p.nom) + " : tu l'as écartée."
+            ? e(p.nom) + (p.ferme ? ' : ' + TX(bas(NEO.piste.ditConditions(p))) : " : tu l'as écartée.")
             : st === 'coulee'
               ? e(p.nom) + ' : la date limite est passée le ' + b.fj(p.fin) + '.'
               : p.inconnu
@@ -694,7 +819,15 @@
       ]);
     return {
       gros: p.gain,
-      phrase: par ? par + (c.angle === 'comment' || p.inconnu ? '' : ' ' + dit.replace(/<\/?b>/g, '')) : dit,
+      phrase: !par
+        ? dit
+        : par +
+          (c.angle === 'comment' || p.inconnu
+            ? ''
+            : c.angle === 'droit'
+              ? ' ' + P0(p.gain) + ' en jeu, ' + TR.chances(p.cert) + '.'
+              : ' ' + dit.replace(/<\/?b>/g, '')),
+      html: c.angle === 'droit' && p.C.length ? conditions(p) : '',
       cles,
       notes: [
         p.active && s && !(par && c.angle === 'comment')
@@ -1291,7 +1424,9 @@
     negocier: 'Ton futur salaire',
     appel: 'Préparer un appel',
     contrat: 'Ton contrat',
-    savoir: 'Ma veille'
+    savoir: 'Ma veille',
+    papiers: 'Tes papiers',
+    pasdroit: 'Vérifié, pas pour toi'
   };
   const nomG = (g) => PT().GROUPES[g] || 'Toutes',
     nomP = (id) => (PT().trouver(M(), id) || {nom: id}).nom,
@@ -1395,6 +1530,7 @@
         .join(' · '),
     aller,
     nommee,
+    connue: (s) => !!(nommee(s) || ecarteeDe(s)),
     NOMS
   };
 })();

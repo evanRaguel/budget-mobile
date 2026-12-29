@@ -1798,7 +1798,8 @@
         ['Le gain reste à demander', L.filter((p) => p.active && p.inconnu)],
         ['Plus tard', L.filter((p) => p.statut === 'plustard')],
         ['Trop tard', L.filter((p) => p.statut === 'coulee')],
-        ['Écartées par toi', L.filter((p) => p.statut === 'ecartee')]
+        ["Pas pour toi : une condition n'est pas remplie", L.filter((p) => p.statut === 'ecartee' && p.ferme)],
+        ['Écartées par toi', L.filter((p) => p.statut === 'ecartee' && !p.ferme)]
       ];
     NEO.feuille({
       id: 'tr-liste',

@@ -3913,17 +3913,57 @@
     }
     // une dépense
     const R0 = NEO.phrase.lire(c.q),
-      Z = R0.achats,
+      Z = R0.bons.length ? R0.bons : R0.achats,
+      sansPrix = R0.bons.length ? R0.achats.filter((z) => z.manque === 'montant' && z.lib) : [],
+      somme = Z.length > 1 ? R0.total : d.v, // plusieurs dépenses : leur somme, jamais la première seule
       vues = Z.filter((z) => z.deja && z.deja.banque),
       cat = Z.length === 1 && Z[0].cat !== 'À identifier' ? Z[0].cat : null,
-      quand =
-        Z.length === 1
-          ? Z[0].date === m.today
-            ? "aujourd'hui"
-            : Z[0].date === b.addDays(m.today, -1)
-              ? 'hier'
-              : 'le ' + b.fj(Z[0].date)
-          : '';
+      leQuand = (z) => (z.date === m.today ? "aujourd'hui" : z.date === b.addDays(m.today, -1) ? 'hier' : 'le ' + b.fj(z.date)),
+      memeJour = Z.length > 0 && Z.every((z) => z.date === Z[0].date),
+      quand = memeJour ? leQuand(Z[0]) : '',
+      // « la semaine dernière », « en novembre » : une période finie, pas un jour. Rien ne se note à la date d'aujourd'hui
+      plage = Z.some((z) => z.dateDite) ? null : C.periodes(C.norm(c.q), m, false).P.find((x) => x.a < x.b && x.b < m.today && !x.futur);
+    if (plage && Z.length) {
+      const L = NEO.base(m).L.filter((x) => x.v < 0 && x.date >= plage.a && x.date <= plage.b),
+        elle = Z.length === 1 && L.filter((x) => Math.abs(x.v + d.v) < 0.5 && (!cat || x.cat === cat)).pop(),
+        pareils = cat ? L.filter((x) => x.cat === cat) : [],
+        // une période que ta banque a déjà toute racontée : il n'y a plus rien à noter
+        vieille = b.diffDays(plage.b, m.connuLe) > 7,
+        quoi = Z.length > 1 ? 'ces ' + Z.length + ' paiements ' : 'de paiement de ' + PX(d.v) + (cat ? dans(cat) : '') + ' ';
+      return {
+        gros: somme,
+        court: elle ? 'déjà comptée' : vieille ? 'pas vu' : 'quel jour ?',
+        phrase: elle
+          ? "<b>Déjà comptée.</b> Ta banque l'a vue : " + e(NEO.joli(elle.o)) + ', ' + P(-elle.v) + ', ' + leJour(elle.date) + '.'
+          : vieille
+            ? '<b>Je ne le vois pas.</b> Je ne trouve pas ' + quoi + e(plage.nom) + ', et ta banque a déjà tout dit sur ces jours-là.'
+            : '<b>Quel jour ?</b> Je ne vois pas ' +
+              quoi +
+              e(plage.nom) +
+              '. Redis-le avec le jour, et je ' +
+              (Z.length > 1 ? 'les' : 'le') +
+              ' note.',
+        notes: [
+          elle || !cat
+            ? ''
+            : pareils.length
+              ? 'Ce que je vois' +
+                dans(cat) +
+                ' ' +
+                e(plage.nom) +
+                ' : ' +
+                P(-b.sum(pareils, (x) => x.v)) +
+                ', en ' +
+                b.plural(pareils.length, 'fois', 'fois') +
+                '.'
+              : 'Je ne vois rien' + dans(cat) + ' ' + e(plage.nom) + '.',
+          elle ? "C'en est une autre ? Note-la quand même, avec son jour." : ''
+        ].filter(Boolean),
+        ops: elle ? [elle] : pareils,
+        suites: suites(c, 'attend', 'jour'),
+        n: Math.max(1, pareils.length)
+      };
+    }
     if (vues.length === 1 && Z.length === 1 && vues[0].deja.doute) {
       const o = vues[0].deja.o;
       return {
@@ -3998,16 +4038,18 @@
             : versQui.g.nom
           : null;
     return {
-      gros: d.v,
+      gros: somme,
       court: 'à noter',
       phrase:
         (Z.length > 1
           ? '<b>Je note ces ' +
             Z.length +
             ' dépenses ?</b> ' +
-            b.etListe(Z.map((z) => PX(z.montant) + (z.cat && z.cat !== 'À identifier' ? dans(z.cat) : ''))) +
+            b.etListe(
+              Z.map((z) => PX(z.montant) + (z.cat && z.cat !== 'À identifier' ? dans(z.cat) : '') + (memeJour ? '' : ' ' + leQuand(z)))
+            ) +
             ', ' +
-            PX(d.v) +
+            PX(somme) +
             ' en tout'
           : '<b>Je note ça ?</b> ' + PX(d.v)) +
         (aQui ? ' à ' + e(aQui) + (cat && !cat.includes(aQui) ? ', dans « ' + e(cat) + ' »' : '') : cat ? dans(cat) : '') +
@@ -4019,6 +4061,13 @@
             : ' Après ça, il te manquerait ' + P(-E2.ap.reste) + " jusqu'à ta paye."
           : ''),
       notes: [
+        sansPrix.length
+          ? b.etListe(sansPrix.map((z) => '« ' + e(z.lib) + ' »')) +
+            (sansPrix.length > 1 ? " n'ont pas de prix" : " n'a pas de prix") +
+            ' dans ta phrase : ajoute-le, et je ' +
+            (sansPrix.length > 1 ? 'les' : 'la') +
+            ' note aussi.'
+          : '',
         prevue
           ? "C'est une somme déjà prévue, « " +
             e(prevue.nom) +
@@ -4051,7 +4100,7 @@
       act: ['Noter cette dépense', 'ph-ouvrir', ecrit(c.q)],
       ops: [],
       suites: [
-        ['Mes paiements de ' + (d.v % 1 ? b.eur(d.v) : b.eur0(d.v)), vers(c, 'depense', {prix: d.v})],
+        Z.length > 1 ? null : ['Mes paiements de ' + (d.v % 1 ? b.eur(d.v) : b.eur0(d.v)), vers(c, 'depense', {prix: d.v})],
         d.court ? ['Est-ce que je peux ?', vers(c, 'acheter', {prix: d.v})] : null
       ]
         .filter(Boolean)

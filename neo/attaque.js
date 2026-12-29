@@ -552,6 +552,7 @@
         NEO.texte(s.t) +
         '</h3>' +
         (x.avec.length ? '<p class="fp-info">Compte aussi pour ' + x.avec.map(esc).join(', ') + '.</p>' : '') +
+        NEO.piste.sousLaMain(p, s) +
         '<div class="fp-d">' +
         NEO.piste.faire(p, s) +
         '</div><div class="at-fin">' +
@@ -662,28 +663,103 @@
   });
   NEO.module('gagner', {id: 'attaque', ordre: 5, large: 1, haut: 1500, rendre, apres});
 
+  /* ---------- tes papiers, une seule fois pour toutes les pistes ---------- */
+  // en haut, les papiers à cocher ; dessous, chaque piste qu'ils ouvrent, dont la jauge avance avec eux
+  function papiers() {
+    const b = B(),
+      D = PT().dossier(M()),
+      n = D.L.length,
+      prets = D.L.filter((x) => x.pret).length;
+    if (n < 2) return '';
+    const jauge = (L, dit) =>
+      '<span class="fp-jc" role="img" aria-label="' +
+      dit +
+      '">' +
+      L.map((o) => '<i class="' + (o ? 'ok' : 'papier') + '"></i>').join('') +
+      '</span>';
+    return (
+      '<header><h2>Tes papiers, une seule fois</h2><p class="n-note">' +
+      NEO.texte(
+        (prets === n ? 'Tout est prêt : ils ouvrent ' : 'Prépare-les une fois, coche-les ici : ils ouvrent ') +
+          (D.P.length > 1 ? D.P.length + ' pistes' : D.P[0].nom) +
+          ', ' +
+          b.eur0(D.gain) +
+          ' en jeu.'
+      ) +
+      '</p></header><div class="at-pa"><ul class="fp-cd">' +
+      D.L.map(
+        (x) =>
+          '<li class="' +
+          (x.pret ? 'ok' : 'papier') +
+          '"><button type="button" class="fp-rond' +
+          (x.pret ? ' ok' : ' go') +
+          '" data-act="fp-papier" data-s="' +
+          esc(x.p) +
+          '" aria-pressed="' +
+          !!x.pret +
+          '" aria-label="' +
+          (x.pret ? 'Annuler : ' : "Je l'ai : ") +
+          esc(x.t) +
+          '">' +
+          (x.pret ? NEO.svg(NEO.IC.ok, 20) : '') +
+          '</button><div><b>' +
+          NEO.texte(x.t) +
+          '</b><small>' +
+          (x.vieux
+            ? 'Prêt le ' + b.fj(x.vieux) + ', trop ancien maintenant : reprends le dernier.'
+            : x.pret
+              ? 'Prêt depuis le ' + b.fj(x.pret) + '.'
+              : NEO.texte(x.n)) +
+          '</small></div></li>'
+      ).join('') +
+      '</ul><div><h3 class="at-sous">Ce qu\'ils ouvrent</h3><div class="at-pp">' +
+      D.P.map((p) => {
+        const L = p.C.filter((c) => c.p),
+          o = L.filter((c) => c.pret).length;
+        return (
+          '<button type="button" data-act="fp-fiche" data-id="' +
+          p.id +
+          '"><b>' +
+          esc(p.nom) +
+          '</b><span>' +
+          (p.inconnu ? '?' : P0(p.gain)) +
+          '</span><small>' +
+          (o === L.length ? 'Papiers prêts' : o + ' sur ' + b.plural(L.length, 'papier')) +
+          (p.fin ? ', avant le ' + b.fj(p.fin) : '') +
+          '</small>' +
+          jauge(
+            L.map((c) => !!c.pret).sort((x, y) => y - x),
+            o + ' papiers prêts sur ' + L.length
+          ) +
+          '</button>'
+        );
+      }).join('') +
+      '</div></div></div>'
+    );
+  }
+  NEO.module('gagner', {
+    id: 'papiers',
+    ordre: 7,
+    large: 1,
+    haut: 420,
+    rendre: () => {
+      const h = papiers();
+      return h && '<div class="n-carte at-papiers">' + h + '</div>';
+    }
+  });
+
   /* ---------- ce qui a été vérifié et écarté ---------- */
   NEO.module('gagner', {
     id: 'ecartees',
     ordre: 40,
     haut: 500,
     rendre: () => {
-      const v = (M().D.veille || []).find((x) => PT().cle(x.id) === 'ecartees');
-      if (!v) return '';
-      let L = v.ecartees;
-      if (typeof L === 'string')
-        try {
-          L = JSON.parse(L);
-        } catch (e) {
-          L = [];
-        }
-      // une offre finie n'a plus rien à dire
-      L = (L || []).filter((x) => !x.fin || String(x.fin).slice(0, 10) >= M().today);
+      const L = PT().ecartees(M());
       if (!L.length) return '';
       const b = B();
       return (
         '<div class="n-carte"><header><h2>Vérifié, pas pour toi</h2><p class="n-note">J\'ai regardé ces aides' +
-        (v.date ? ' le ' + b.fj(v.date) : '') +
+        (L[0].le ? ' le ' + b.fj(L[0].le) : '') +
         ". Tu n'as pas à y passer du temps.</p></header>" +
         L.map(
           (x) =>

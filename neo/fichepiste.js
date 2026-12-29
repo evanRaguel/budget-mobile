@@ -313,6 +313,172 @@
       '</div></li>'
     );
   }
+  /* ---------- ce qu'il faut pour l'avoir ---------- */
+  const SIGNES = {
+      ok: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
+      voir: '<path d="M9 9.200a3 3 0 1 1 4.400 2.600c-.9.500-1.400 1.100-1.400 2.200M12 17.400v.1"/>',
+      non: '<path d="M7 7l10 10M17 7L7 17"/>'
+    },
+    dire = (L) => (L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' et ' + L[L.length - 1]),
+    hote = (u) =>
+      String(u)
+        .replace(/^https:\/\/(www\.)?/, '')
+        .split('/')[0];
+  // les autres pistes à faire qui demandent le même papier
+  const aussi = (p, code) =>
+    PT()
+      .liste(M())
+      .filter((q) => q !== p && q.active && q.C.some((c) => c.p === code))
+      .map((q) => q.nom);
+  function ligneC(p, c) {
+    const b = B(),
+      pret = c.p && c.pret;
+    return (
+      '<li class="' +
+      c.etat +
+      '">' +
+      (c.p
+        ? '<button type="button" class="fp-rond' +
+          (pret ? ' ok' : ' go') +
+          '" data-act="fp-papier" data-s="' +
+          esc(c.p) +
+          '" aria-pressed="' +
+          !!pret +
+          '" aria-label="' +
+          (pret ? 'Annuler : ' : "Je l'ai : ") +
+          esc(c.t) +
+          '">' +
+          (pret ? svg(NEO.IC.ok, 20) : '') +
+          '</button>'
+        : '<span class="fp-ci" aria-hidden="true">' + svg(SIGNES[c.etat] || SIGNES.voir, 19) + '</span>') +
+      '<div><b>' +
+      NEO.texte(c.t) +
+      '</b>' +
+      (c.vieux
+        ? '<small>Prêt le ' + b.fj(c.vieux) + ', trop ancien maintenant : reprends le dernier.</small>'
+        : pret
+          ? '<small>Prêt depuis le ' + b.fj(pret) + '.</small>'
+          : c.n
+            ? '<small>' + NEO.texte(c.n) + '</small>'
+            : '') +
+      (c.q && !(c.etat === 'ok' && !c.repondu)
+        ? '<div class="fp-choix" role="group" aria-label="' +
+          esc(c.q) +
+          '"><p>' +
+          NEO.texte(c.q) +
+          '</p>' +
+          ['oui', 'non']
+            .map(
+              (v) =>
+                '<button type="button" data-act="fp-cond" data-id="' +
+                p.id +
+                '" data-s="' +
+                esc(c.id) +
+                '" data-v="' +
+                v +
+                '" aria-pressed="' +
+                (c.repondu === v) +
+                '"' +
+                (c.repondu === v ? ' class="on"' : '') +
+                '>' +
+                cap(v) +
+                '</button>'
+            )
+            .join('') +
+          '</div>'
+        : '') +
+      '</div></li>'
+    );
+  }
+  // en une phrase : ce qui te manque pour l'avoir, ou pourquoi elle n'est pas pour toi
+  function ditConditions(p) {
+    const b = B(),
+      de = (x) => p.C.filter((c) => c.etat === x).length,
+      n = p.C.length,
+      N = p.C.filter((c) => c.etat === 'non'),
+      reste = [
+        de('papier') ? b.plural(de('papier'), 'papier') + ' à préparer' : '',
+        de('voir') ? b.plural(de('voir'), 'point') + ' à vérifier' : ''
+      ].filter(Boolean);
+    return N.length
+      ? p.statut === 'plustard'
+        ? 'Pas encore : ' + b.plural(N.length, 'condition manque', 'conditions manquent') + '.'
+        : N[0].repondu
+          ? "D'après ta réponse, cette piste n'est pas pour toi. Tu peux la changer ici."
+          : "Une condition n'est pas remplie : cette piste n'est pas pour toi."
+      : reste.length
+        ? 'Il te reste ' + reste.join(' et ') + '.' + (de('ok') ? ' Pour le reste, tu y as droit.' : '')
+        : n > 1
+          ? 'Tu as tout : ' + n + ' conditions sur ' + n + '.'
+          : 'Tu y as droit.';
+  }
+  function exige(p) {
+    const b = B(),
+      C = p.C;
+    if (!C.length) return '';
+    const de = (x) => C.filter((c) => c.etat === x),
+      ok = de('ok'),
+      Q = de('papier'),
+      A = de('voir'),
+      N = de('non'),
+      // un papier reste à sa place une fois prêt ; ce qui est déjà bon se replie, sauf quand il n'y a rien d'autre à lire
+      haut = N.concat(
+        A,
+        C.filter((c) => c.p)
+      ),
+      bas = ok.filter((c) => !c.p);
+    const phrase = ditConditions(p),
+      U = C.map((c) => url(c.u)).filter((u, i, L) => u && L.indexOf(u) === i),
+      // un papier préparé pour une piste l'est pour toutes : dit une fois, pas à chaque ligne
+      autres = [].concat(...C.map((c) => (c.p ? aussi(p, c.p) : []))).filter((x, i, L) => L.indexOf(x) === i),
+      liste = (L) => '<ul class="fp-cd">' + L.map((c) => ligneC(p, c)).join('') + '</ul>';
+    return (
+      "<h3>Ce qu'il faut pour l'avoir</h3>" +
+      (C.length > 1
+        ? '<div class="fp-jc" role="img" aria-label="' +
+          ok.length +
+          ' sur ' +
+          b.plural(C.length, 'condition remplie', 'conditions remplies') +
+          '">' +
+          N.concat(A, Q, ok)
+            .reverse()
+            .map((c) => '<i class="' + c.etat + (F && F.neuf && (F.neuf === c.p || F.neuf === c.id) ? ' neuf' : '') + '"></i>')
+            .join('') +
+          '</div>'
+        : '') +
+      '<p class="fp-dit">' +
+      phrase +
+      '</p>' +
+      (haut.length ? liste(haut) : '') +
+      (autres.length
+        ? '<p class="fp-lu fp-au">Papier coché ici, coché partout : ils servent aussi pour ' + esc(dire(autres)) + '.</p>'
+        : '') +
+      (!bas.length
+        ? ''
+        : haut.length
+          ? '<details class="fp-let"><summary>' +
+            b.plural(bas.length, 'condition déjà bonne', 'conditions déjà bonnes') +
+            '</summary>' +
+            liste(bas) +
+            '</details>'
+          : liste(bas)) +
+      (U.length
+        ? '<p class="fp-lu">Lu ' +
+          (p.verifie ? 'le ' + b.fj(p.verifie) + ' ' : '') +
+          'sur ' +
+          dire(U.map((u) => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + hote(u) + '</a>')) +
+          '.</p>'
+        : '')
+    );
+  }
+  // au moment de remplir le dossier : ce qu'il faut avoir sous la main, en une ligne
+  function sousLaMain(p, s) {
+    const L = p.C.filter((c) => c.p);
+    return L.length && s === p.E.L.find((x) => !x.auto)
+      ? '<p class="fp-info">À avoir sous la main : ' + esc(dire(L.map((c) => PT().COURTS[c.p] || c.t))) + '.</p>'
+      : '';
+  }
+
   function horizon(p) {
     // toutes les pistes à leur hauteur : glisser passe de l'une à l'autre
     const L = PT()
@@ -407,8 +573,8 @@
             '.'
         ) +
         '</p>';
-    if (p.statut === 'plustard') h += '<p class="fp-info">' + esc(p.plusTard) + '</p>';
-    if (p.statut === 'ecartee')
+    if (p.statut === 'plustard') h += '<p class="fp-info">Plus tard : ' + esc(p.plusTard.replace(/\.?$/, '.')) + '</p>';
+    if (p.statut === 'ecartee' && !p.ferme)
       h +=
         '<p class="fp-info">' +
         (p.E.arret
@@ -420,6 +586,7 @@
             : "Tu l'as écartée. Elle ne compte plus dans tes totaux.") +
         '</p>';
     if (coulee) h += '<p class="fp-info">L\'offre s\'est arrêtée le ' + b.fj(p.fin) + '.</p>';
+    if (!p.vu && !coulee) h += exige(p);
     h +=
       '<h3>' +
       (faits ? faits + ' sur ' + b.plural(pas, 'étape faite', 'étapes faites') : pas > 1 ? pas + ' étapes' : 'Une étape') +
@@ -480,7 +647,7 @@
       horizon(p) +
       '<div class="fp-bts">' +
       bt('fp-voir', 'Voir dans la rue', {id: p.id}) +
-      (p.statut === 'coulee' || p.vu ? '' : bt('fp-ecarter', p.etat.stop ? 'La reprendre' : 'Écarter cette piste', {id: p.id})) +
+      (p.statut === 'coulee' || p.vu || p.ferme ? '' : bt('fp-ecarter', p.etat.stop ? 'La reprendre' : 'Écarter cette piste', {id: p.id})) +
       '</div></div>';
     return h;
   }
@@ -594,7 +761,7 @@
     const c = z.closest('.n-corps'),
       y = c.scrollTop,
       a = document.activeElement,
-      cl = a && z.contains(a) ? [a.dataset.act, a.dataset.s] : null;
+      cl = a && z.contains(a) ? [a.dataset.act, a.dataset.s, a.dataset.v] : null;
     z.innerHTML = corps(p);
     const t = c.parentNode.querySelector('header h2');
     if (t)
@@ -612,7 +779,9 @@
     const h = $('fp-hor');
     if (h) glisseur(h);
     if (cl && cl[0]) {
-      const n = [...z.querySelectorAll('[data-act="' + cl[0] + '"]')].find((x) => (x.dataset.s || '') === (cl[1] || ''));
+      const n = [...z.querySelectorAll('[data-act="' + cl[0] + '"]')].find(
+        (x) => (x.dataset.s || '') === (cl[1] || '') && (x.dataset.v || '') === (cl[2] || '')
+      );
       if (n) n.focus({preventScroll: true});
     }
     if (NEO.espace === 'gagner') TR().choisir(p.id, {garder: 1});
@@ -726,6 +895,42 @@
       if (s.fait) PT().decocher(M(), p.id, s.id);
       apres(PT().cocher(M(), p.id, s.id, {choix: c}), "C'est noté.");
     },
+    // un papier coché l'est pour toutes les pistes qui le demandent
+    'fp-papier': (b) => {
+      const c = b.dataset.s,
+        on = b.getAttribute('aria-pressed') !== 'true',
+        ici = $('fp-corps') && F ? PT().trouver(M(), F.id) : null,
+        L = aussi(ici, c);
+      PT().papier(c, on ? M().today : null);
+      if (F) F.neuf = c;
+      redessiner();
+      majPistes();
+      if (!ici) {
+        // coché depuis la carte « Tes papiers » : elle vient d'être refaite, le clavier reste sur la même ligne
+        const n = document.querySelector('#b-papiers [data-act="fp-papier"][data-s="' + c + '"]');
+        if (n) n.focus({preventScroll: true});
+      }
+      B().toast(!on ? 'Annulé.' : 'Prêt' + (L.length ? (ici ? ', aussi pour ' : ' pour ') + dire(L) : '') + '.');
+      if (F) F.neuf = null;
+    },
+    'fp-cond': (b) => {
+      const id = b.dataset.id,
+        c = b.dataset.s,
+        av = PT().trouver(M(), id);
+      PT().repondre(id, c, b.dataset.v);
+      const p = PT().trouver(M(), id);
+      F.neuf = c;
+      redessiner();
+      majPistes();
+      F.neuf = null;
+      B().toast(
+        p.ferme
+          ? "Noté : cette piste n'est pas pour toi, elle ne compte plus."
+          : p.cert > av.cert
+            ? 'Noté : ' + TR().chances(p.cert) + ' maintenant.'
+            : "C'est noté."
+      );
+    },
     'fp-copier': (b) => copier(b.dataset.t, b.dataset.t + ' copié.'),
     'fp-message': (b) => {
       const p = PT().trouver(M(), b.dataset.id),
@@ -761,6 +966,10 @@
     majPistes,
     piste: {
       faire,
+      sousLaMain,
+      ditConditions,
+      ligneC,
+      dire,
       quand,
       jour,
       hm,

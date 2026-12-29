@@ -61,6 +61,7 @@
       O,
       R,
       env,
+      dits: [], // les sujets déjà dits par un veilleur : une note de l'agent n'y revient pas
       nj: b.dim(M.cur) - M.day + 1, // les jours du mois qui restent, aujourd'hui compris, comme partout dans la page
       j: (d) => num(String(d).slice(0, 10)) - num(M.today),
       pay: b.fj(M.payTient),
@@ -1342,13 +1343,16 @@
       if (d && c.j(d.date) >= -7 && Math.abs(-d.v + M.salaireMois(d.mois)) > M.salaireMois(d.mois) * 0.012) {
         // fiche déjà lue : la raison est connue, ce n'est plus une alerte
         const w = NEO.fiche && NEO.fiche.raisons(d.o),
-          e = d.v - M.salaireMois(d.mois);
+          e = d.v - M.salaireMois(d.mois),
+          tot = d.mois > d.date.slice(0, 7) ? ' Elle est venue en avance : la prochaine arrive le ' + c.pay + '.' : '';
+        if (tot) c.dits.push({t: 'paye'});
         return {
           niveau: w ? 'info' : 'attention',
           titre: 'Paye reçue : ' + P(d.v) + ', ' + P(M.salaireMois(d.mois)) + ' attendus',
-          phrase: w
-            ? "Ta fiche de paie l'explique : " + w.texte + '.'
-            : "L'écart est de " + P(e, {signe: 1}) + '. Ouvre ta fiche de paie pour voir pourquoi.',
+          phrase:
+            (w
+              ? "Ta fiche de paie l'explique : " + w.texte + '.'
+              : "L'écart est de " + P(e, {signe: 1}) + '. Ouvre ta fiche de paie pour voir pourquoi.') + tot,
           eur: Math.abs(e) * (w ? 1 : 6),
           j: 1,
           sur: 0.9,
@@ -1411,21 +1415,26 @@
         R = [],
         act = [['Ouvrir la liste', 'dossier', 'v', 'conseil']],
         point = (t) => (!t ? '' : /[.!?…]$/.test(t) ? t : t + '.');
-      p.forEach((x) =>
+      p.forEach((x) => {
+        // `fin` : après ce jour-là, elle ne sert plus à rien. La veille et le jour même, elle passe devant
+        const f = x.a.fin ? c.j(x.a.fin) : 99,
+          g = +x.a.gain || 0,
+          quand = f < 0 || f > 1 ? NEO.dansJ(x.j) : f ? "jusqu'à demain" : "dernier jour aujourd'hui",
+          [court, suite] = couper(x.a.texte),
+          long = /…$/.test(court);
+        c.dits.push({t: NEO.plat(x.a.texte), fin: x.a.fin || x.a.echeance});
         R.push({
-          niveau: 'info',
+          niveau: f > 1 ? 'info' : g >= 40 ? 'urgent' : 'attention',
           // une démarche trop longue pour un titre se lit entière dessous, une seule fois
-          titre: /…$/.test(couper(x.a.texte)[0])
-            ? 'À faire ' + NEO.dansJ(x.j)
-            : maj1(NEO.dansJ(x.j)) + ' : ' + e(min1(couper(x.a.texte)[0])),
-          phrase: e(point(couper(x.a.texte)[1])) || "C'est dans ta liste de choses à faire.",
-          eur: 25,
+          titre: long ? 'À faire ' + quand.replace(/^dernier jour /, '') : maj1(quand) + ' : ' + e(min1(court)),
+          phrase: e(point(suite)) || "C'est dans ta liste de choses à faire.",
+          eur: g || 25,
           j: x.j,
           sur: 0.8,
           cle: x.a.id,
           actions: act
-        })
-      );
+        });
+      });
       if (r.length)
         R.push({
           niveau: 'info',
@@ -1460,17 +1469,29 @@
         s = x.p.E.prochaine,
         v = c.b.sum(V1, (y) => y.p.gain),
         a = c.b.sum(V1, (y) => y.p.attendu),
-        n = V1.length,
-        der = V1[n - 1].d;
+        j = c.j(x.d),
+        // celles qui finissent le même jour vont ensemble ; les suivantes, chacune avec le sien
+        T1 = V1.filter((y) => y.d === x.d),
+        apres = V1.slice(T1.length),
+        nom = (L) => c.b.etListe(L.map((y) => e(y.p.nom))),
+        jours = [...new Set(apres.map((y) => y.d))].map((d) => nom(apres.filter((y) => y.d === d)) + ' le ' + c.b.fj(d)),
+        jeu = T1.some((y) => y.p.inconnu) ? 0 : c.b.sum(T1, (y) => y.p.gain);
       return {
-        niveau: c.j(x.d) <= 5 ? 'attention' : 'info',
-        titre: n > 1 ? n + " dates limites d'ici le " + c.b.fj(der) : e(x.p.nom) + ' : avant le ' + c.b.fj(x.d),
+        niveau: j <= 1 ? 'urgent' : j <= 5 ? 'attention' : 'info',
+        titre:
+          (T1.length > 2 ? T1.length + ' pistes' : nom(T1)) +
+          ' : ' +
+          (j > 1 ? 'avant le ' + c.b.fj(x.d) : j ? "jusqu'à demain" : "dernier jour aujourd'hui") +
+          (apres.length ? ', puis ' + (apres.length > 1 ? apres.length + ' autres' : 'une autre') : ''),
         phrase:
-          (n > 1
-            ? 'La première : ' + e(x.p.nom) + ', le ' + c.b.fj(x.d) + (x.p.inconnu ? '' : ', pour ' + P0(x.p.gain)) + '. '
-            : x.p.inconnu
-              ? ''
-              : P0(x.p.gain) + ' en jeu. ') + (s ? e(s.t) + ' : ' + dureeP(s.min) + '.' : ''),
+          (jeu ? P0(jeu) + ' en jeu. ' : '') +
+          (s
+            ? (T1.length > 1 ? "D'abord " + e(x.p.nom) + ' : ' + e(min1(s.t)) : e(s.t)) +
+              (T1.length > 1 ? ', ' : ' : ') +
+              dureeP(s.min) +
+              '.'
+            : '') +
+          (jours.length ? ' Ensuite : ' + jours.slice(0, 3).join(', ') + (jours.length > 3 ? '…' : '.') : ''),
         eur: v,
         j: c.j(x.d) - 7,
         sur: v ? a / v : 0.5,
@@ -1592,6 +1613,13 @@
     c.M.rec.forEach((r) => L.push(...NEO.plat(r.cat).split(' ')));
     return L.some((w) => w.length > 3 && t.includes(w));
   };
+  // le sujet d'une note est à la fin de son nom (« a-2026-12-23-paye »). Un veilleur vient de le dire, pour la même date : une seule fois suffit
+  const dejaDit = (c, x) => {
+    const w = NEO.plat(x.id)
+      .split(' ')
+      .filter((k) => k.length > 3 && !/^\d+$/.test(k));
+    return w.length > 0 && c.dits.some((d) => (!d.fin || d.fin === x.fin) && w.every((k) => (' ' + d.t + ' ').includes(' ' + k + ' ')));
+  };
   veille(
     'notes',
     'Notes de ton agent',
@@ -1601,6 +1629,7 @@
         (x) =>
           c.j(x.date) >= -10 &&
           !dejaVu(c, x.id) &&
+          !dejaDit(c, x) &&
           !c.env.some((y) =>
             NEO.plat(y.cat)
               .split(' ')
