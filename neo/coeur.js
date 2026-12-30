@@ -1130,21 +1130,23 @@
       min = Math.max(0, Math.round((Date.now() - g) / 6e4)),
       h = min / 60,
       i = NEO.info;
-    const muet = M.vieux && !i.enVerif && !i.horsLigne, // ta banque se tait depuis trois jours : c'est la date des chiffres qui compte
-      niv = i.horsLigne || h > 26 || muet ? 'bad' : i.enVerif ? 'wait' : h > 12 ? 'warn' : 'ok';
+    const muet = M.vieux && !i.enVerif && !i.horsLigne && !i.arret, // ta banque se tait depuis trois jours : c'est la date des chiffres qui compte
+      niv = i.horsLigne || i.arret || h > 26 || muet ? 'bad' : i.enVerif ? 'wait' : h > 12 ? 'warn' : 'ok';
     $('n-frais').className = 'n-frais ' + niv;
     $('n-frais').innerHTML =
       '<i></i><span>' +
       (i.enVerif
         ? 'Je vérifie…'
-        : i.horsLigne
-          ? /^GitHub/.test(i.pourquoi)
-            ? 'GitHub en panne'
-            : 'Hors ligne'
-          : muet
-            ? '<span class="n-relu">Chiffres </span>du ' + B().fjs(M.vuLe)
-            : '<span class="n-relu">Relu il y a </span>' +
-              (min < 60 ? min + ' min' : h < 24 ? Math.round(h) + ' h' : Math.round(h / 24) + ' j')) +
+        : i.arret
+          ? 'Calcul arrêté'
+          : i.horsLigne
+            ? /^GitHub/.test(i.pourquoi)
+              ? 'GitHub en panne'
+              : 'Hors ligne'
+            : muet
+              ? '<span class="n-relu">Chiffres </span>du ' + B().fjs(M.vuLe)
+              : '<span class="n-relu">Relu il y a </span>' +
+                (min < 60 ? min + ' min' : h < 24 ? Math.round(h) + ' h' : Math.round(h / 24) + ' j')) +
       '</span>';
     $('n-frais').setAttribute('aria-label', 'Fraîcheur des données : ' + $('n-frais').textContent);
   }

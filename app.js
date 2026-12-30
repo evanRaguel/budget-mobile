@@ -187,15 +187,21 @@
   }
   // un solde que ta banque donne avant 10 h est celui de la veille au soir ; plus tard, ou recopié par toi, il peut contenir des débits du jour
   const deLaNuit = (s) => !/^(toi|evan)/i.test(String(s.source || '')) && /^0\d/.test(String(s.heure || ''));
+  // celui de ton appli, dans la journée : elle retire un paiement par carte dès qu'elle le connaît, le mail attend qu'il soit débité
+  const deTonAppli = (s) =>
+    !deLaNuit(s) && (/^(toi|evan)|\b(capture|appli|espace client)\b/i.test(String(s.source || '')) || /^[12]/.test(String(s.heure || '')));
+  // ta banque lue en direct : son solde du moment, et la liste de tout ce qu'elle a passé
+  const enDirect = (s) => s.id === 'banque-direct';
   // quand une opération peut-elle manquer au solde ? « fin » : le dernier matin. Une somme reçue, un virement instantané ou un débit que ton
   // relevé date : seulement le jour même. Un paiement par carte : cinq jours, fériés en plus. « des » : le premier jour où elle peut être
   // débitée, quand j'en suis sûr. Un achat annoncé par une alerte ne l'est jamais le jour même, il attend le premier jour ouvré
+  const VIREMENT = /^\s*(vir|wero|retrait|prlv|prel|cheque|frais|cotis)/; // tout ce qui n'est pas un paiement par carte
   function passage(t) {
     const quoi = plat(t.libelle),
       fait = String(t.date).slice(0, 10),
       d = String(t.date_banque || t.date).slice(0, 10),
       date = t.source === 'relevé' && d > fait,
-      virement = /^\s*(vir|wero|retrait|prlv|prel|cheque|frais|cotis)/.test(quoi);
+      virement = VIREMENT.test(quoi);
     if (n(t.montant) > 0 || date || /\b(wero|vir inst)\b/.test(quoi)) return {d, des: d, fin: d};
     return {d, des: t.source === 'alerte' && d === fait && !virement ? ouvreDes(addDays(d, 1)) : d, fin: delaiCarte(d, 5)};
   }
@@ -594,7 +600,8 @@
     '<code id="retourcode">' +
     esc(RETOUR_BQ.code) +
     '</code><br><button type="button" id="retourcp">Copier le code</button></div>';
-  function showLock(motif, essayer) {
+  // seul : ton jeton est bon, l'écran ne parle pas de lui
+  function showLock(motif, essayer, seul) {
     const L = $('lock'),
       tel = iphone() || /Android|Mobile/.test(navigator.userAgent || ''),
       banque = !!(RETOUR_BQ && RETOUR_BQ.code);
@@ -620,17 +627,19 @@
       ) +
       '</p>' +
       (essayer ? '<button id="lockre" type="button">Réessayer</button>' : '') +
-      (tel
-        ? "<section><h2>Le plus simple : ton PC</h2><p>Ouvre ta page sur ton PC et appuie sur la touche Q. Un code s'affiche : " +
-          "vise-le avec l'appareil photo de ton téléphone.</p></section>" +
-          colle('Ou colle ton jeton') +
-          '<details><summary>Pas encore de jeton ? Crée-le en deux minutes</summary>' +
-          ETAPES_JETON() +
-          '</details>'
-        : colle('Colle ton jeton') +
-          '<details open><summary>Pas de jeton pour cet appareil ? Crée-le en deux minutes</summary>' +
-          ETAPES_JETON() +
-          '</details>') +
+      (seul
+        ? ''
+        : tel
+          ? "<section><h2>Le plus simple : ton PC</h2><p>Ouvre ta page sur ton PC et appuie sur la touche Q. Un code s'affiche : " +
+            "vise-le avec l'appareil photo de ton téléphone.</p></section>" +
+            colle('Ou colle ton jeton') +
+            '<details><summary>Pas encore de jeton ? Crée-le en deux minutes</summary>' +
+            ETAPES_JETON() +
+            '</details>'
+          : colle('Colle ton jeton') +
+            '<details open><summary>Pas de jeton pour cet appareil ? Crée-le en deux minutes</summary>' +
+            ETAPES_JETON() +
+            '</details>') +
       '</div>';
     if (essayer)
       $('lockre').onclick = () => {
@@ -639,6 +648,8 @@
         start();
       };
     if (banque) $('retourcp').onclick = () => copierCode();
+    if (window.NEO && window.NEO.porte) window.NEO.porte.ouvrir(L);
+    if (seul) return;
     $('keybtn').onclick = ouvrirAvec;
     $('keyin').onkeydown = (e) => {
       if (e.key === 'Enter') ouvrirAvec();
@@ -647,7 +658,6 @@
     $('keyin').oninput = (e) => {
       if (/^insertFromPaste/.test(e.inputType || '') && /github_pat_[A-Za-z0-9_]{60,}/.test($('keyin').value)) ouvrirAvec();
     };
-    if (window.NEO && window.NEO.porte) window.NEO.porte.ouvrir(L);
   }
   function copierCode() {
     const fini = () => {
@@ -1004,8 +1014,16 @@
     M.proj = projection(M);
     // 6. ta banque donne souvent ton solde avant le détail : ce que j'y reconnais compte comme passé, et le modèle se refait avec
     if (!D.lues) {
-      const L = compteAttente(M);
-      D.lues = L || {lignes: [], vues: [], attente: []};
+      let L = null,
+        panne = false;
+      try {
+        L = compteAttente(M);
+      } catch (e) {
+        // sans cette lecture, la page s'ouvre quand même : l'écart avec ta banque reste affiché, sans explication
+        console.error('lecture du solde', e);
+        panne = true;
+      }
+      D.lues = L || {lignes: [], vues: [], attente: [], panne};
       if (L) {
         D.transactions = (D.transactions || []).concat(L.lignes);
         return buildModel(D);
@@ -1015,6 +1033,7 @@
     const lu = ops.filter((o) => o.reconnue),
       reste = lu.filter((o) => o.reconnue === 'reste');
     M.lues = {
+      panne: !!D.lues.panne,
       depuis: D.lues.depuis || '',
       au: D.lues.au || '',
       reste,
@@ -1065,7 +1084,6 @@
     REG.set('pas', L);
     refresh();
   }
-  // tout ce que j'attendais entre deux jours et que ta banque n'a pas encore montré, dans l'ordre des dates
   // toutes les sommes qu'on peut faire avec quelques montants : la case m réunit ceux dont le bit est à 1. La plus petite case qui tombe
   // juste est celle des premiers de la liste
   function combien(L, f = (a, k) => a + k.c) {
@@ -1075,28 +1093,18 @@
     });
     return F;
   }
-  // les façons de faire exactement une somme avec une partie d'une liste, sans les essayer toutes : je la coupe en deux, et pour chaque
-  // moitié je cherche celle qui la complète. La liste va du plus récent au plus vieux : les plus vieux passent les premiers
-  function partage(L) {
-    const k = L.length >> 1,
-      vieux = combien(L.slice(k)),
-      jeunes = new Map();
-    combien(L.slice(0, k)).forEach((v, m) => (jeunes.has(v) ? jeunes.get(v).push(m) : jeunes.set(v, [m])));
-    return (somme, max) => {
-      const R = [];
-      for (let m = 0; m < vieux.length && R.length < max; m++) (jeunes.get(somme - vieux[m]) || []).forEach((x) => R.push(x | (m << k)));
-      return R;
-    };
-  }
+  // tout ce que j'attendais entre deux jours et que ta banque n'a pas encore montré, dans l'ordre des dates
   function attendues(M, du, au, non) {
     const L = [],
       mettre = (cle, prevu, c, libelle, cat, des, r) => {
-        if (prevu >= des && prevu <= addDays(au, 4) && c > 0 && !non[cle])
+        if (prevu >= des && prevu <= addDays(au, 4) && c && !non[cle])
           L.push({
             cle,
             prevu,
             vu: jourN(ouvreDes(prevu)) + 1, // le matin où ta banque devrait la montrer : un samedi passe le lundi, et se lit le mardi
             fixe: cle.startsWith('fixe:'),
+            recu: c < 0, // de l'argent promis, qui arrivera un de ces jours
+            charge: !!r && !!r.charge,
             serie: cle.replace(/:[^:]*$/, ''),
             c,
             libelle,
@@ -1117,7 +1125,8 @@
           cts(e.montant),
           e.type === 'dette' ? 'Virement à ' + e.beneficiaire : nomDu(e).replace(/\s*\([^)]*\)/g, ''),
           posteDue(M, e),
-          addDays(du, e.type === 'dette' ? -400 : -30)
+          addDays(du, e.type === 'dette' ? -400 : -30),
+          {charge: e.type !== 'dette'}
         )
       );
     // tes prélèvements, tels que je les connaissais le dernier jour où ta banque m'a tout dit : des mois sans détail n'en font pas oublier un seul
@@ -1158,12 +1167,30 @@
         )
         .forEach((e) => mettre('fixe:' + e.categorie + '::' + m, dateEnv(e, m), cts(e.budget), e.categorie, e.categorie, addDays(du, -6)));
     }
+    // ce que l'appli de ta carte resto t'annonçait, moins ce qui est déjà arrivé sous son nom
+    const X = (M.D.profil && (Array.isArray(M.D.profil) ? M.D.profil[0] : M.D.profil).carte_resto) || null,
+      v = X && (X.releves || []).slice(-1)[0];
+    if (v && n(v.a_recevoir) > 0.5 && X.motif) {
+      const motif = new RegExp(X.motif, 'i'),
+        reste =
+          cts(v.a_recevoir) -
+          sum(M.ops, (o) => (o.montant > 0 && o.date >= v.date && !o.reconnue && motif.test(o.libelle) ? cts(o.montant) : 0));
+      if (reste > 50)
+        mettre(
+          'recu:carte-resto:' + v.date,
+          addDays(v.date, 1),
+          -reste,
+          'Remboursement ' + (X.nom || 'carte resto'),
+          'Revenus en plus',
+          addDays(du, -40)
+        );
+    }
     return L.sort((a, b) => (a.prevu < b.prevu ? -1 : a.prevu > b.prevu ? 1 : b.c - a.c || (a.cle < b.cle ? -1 : 1)));
   }
   function compteAttente(M) {
     const A = M.audit,
       D = M.D;
-    if (!A || A.explique) return null;
+    if (!A || !A.ecart) return null;
     const clos = new Set((D.historique || []).map((h) => h.mois)),
       debut = mdate(A.baseMois, 31),
       non = (LS.get('budget-reg', null) || {}).pas || {};
@@ -1177,7 +1204,17 @@
           c = cts(t.montant);
         // une dépense que tu as dite prend le temps qu'il faut
         const p = passage(t);
-        return {t, dite, d, j, c, fin: dite && c < 0 ? Infinity : jourN(p.fin), des: dite ? 0 : jourN(p.des), carte: !dite && p.des > d};
+        return {
+          t,
+          dite,
+          d,
+          j,
+          c,
+          ici: t.chezBanque || '',
+          fin: dite && c < 0 ? Infinity : jourN(p.fin),
+          des: dite ? 0 : jourN(p.des),
+          carte: !dite && p.des > d
+        };
       })
       .sort((a, b) => b.j - a.j || a.c - b.c || (String(a.t.id) < String(b.t.id) ? -1 : 1));
     // un solde par jour, le dernier donné. Celui du matin ne sait rien des achats du jour ; celui que tu recopies, si
@@ -1189,8 +1226,10 @@
         d,
         j: jourN(d),
         c: cts(s.solde_banque != null ? s.solde_banque : s.solde),
-        matin: !/^(toi|evan)/i.test(String(s.source || '')),
-        nuit: deLaNuit(s)
+        matin: !/^(toi|evan)/i.test(String(s.source || '')) && !deTonAppli(s) && !enDirect(s),
+        nuit: deLaNuit(s),
+        appli: deTonAppli(s),
+        direct: enDirect(s)
       };
       if (S.length && S[S.length - 1].d === d) S[S.length - 1] = x;
       else S.push(x);
@@ -1198,22 +1237,30 @@
     if (!S.length) return null;
     // un paiement que je connaissais déjà quand ta banque a donné ce solde
     const sue = (q, s) => q.j < s.j || (q.j === s.j && !(q.dite && s.matin));
+    // ta banque, lue en direct, montre ce paiement comme passé : il ne peut plus manquer à son solde
+    const montree = (q, s) => s.direct && q.ici === 'passé';
     // le trou d'un jour : ce que donnent les opérations connues, moins ce que disait ta banque
     const trou = (s, L) => cts(A.base) + sum(L, (q) => (sue(q, s) ? q.c : 0)) - s.c;
     // je repars du dernier jour où tout tombait juste avec les seules opérations de ta banque
     const vraies = connues.filter((q) => !q.dite);
     const juste = (s) => {
-      const L = vraies.filter((q) => q.j <= s.j && s.j <= q.fin && q.d >= delaiCarte(s.d, -4)),
-        surs = L.filter((q) => s.nuit && s.j <= q.des);
-      return combien(L.filter((q) => !surs.includes(q)).slice(0, 14)).includes(trou(s, vraies) - sum(surs, (q) => q.c));
+      const L = vraies.filter((q) => q.j <= s.j && s.j <= q.fin && q.d >= delaiCarte(s.d, -4) && !montree(q, s)),
+        surs = L.filter((q) => (s.nuit && s.j <= q.des) || (s.direct && q.ici === 'attente')),
+        libres = L.filter((q) => !surs.includes(q)),
+        manque = trou(s, vraies) - sum(surs, (q) => q.c);
+      // tout ce qui pouvait passer est passé, ou presque : j'en suis sûr. Avec dix paiements en route, une combinaison tombe juste par hasard
+      return !manque || (libres.length <= 5 && combien(libres).includes(manque));
     };
+    // ta banque en direct dit ce qu'elle a passé : si le compte y est avec ce qu'elle ne montre pas encore, il n'y a rien à deviner
+    if (A.explique && (S[S.length - 1].direct || juste(S[S.length - 1]))) return null;
     let e = S.length - 2;
     while (e >= 0 && !juste(S[e])) e--;
     const depuis = e >= 0 ? S[e].d : debut,
       j0 = jourN(depuis),
       suite = S.slice(e + 1),
       fin = suite[suite.length - 1],
-      K = attendues(M, depuis, fin.d, non);
+      // ta banque en direct montre chaque mouvement avec son nom : aucune somme attendue n'a pu passer sans que je la voie
+      K = fin.direct ? [] : attendues(M, depuis, fin.d, non);
     // tes payes pas encore vues, une par mois : chacune à partir de trois jours avant sa date la plus précoce, et douze jours après
     const sal = M.ops.filter(estPaye),
       connus = sal.filter((o) => jourN(o.date) >= j0 - 130),
@@ -1224,7 +1271,8 @@
     for (let m = depuis.slice(0, 7); m <= nextM(fin.d.slice(0, 7)); m = nextM(m)) {
       const tot = jourN(jourOuvre(m, rangs.tot)),
         tard = jourN(jourOuvre(m, rangs.tard));
-      if (!recues.has(m) && !non['paye:' + m] && tard >= j0 - 12) PAYES.push({m, tot, tard, prevue: cts(M.salaireMois(m)), prise: false});
+      if (!fin.direct && !recues.has(m) && !non['paye:' + m] && tard >= j0 - 12)
+        PAYES.push({m, tot, tard, prevue: cts(M.salaireMois(m)), prise: false});
     }
     const payeDe = (s) => PAYES.find((p) => s.j >= p.tot - 3 && s.j <= p.tard + 12);
     // tes prix de tous les jours : le même montant, au moins trois fois en quatre mois ; et ce que te coûte un jour ordinaire
@@ -1242,124 +1290,479 @@
     const autour = (i, large, garder) =>
       K.filter(
         (k) =>
-          k.vu > veilleDe(i) - (k.fixe ? (large ? 6 : 4) : large ? 31 : 13) && k.vu <= suite[i].j + (k.fixe && !large ? 1 : 4) && garder(k)
+          !k.recu &&
+          k.vu > veilleDe(i) - (k.fixe ? (large ? 6 : 4) : large ? 31 : 13) &&
+          k.vu <= suite[i].j + (k.fixe && !large ? 1 : 4) &&
+          garder(k)
       ).sort((a, b) => a.doute - b.doute || Math.abs(a.vu - suite[i].j) - Math.abs(b.vu - suite[i].j)); // celle qui manquait déjà passe après
     // ce que coûte une date qui ne colle pas : en avance, c'est rare ; en retard, moins
     const ecartDate = (k, i) =>
       k.vu > suite[i].j ? 0.3 * (k.vu - suite[i].j) : k.vu <= veilleDe(i) ? 0.1 * Math.min(6, veilleDe(i) - k.vu + 1) : 0;
-    // chaque matin : l'argent inconnu parti depuis le début. Il dépend des paiements connus que la banque n'avait pas encore passés,
-    // alors j'essaie toutes les possibilités et je garde l'histoire la plus simple : le moins de mystères, tout payé le plus tôt possible.
+    /* Chaque matin, l'écart entre mes comptes et ta banque a deux causes : des paiements connus qu'elle n'a pas encore passés, et de l'argent
+       parti ou arrivé sans un mot. Plusieurs histoires tombent juste au centime ; je garde la moins étonnante. L'étonnement se compte comme
+       un hasard (le logarithme d'une chance) : 0,2 pour ce qui arrive huit fois sur dix, 1 pour une fois sur trois, 11 pour une somme que
+       rien n'annonçait. Un paiement passe d'habitude le premier jour ouvré, un prélèvement à sa date : s'il n'est pas passé, c'est étonnant aussi */
+    const OUVRES = new Map(),
+      ouvresJusqu = (j) => {
+        // le nombre de jours ouvrés depuis le début jusqu'au jour j compris
+        let n = OUVRES.get(j);
+        if (n === undefined) {
+          n = j <= j0 - 60 ? 0 : ouvresJusqu(j - 1) + (ouvre(isoN(j)) ? 1 : 0);
+          OUVRES.set(j, n);
+        }
+        return n;
+      },
+      ouvresEntre = (a, b) => (b < a ? 0 : ouvresJusqu(b) - ouvresJusqu(a - 1)), // de a à b compris
+      dernierSoir = (i) => (i < 0 ? j0 - 1 : suite[i].matin ? suite[i].j - 1 : suite[i].j), // le dernier soir que ce solde connaît
+      // un solde de ton appli entre deux mails : un paiement qu'elle avait déjà retiré peut manquer encore au mail d'après. Ce qui est
+      // en route se compte donc de mail en mail, et ce que disait ton appli ne sert qu'à voir l'argent parti ou arrivé sans un mot
+      aCote = suite.map((s, i) => s.appli && suite.slice(i + 1).some((x) => !x.appli)),
+      mailAvant = (i) => {
+        let p = i - 1;
+        while (p >= 0 && aCote[p]) p--;
+        return p;
+      },
+      muetteAvant = (i) => {
+        let p = veilleDe(i),
+          trou = 0;
+        if (suite[i].j - p <= 5) return false;
+        for (let k = vraies.length - 1; k >= 0; k--) {
+          const {j} = vraies[k];
+          if (j <= p || j > suite[i].j) continue;
+          trou = Math.max(trou, j - p);
+          p = j;
+        }
+        return Math.max(trou, suite[i].j - p) > 5;
+      },
+      PASSE = [0.45, 0.35, 0.2, 0.1], // passé le 1er, le 2e, le 3e jour ouvré
+      RESTE = [1, 1.3, 1.7, 2.2], // pas passé ce jour-là, alors qu'il pouvait
+      cran = (T, n) => T[Math.min(n, T.length) - 1];
+    // un paiement en route ce matin : ce que coûte « pas encore passé », et ce que coûte « passé »
+    const attendre = (q, i) => {
+      const m = mailAvant(i);
+      // ta banque en direct montre tout ce qu'elle a passé : ce qu'elle ne montre pas est sans doute encore en route
+      if (suite[i].direct && (!q.dite || suite[i].j - q.j <= 10))
+        return q.ici === 'attente' ? {reste: 0, passe: 6} : {reste: 0.4, passe: 1.1};
+      if (q.dite) return {reste: 0.5 * ouvresEntre(dernierSoir(m) + 1, dernierSoir(i)), passe: 0.7};
+      if (suite[i].appli) return q.j < suite[i].j ? {reste: 1.3, passe: 0.3} : {reste: 0.7, passe: 0.7}; // un achat du jour : une fois sur deux
+      const n = ouvresEntre(q.des, dernierSoir(i)),
+        avant = m >= 0 ? ouvresEntre(q.des, dernierSoir(m)) : 0;
+      if (!n) return {reste: 0, passe: 5}; // aucun jour ouvré n'a encore pu le débiter
+      let reste = 0;
+      for (let a = Math.max(0, avant) + 1; a <= n; a++) reste += cran(RESTE, a);
+      return {reste, passe: cran(PASSE, avant + 1)};
+    };
+    // la chance qu'une somme attendue passe un jour ouvré donné : n = 1 à sa date, 2 le jour ouvré d'après, 0 la veille
+    const chance = (k, n) => {
+      // une somme qui tarde des semaines n'est pas de plus en plus probable : elle est sans doute annulée, ou payée autrement
+      if (k.recu) return n < 1 ? 0 : n <= 16 ? 0.15 : n <= 40 ? 0.03 : 0.005; // un remboursement promis : un de ces jours
+      const p = k.fixe
+        ? n === 1
+          ? 0.8
+          : n === 2
+            ? 0.55
+            : n === 3
+              ? 0.4
+              : n === 4
+                ? 0.25
+                : n > 4
+                  ? n <= 20
+                    ? 0.06
+                    : 0.01
+                  : n === 0
+                    ? 0.04
+                    : n === -1
+                      ? 0.01
+                      : 0
+        : k.charge
+          ? n === 1
+            ? 0.6
+            : n === 2
+              ? 0.4
+              : n === 3
+                ? 0.3
+                : n > 3
+                  ? n < 12
+                    ? 0.1
+                    : n <= 30
+                      ? 0.03
+                      : 0.005
+                  : n > -4
+                    ? 0.03
+                    : n > -10
+                      ? 0.01
+                      : 0
+          : n === 1
+            ? 0.3
+            : n > 1
+              ? n < 12
+                ? 0.1
+                : n <= 30
+                  ? 0.03
+                  : 0.005
+              : n > -10
+                ? 0.03
+                : 0;
+      return k.doute ? p * 0.3 : p;
+    };
+    // du matin d'avant à ce matin : ce que coûte « elle est passée », et « elle n'est pas passée »
+    const guetter = (k, i) => {
+      let pas = 1;
+      // le jour où ton appli a parlé n'était pas fini : il compte encore pour le mail d'après
+      for (let j = dernierSoir(i - 1) + (i && suite[i - 1].appli ? 0 : 1); j <= dernierSoir(i); j++) {
+        if (!ouvre(isoN(j))) continue;
+        const du = k.vu - 1,
+          n = j >= du ? ouvresEntre(du, j) : 2 - ouvresEntre(j, du);
+        pas *= 1 - chance(k, n);
+      }
+      return {passe: pas < 1 ? -Math.log(1 - pas) : Infinity, absente: -Math.log(pas)};
+    };
+    // une somme que rien n'annonçait : un virement ou un retrait est presque toujours rond, un achat rendu revient au centime près. Une somme
+    // quelconque, elle, avait dix mille façons d'être une autre
+    const RENDUS = new Map();
+    M.ops.forEach((o) => {
+      const v = -cts(o.montant),
+        j = jourN(o.date);
+      if (v > 0 && !o.reconnue && j >= j0 - 40 && !VIREMENT.test(plat(o.libelle))) RENDUS.set(v, (RENDUS.get(v) || []).concat({j, o}));
+    });
+    // « ce n'est pas ça » : la somme est bien passée, seul son nom était faux
+    const REFUSEES = new Set(
+      Object.keys(non).length
+        ? attendues(M, depuis, fin.d, {})
+            .filter((k) => non[k.cle])
+            .map((k) => k.c)
+        : []
+    );
+    const JOURS = suite.map((s, i) => Math.log(Math.max(1, s.j - veilleDe(i)))), // plusieurs jours sans nouvelles : plus d'occasions
+      hasardeuse = (v, i) => {
+        if (fin.direct) return 13; // elle montrerait un virement, un retrait ou un achat rendu : une somme muette est toujours surprenante
+        const a = Math.abs(v);
+        // et plus elle est grosse, plus c'est rare : sinon une facture de 900 € et 917 € reçus passeraient pour 17 € reçus
+        let c = (v < 0 ? 12.6 : v < 100 ? 12.5 : 11.4) + (a > 3000 ? 1.2 * Math.log(a / 3000) : 0);
+        // plus elle est grosse, plus il y avait d'autres sommes rondes possibles
+        if (a % 100 === 0 && a <= 50000)
+          c = Math.min(c, (a % 1000 === 0 ? 6.8 : a % 500 === 0 ? 7.8 : 9) + (a > 1000 ? 0.5 * Math.log(a / 1000) : 0));
+        if (REFUSEES.has(v)) c = Math.min(c, 5);
+        if (v > 0) c = fois[v] >= 3 ? Math.min(c, 7.2) : c;
+        else if (RENDUS.has(a)) RENDUS.get(a).forEach((x) => x.j < suite[i].j && (c = Math.min(c, suite[i].j - x.j <= 6 ? 7.6 : 8.8)));
+        return c - JOURS[i];
+      };
+    // toutes les façons de choisir ceux qui sont encore en route, avec ce que chacune coûte ; pour une somme donnée, les moins étonnantes
+    const tableDe = (L, i) => {
+      const P = L.map((q) => attendre(q, i)),
+        socle = sum(P, (p) => p.passe),
+        w = P.map((p) => p.reste - p.passe),
+        moitie = (X, d) => {
+          const S = combien(X),
+            C = new Float64Array(S.length),
+            T = new Map();
+          for (let b = 0; b < X.length; b++) for (let m = 0, n = 1 << b; m < n; m++) C[n + m] = C[m] + w[d + b];
+          for (let m = 0; m < S.length; m++) {
+            const x = T.get(S[m]);
+            if (!x) T.set(S[m], [m]);
+            else {
+              x.push(m);
+              if (x.length > 1) x.sort((a, b) => C[a] - C[b]);
+              if (x.length > 3) x.length = 3;
+            }
+          }
+          return {S, C, T};
+        };
+      const n = L.length,
+        k = n <= 12 ? n : n >> 1,
+        A = moitie(L.slice(0, k), 0),
+        B = n > k ? moitie(L.slice(k), k) : null;
+      // rien du tout n'est passé ce matin-là : c'est ta banque qui n'a rien traité, pas dix hasards à la fois
+      const tous = 2 ** n - 1,
+        rien = Math.min(4.2, socle + sum(w, (x) => x)),
+        prix = (m, c) => (m === tous && n > 1 ? rien : c);
+      let L1 = null,
+        L2 = null;
+      const T1 = () => {
+        if (L1) return L1;
+        let m0 = 0;
+        w.forEach((x, b) => x < 0 && (m0 |= 1 << b));
+        const X = [m0];
+        for (let a = 0; a < n; a++) {
+          X.push(m0 ^ (1 << a));
+          for (let b = 0; b < a; b++) {
+            X.push(m0 ^ (1 << a) ^ (1 << b));
+            if (n <= 8) for (let d = 0; d < b; d++) X.push(m0 ^ (1 << a) ^ (1 << b) ^ (1 << d));
+          }
+        }
+        if (!X.includes(tous)) X.push(tous);
+        L1 = X.map((m) => {
+          let c = socle,
+            v = 0;
+          for (let b = 0; b < n; b++)
+            if (m & (1 << b)) {
+              c += w[b];
+              v += L[b].c;
+            }
+          return {m, c: prix(m, c), v};
+        });
+        L1.sort((a, b) => a.c - b.c);
+        if (L1.length > 60) L1.length = 60;
+        return L1;
+      };
+      return {
+        court: !B,
+        // toutes les autres façons, quand elles tiennent en deux mille : pour y chercher une somme ronde, un achat rendu, un prix qui bouge
+        rares: () => {
+          if (L2) return L2;
+          L2 = [];
+          if (n > 11) return L2;
+          const S = A.S,
+            deja = new Set(T1().map((e) => e.m));
+          for (let m = 0; m < S.length; m++) if (!deja.has(m)) L2.push({m, c: prix(m, A.C[m] + socle), v: S[m]});
+          L2.sort((a, b) => a.c - b.c);
+          return L2;
+        },
+        // presque toutes les histoires ordinaires : ce qui devait passer est passé, sauf un, deux ou trois paiements
+        legeres: () => T1(),
+        // au plus « max » façons de faire exactement cette somme
+        exactes: (somme, max) => {
+          const total = sum(L, (q) => q.c);
+          if (!B)
+            return (A.T.get(somme) || [])
+              .slice(0, max)
+              .concat(somme === total && n > 1 && !(A.T.get(somme) || []).slice(0, max).includes(tous) ? [tous] : [])
+              .map((m) => ({m, c: prix(m, A.C[m] + socle)}))
+              .sort((a, b) => a.c - b.c);
+          const R = somme === total ? [{m: tous, c: rien}] : [];
+          for (let m = 0; m < B.S.length; m++) {
+            const x = A.T.get(somme - B.S[m]);
+            if (!x) continue;
+            const c = A.C[x[0]] + B.C[m] + socle;
+            if (R.length < max || c < R[R.length - 1].c) {
+              R.push({m: x[0] | (m << k), c});
+              R.sort((a, b) => a.c - b.c);
+              if (R.length > max) R.pop();
+            }
+          }
+          return R;
+        }
+      };
+    };
+    // toutes les histoires possibles, matin après matin : je garde les moins étonnantes, et à la fin la meilleure
     // « certain » : je tiens pour sûr ce qu'aucun jour ouvré n'a encore pu débiter
+    const NK = Math.min(K.length, 18), // au plus dix-huit sommes attendues, plus quatre payes : une case chacune
+      BIT = 1 << 22,
+      LOIN = 14;
     const relire = (certain) => {
-      let etats = [{u: 0, cout: 0, reste: 0, masque: 0, avant: null}],
+      let etats = [{u: 0, cout: 0, neuf: 0, reste: 0, masque: 0, vu: 0, vus: 0, avant: null}],
         hier = [];
       suite.forEach((s, i) => {
         const t = trou(s, connues),
-          p = payeDe(s),
-          L = autour(i, false, () => true).slice(0, 10),
-          F = combien(L),
-          flou = combien(L, (a, k) => Math.max(a, Math.round(k.c * k.flou))), // de combien chaque somme peut bouger
-          dates = combien(L, (a, k) => a + Math.round(100 * (ecartDate(k, i) + (k.doute ? 3 : 0)))),
-          deja = {},
-          // le prix d'une explication par des sommes attendues : au centime, ou à peu près si l'une d'elles bouge tous les mois
-          attendu = (v) => {
-            let mieux = 9;
-            for (let m = 0; m < F.length; m++) {
-              const e = Math.abs(v - F[m]);
-              if (e > flou[m]) continue;
-              const c = 2 + dates[m] / 100 + (e ? 0.5 + e / flou[m] : 0);
-              if (c < mieux) mieux = c;
-            }
-            return mieux;
-          },
-          prix = (v) => {
-            if (!v) return 0;
-            if (deja[v] !== undefined) return deja[v];
-            if (p && -v * 2 >= p.prevue) return (deja[v] = Math.min(4, attendu(v + p.prevue), attendu(v + derniere)));
-            // un mystère qui vaut un de tes prix habituels est plus croyable qu'un autre ; quelques centimes ne le sont pas du tout
-            return (deja[v] = v < 0 ? 8 : Math.min(attendu(v), v < 100 ? 8 : fois[v] >= 3 ? 4 : 5));
-          };
-        // un paiement déjà passé hier matin ne peut pas être encore en route ce matin
-        const route = connues.filter((q) => sue(q, s) && s.j <= q.fin && !(i && sue(q, suite[i - 1]) && !hier.includes(q))).slice(0, 30),
+          mail = mailAvant(i),
+          // un paiement déjà passé hier matin ne peut pas être encore en route ce matin
+          route = connues
+            .filter((q) => sue(q, s) && s.j <= q.fin && !montree(q, s) && !(i && sue(q, suite[i - 1]) && !hier.includes(q)))
+            .slice(0, 30),
+          rang = route.map((q) => hier.indexOf(q)),
           // le solde de la nuit ne sait rien du jour qui commence, et une carte n'est débitée qu'un jour ouvré. Celles qu'aucun n'a pu débiter
           // depuis l'achat sont en route à coup sûr ; quand il n'y en a eu aucun depuis le matin d'avant (un pont), celles d'hier le sont encore
-          surs = route.filter((q) => certain && s.nuit && s.j <= q.des),
-          ferme = certain && i && s.nuit && jourN(ouvreDes(suite[i - 1].d)) >= s.j,
-          bit = (dans) => (a, q) => (dans.includes(q) ? a | (1 << dans.indexOf(q)) : a),
+          sur = route.map((q) => certain && s.nuit && s.j <= q.des),
+          ferme = certain && mail >= 0 && s.nuit && jourN(ouvreDes(suite[mail].d)) >= s.j,
+          tenu = route.map((q, b) => sur[b] || (ferme && q.carte && rang[b] >= 0)),
+          G = K.slice(0, NK).map((k) => guetter(k, i)),
+          p = payeDe(s),
+          np = p ? NK + PAYES.indexOf(p) : -1,
+          datePaye = p && s.j >= p.tot && s.j <= p.tard + 1 ? 0.5 : 2.5,
           apres = new Map(),
-          ajouter = (masque, v, x, cout) => {
-            const reste = x.reste + Math.abs(v),
-              y = apres.get(masque);
-            if (!y || cout < y.cout || (cout === y.cout && reste < y.reste))
-              apres.set(masque, {u: t - v, cout, reste, masque, avant: x, route});
-          };
-        // d'abord toutes les façons de choisir parmi ceux dont je ne suis pas sûr. Au-delà de sept, ce serait trop long : les plus vieux sont passés
-        const essais = route.filter((q) => !surs.includes(q)).slice(0, 7),
-          toujours = surs.reduce(bit(route), 0),
-          exige = surs.reduce(bit(hier), 0),
-          figes = ferme ? route.filter((q) => q.carte).reduce(bit(hier), 0) : 0,
-          base = sum(surs, (q) => q.c),
-          masques = combien(essais, bit(route)),
-          requis = combien(essais, bit(hier)),
-          vues = new Set();
-        combien(essais).forEach((libre, choix) => {
-          const v = libre + base;
-          if (vues.has(v)) return;
-          vues.add(v);
-          const u = t - v,
-            il_faut = requis[choix] | exige;
-          let mieux = null,
-            prixMieux = 0;
-          for (const x of etats) {
-            // les histoires sont rangées de la plus simple à la plus compliquée : inutile de regarder celles qui ne peuvent plus gagner
-            if (mieux && x.cout > prixMieux) break;
-            if ((x.masque & il_faut) !== il_faut || x.masque & figes & ~il_faut || (mieux && u !== x.u && x.cout + 2 > prixMieux)) continue;
-            const cout = x.cout + prix(u - x.u);
-            if (!mieux || cout < prixMieux || (cout === prixMieux && x.reste < mieux.reste)) {
-              mieux = x;
-              prixMieux = cout;
+          tables = new Map();
+        // ce qui a pu passer ce matin, toutes les façons de le choisir, la moins étonnante d'abord
+        const D = G.map((g, b) => ({b, d: g.passe - g.absente, k: K[b]}))
+            .filter((x) => x.d < 6 && !x.k.flou)
+            .sort((a, b) => a.d - b.d)
+            .slice(0, 7),
+          SAUTS = [];
+        combien(D, (a, x) => a + x.k.c).forEach((f, m) => {
+          let d = 0,
+            vus = 0;
+          D.forEach((x, b) => {
+            if (!(m & (1 << b))) return;
+            d += x.d;
+            vus |= 1 << x.b;
+          });
+          SAUTS.push({f, d, vus, paye: 0});
+        });
+        if (p && np < 22)
+          SAUTS.slice().forEach((x) => {
+            SAUTS.push({f: x.f - p.prevue, d: x.d + datePaye, vus: x.vus | (1 << np), paye: p.prevue});
+            if (derniere !== p.prevue) SAUTS.push({f: x.f - derniere, d: x.d + datePaye + 1, vus: x.vus | (1 << np), paye: derniere});
+          });
+        SAUTS.sort((a, b) => a.d - b.d);
+        const souples = G.map((g, b) => ({b, d: g.passe - g.absente, k: K[b]})).filter((x) => x.k.flou && x.d < 6);
+        // presque une semaine sans un mot de ta banque, ni solde ni alerte : ta vie a continué. Des charges qui font juste le compte ne
+        // prouvent plus rien, alors je prends l'écart entier ; les payes et les charges de ces jours-là s'y lisent plus bas
+        const silence = muetteAvant(i);
+        // une histoire qui coûte bien plus que la meilleure de ce matin n'aura pas de suite
+        let mini = Infinity;
+        const ajouter = (x, masque, enRoute, S, m, plus, vus, cout, neuf) => {
+          if (cout > mini + LOIN) return;
+          if (cout < mini) mini = cout;
+          const suivis = aCote[i] ? x.libres : masque,
+            cle = suivis * BIT + vus,
+            y = apres.get(cle),
+            reste = x.reste - enRoute;
+          if (y && (y.cout < cout || (y.cout === cout && y.reste <= reste))) return;
+          apres.set(cle, {u: t - enRoute, cout, neuf, reste, masque: suivis, vu: masque, vus, avant: x, route, S, m, plus});
+        };
+        etats.forEach((x, rx) => {
+          if (x.cout > etats[0].cout + LOIN || rx >= 120) return;
+          let ouverts = 0,
+            fixes = 0,
+            vFixes = 0;
+          for (let b = 0; b < route.length; b++) {
+            const libre = rang[b] < 0 || x.masque & (1 << rang[b]);
+            if (sur[b] && !libre) return;
+            if (!libre) continue;
+            if (tenu[b]) {
+              fixes |= 1 << b;
+              vFixes += route[b].c;
+            } else ouverts |= 1 << b;
+          }
+          x.libres = ouverts | fixes;
+          let T = tables.get(ouverts);
+          if (!T) {
+            const L = [],
+              B = [];
+            route.forEach((q, b) => {
+              if (ouverts & (1 << b) && L.length < 24) {
+                L.push(q);
+                B.push(1 << b);
+              }
+            });
+            T = tableDe(L, i);
+            T.versRoute = (m) => {
+              let r = 0;
+              for (let b = 0; b < B.length; b++) if (m & (1 << b)) r |= B[b];
+              return r;
+            };
+            tables.set(ouverts, T);
+          }
+          let absents = 0;
+          for (let b = 0; b < NK; b++) if (!(x.vus & (1 << b))) absents += G[b].absente;
+          const du = t - x.u - vFixes,
+            base = x.cout + absents;
+          if (silence) {
+            const e = T.legeres()[0];
+            ajouter(
+              x,
+              fixes | T.versRoute(e.m),
+              vFixes + e.v,
+              SAUTS.find((f) => !f.vus),
+              du - e.v,
+              null,
+              x.vus,
+              x.cout + e.c,
+              x.neuf
+            );
+            return;
+          }
+          // au centime, sans rien d'inconnu
+          let essais = 0;
+          for (const f of SAUTS) {
+            if (base + f.d > mini + LOIN) break;
+            if (f.vus & x.vus) continue;
+            if (!T.court && (rx > 20 || ++essais > 12)) break;
+            T.exactes(du - f.f, 3).forEach((e) => {
+              const masque = fixes | T.versRoute(e.m);
+              ajouter(x, masque, vFixes + du - f.f, f, 0, null, x.vus | f.vus, base + f.d + e.c, x.neuf);
+            });
+          }
+          if (rx > 60) return;
+          // ou avec une somme que rien n'annonçait, un prix qui bouge, une paye à peu près
+          let sauts = 0;
+          for (const f of SAUTS) {
+            if (f.vus & x.vus) continue;
+            if (++sauts > 8) break;
+            for (const e of T.legeres()) {
+              if (base + f.d + e.c + 3 > mini + LOIN) break; // aucune somme inconnue ne coûte moins de trois
+              const m = du - f.f - e.v;
+              if (!m) continue;
+              let cout = hasardeuse(m, i),
+                neuf = cout,
+                plus = null,
+                vus = x.vus | f.vus;
+              for (const y of souples) {
+                // un prix qui bouge reste d'habitude près du dernier
+                const large = y.k.c * y.k.flou,
+                  loin = Math.abs(m - y.k.c) / large;
+                if (vus & (1 << y.b) || loin > 1) continue;
+                const c = y.d + Math.log(large) - 1 + 3 * loin;
+                if (c < cout) {
+                  cout = c;
+                  neuf = 0;
+                  plus = y;
+                }
+              }
+              if (p && np < 22 && !(vus & (1 << np)) && -m * 2 >= p.prevue) {
+                const c = 6.2 + datePaye + Math.min(4, (10 * Math.abs(-m - p.prevue)) / p.prevue);
+                if (c < cout) {
+                  cout = c;
+                  neuf = 0;
+                  plus = {b: np, paye: true};
+                }
+              }
+              if (plus) vus |= 1 << plus.b;
+              ajouter(x, fixes | T.versRoute(e.m), vFixes + e.v, f, m, plus, vus, base + f.d + e.c + cout, x.neuf + neuf);
+            }
+            // beaucoup de paiements en route à la fois : je cherche plus loin, mais seulement une somme qui veut dire quelque chose
+            if (rx > 14 || sauts > 4) continue;
+            for (const e of T.rares()) {
+              if (e.c > T.legeres()[0].c + 9 || base + f.d + e.c + 3 > mini + LOIN) break;
+              const m = du - f.f - e.v;
+              for (const y of souples) {
+                const large = y.k.c * y.k.flou,
+                  loin = Math.abs(m - y.k.c) / large;
+                if (loin > 1 || (x.vus | f.vus) & (1 << y.b)) continue;
+                ajouter(
+                  x,
+                  fixes | T.versRoute(e.m),
+                  vFixes + e.v,
+                  f,
+                  m,
+                  y,
+                  x.vus | f.vus | (1 << y.b),
+                  base + f.d + e.c + y.d + Math.log(large) - 1 + 3 * loin,
+                  x.neuf
+                );
+              }
+              if (m && (m % 100 === 0 || RENDUS.has(-m))) {
+                const c = hasardeuse(m, i);
+                ajouter(x, fixes | T.versRoute(e.m), vFixes + e.v, f, m, null, x.vus | f.vus, base + f.d + e.c + c, x.neuf + c);
+              }
             }
           }
-          if (mieux) ajouter(masques[choix] | toujours, v, mieux, prixMieux);
         });
-        // puis, histoire par histoire, celles qui tombent juste au centime avec tous les paiements en route, même s'il y en a vingt : sans rien
-        // d'inconnu de plus, ou avec une somme attendue
-        const sauts = new Set([0]);
-        if (route.length > 7) F.forEach((f) => sauts.size < 60 && sauts.add(f));
-        etats
-          .filter((x) => x.cout <= etats[0].cout + 3)
-          .slice(0, 80)
-          .forEach((x) => {
-            const ouverts = route.filter((q) => !hier.includes(q) || x.masque & (1 << hier.indexOf(q))),
-              fixes = ouverts.filter((q) => surs.includes(q) || (ferme && q.carte && hier.includes(q)));
-            if (surs.some((q) => !fixes.includes(q))) return;
-            const libres = ouverts.filter((q) => !fixes.includes(q)).slice(0, 24),
-              trouver = partage(libres),
-              deja = fixes.reduce(bit(route), 0),
-              du = t - x.u - sum(fixes, (q) => q.c);
-            sauts.forEach((f) =>
-              trouver(du - f, 6).forEach((m) =>
-                ajouter(libres.filter((_, b) => m & (1 << b)).reduce(bit(route), deja), t - x.u - f, x, x.cout + prix(f))
-              )
-            );
-          });
         etats = Array.from(apres.values())
-          .sort((a, b) => a.cout - b.cout)
-          .slice(0, 300);
+          .sort((a, b) => a.cout - b.cout || a.reste - b.reste)
+          .slice(0, 200);
         hier = route;
       });
-      return etats.reduce((a, b) => (b.cout < a.cout || (b.cout === a.cout && b.reste < a.reste) ? b : a));
+      return etats[0];
     };
     let x = relire(true);
-    // si rien ne manque quand je doute de tout, ou si être sûr de moi oblige à inventer deux mystères de plus, c'est moi qui me trompe
-    if (x.cout) {
+    // si rien ne manque quand je doute de tout, ou si être sûr de moi oblige à inventer deux sommes de plus, c'est moi qui me trompe
+    if (!x || x.neuf) {
       const y = relire(false);
-      if (!y.cout || x.cout - y.cout > 9) x = y;
+      if (!x || (y && (!y.neuf || x.cout - y.cout > 18))) x = y;
     }
-    const enRoute = (x) => x.route.filter((_, b) => x.masque & (1 << b)),
+    // il manque encore plusieurs sommes : et si le solde du matin comptait déjà le jour qui commence ? C'est une seule habitude de ta banque
+    // qui change, pas une surprise chaque matin : elle se paie une fois
+    if (!x || x.neuf > 18) {
+      const nuits = suite.map((s) => [s.matin, s.nuit]);
+      suite.forEach((s) => (s.matin = s.nuit = false));
+      const z = relire(false);
+      if (z && (!x || x.cout - z.cout > 14)) x = z;
+      else suite.forEach((s, i) => ([s.matin, s.nuit] = nuits[i]));
+    }
+    const enRoute = (x) => x.route.filter((_, b) => x.vu & (1 << b)),
       attente = enRoute(x),
       pas = [];
-    for (; x.avant; x = x.avant) pas.unshift({v: x.u - x.avant.u, pend: enRoute(x)});
+    for (; x.avant; x = x.avant) pas.unshift({v: x.u - x.avant.u, pend: enRoute(x), S: x.S, m: x.m, plus: x.plus});
     // les sommes attendues qui expliquent le mieux l'argent parti un matin. Un prélèvement dû qui manque coûte un peu ; un reste sans nom,
     // davantage ; une facture peut bouger de quelques pour cent (6 au plus), surtout si elle bouge tous les mois.
     // « sur » : seulement ce qui s'explique sans aucun reste, avec un prix connu pour bouger
@@ -1391,13 +1794,39 @@
           if (x.serie === k.serie && x.prevu > k.prevu && x.matin == null && !x.pris) x.c = Math.round((x.c + c) / 2);
         });
     };
+    // ce que l'histoire retenue a reconnu, matin par matin. Celui d'une paye se lit plus bas, d'un seul tenant
+    const retenir = (P, i, X, souple) => {
+      if (!X.length) return;
+      P.sur = P.sur || {X: [], souple, r: souple ? P.m - souple.c : 0};
+      P.sur.X = P.sur.X.concat(X);
+      X.forEach((k) => {
+        k.matin = i;
+        k.lu = k === souple ? P.m : k.c;
+        suivre(k, k.lu);
+      });
+    };
+    pas.forEach((P, i) => {
+      P.paye = !!((P.S && P.S.paye) || (P.plus && P.plus.paye));
+      if (P.paye) return;
+      const souple = P.plus ? K[P.plus.b] : null,
+        X = K.filter((k, b) => b < NK && ((P.S && P.S.vus & (1 << b)) || k === souple));
+      // un remboursement promis et, le même matin, une somme que rien n'explique : je ne nomme aucune des deux, je dis ce que ton solde montre
+      P.tu = P.m && !souple ? X.filter((k) => k.recu) : [];
+      retenir(
+        P,
+        i,
+        X.filter((k) => !P.tu.includes(k)),
+        souple
+      );
+      if (souple) P.m = 0;
+    });
     // d'abord au centime : les matins où la baisse est exactement une somme attendue, ou plusieurs. Puis ceux qu'explique un prix qui bouge
     // (un abonnement en dollars). Puis de nouveau au centime, en regardant plus loin autour de la date
     const libre = (k, i) => !k.pris && (k.matin == null || k.matin === i);
     ['pile', 'souple', 'loin'].forEach((tour) =>
       suite.forEach((s, i) => {
-        const v = pas[i].v;
-        if (v <= 0 || pas[i].pile) return;
+        const v = pas[i].m;
+        if (v <= 0 || pas[i].pile || pas[i].paye) return;
         const X = autour(i, tour === 'loin', (k) => k.matin == null && k.c * (1 - k.flou) <= v && !(tour === 'souple' && k.doute));
         let E = null;
         if (tour === 'souple') E = expliquer(v, X.slice(0, 8), i, true);
@@ -1417,6 +1846,7 @@
         });
       })
     );
+    pas.forEach((P, i) => P.pile && P.tu && retenir(P, i, P.tu, null)); // l'autre somme a trouvé son nom : le remboursement garde le sien
     // maintenant, une ligne pour chaque pas
     const lignes = [],
       dePaye = new Map(), // la ligne d'une paye → la paye attendue
@@ -1437,7 +1867,13 @@
             reconnue: k.cle,
             vuLe,
             note:
-              'Reconnue dans ton solde du ' + fj(vuLe) + " : l'argent est parti" + comment + ", ta banque n'a pas encore donné le détail."
+              'Reconnue dans ton solde du ' +
+              fj(vuLe) +
+              (k.recu
+                ? " : c'est la somme exacte que son appli annonçait le " +
+                  fj(k.cle.slice(-10)) +
+                  ". Ta banque n'a pas encore dit d'où elle vient."
+                : " : l'argent est parti" + comment + ", ta banque n'a pas encore donné le détail.")
           },
           date,
           -c
@@ -1445,14 +1881,13 @@
       };
     suite.forEach((s, i) => {
       let v = pas[i].v;
-      if (!v) return;
+      if (!v && !pas[i].sur) return;
       const avant = i ? suite[i - 1].d : depuis,
         jours = s.j - veilleDe(i),
         veille = s.matin ? addDays(s.d, -1) : s.d,
-        du = autour(i, false, (k) => libre(k, i) && !k.doute && k.prevu <= s.d),
         payer = (E) =>
           E.X.forEach((k) =>
-            poser(k, k === E.souple ? k.c + E.r : k.c, k.prevu < avant ? avant : k.prevu > veille ? veille : k.prevu, s.d, '')
+            poser(k, k === E.souple ? k.c + E.r : k.c, k.recu || k.prevu > veille ? veille : k.prevu < avant ? avant : k.prevu, s.d, '')
           ),
         encaisser = (p, c, environ) => {
           p.prise = true;
@@ -1476,7 +1911,13 @@
           );
           dePaye.set(l, p);
         };
-      const dedans = PAYES.filter((p) => !p.prise && p.tot > veilleDe(i) && p.tard <= s.j),
+      if (pas[i].sur) {
+        payer(pas[i].sur);
+        v -= sum(pas[i].sur.X, (k) => k.lu);
+        if (!v) return;
+      }
+      const du = autour(i, false, (k) => libre(k, i) && !k.doute && k.prevu <= s.d),
+        dedans = PAYES.filter((p) => !p.prise && p.tot > veilleDe(i) && p.tard <= s.j),
         paye = payeDe(s);
       if (jours > 5 || dedans.length > 1 || (jours >= 3 && dedans.length && -v * 2 < dedans[0].prevue)) {
         // plusieurs jours sans nouvelles : une paye, ou deux, ont pu arriver au milieu de tes dépenses. Avec elle ou sans elle,
@@ -1518,10 +1959,12 @@
         v += prevue;
       }
       if (v > 0) {
-        const E = pas[i].pile && v === pas[i].v ? pas[i].pile : expliquer(v, du.slice(0, 8), i, false);
+        const E = pas[i].pile && v === pas[i].m ? pas[i].pile : expliquer(v, du.slice(0, 8), i, false);
         payer(E);
         v = E.souple ? 0 : E.r || 0;
       }
+      // le prix exact d'un achat récent, au centime : la boutique te l'a sans doute rendu
+      const rendu = v < 0 && v % 500 ? (RENDUS.get(-v) || []).filter((x) => x.j < s.j).pop() : null;
       if (v)
         ecrire(
           {
@@ -1537,7 +1980,10 @@
               (v > 0 ? 'baissé' : 'monté') +
               ' de ' +
               eur(Math.abs(v) / 100) +
-              " de plus que ce que je connais. Ta banque n'a pas encore dit pourquoi."
+              " de plus que ce que je connais. Ta banque n'a pas encore dit pourquoi." +
+              (rendu
+                ? " C'est le prix exact de ton achat du " + fj(rendu.o.date) + ' (' + clair(rendu.o) + ') : sans doute un remboursement.'
+                : '')
           },
           veille,
           -v
@@ -1545,7 +1991,7 @@
     });
     // deux jours après sa date, une somme attendue que nul matin ne montre : elle est sans doute passée en avance, au milieu d'autres
     // dépenses, ou le jour de ta paye. Je la sors de la ligne où elle se cachait
-    K.filter((k) => !k.pris && !k.doute && k.vu + 1 <= fin.j).forEach((k) => {
+    K.filter((k) => !k.pris && !k.doute && !k.recu && k.vu + 1 <= fin.j).forEach((k) => {
       const o = lignes.find((o) => {
         if (jourN(o.vuLe) < jourN(k.prevu) - 4 || jourN(o.vuLe) > k.vu + 1) return false;
         const c = cts(o.montant),
@@ -3363,12 +3809,17 @@
     const P = ((BANQ.etat.comptes || []).find((c) => c.principal) || {}).id,
       T = (D.transactions = D.transactions || []),
       hm = new Set((D.historique || []).map((h) => h.mois)),
-      pris = new Set(),
-      J = (x, y) => Math.abs(diffDays(String(x).slice(0, 10), String(y).slice(0, 10)));
+      // une opération de cette liste, ou déjà reconnue par une autre, n'est la jumelle de personne : deux achats du même prix restent deux achats
+      pris = new Set(O.operations.map((o) => o.id).concat(O.operations.map((o) => o.connue).filter(Boolean))),
+      J = (x, y) => Math.abs(diffDays(String(x).slice(0, 10), String(y).slice(0, 10))),
+      // ta banque dit elle-même où en est chaque paiement. Le jour qu'elle donne n'est pas toujours celui où ton solde a bougé : je ne m'en sers pas
+      ou = (o) => ({chezBanque: o.en_attente ? 'attente' : 'passé'});
     O.operations
-      .filter((o) => (!P || o.compte === P) && !o.connue && !hm.has(String(o.date_banque).slice(0, 7)))
+      .filter((o) => (!P || o.compte === P) && !hm.has(String(o.date_banque).slice(0, 7)))
       .forEach((o) => {
-        if (T.some((t) => t.id === o.id)) return;
+        const la = T.find((t) => t.id === o.id || t.id === o.connue);
+        if (la) Object.assign(la, ou(o));
+        if (la || o.connue) return;
         const d = T.find(
           (t) =>
             !t.provisoire &&
@@ -3379,10 +3830,12 @@
         );
         if (d) {
           pris.add(d.id);
+          Object.assign(d, ou(o));
           return;
         }
         T.push({
           id: o.id,
+          ...ou(o),
           date: o.date,
           date_banque: o.date_banque,
           libelle: o.marchand ? o.marchand + (o.ville ? ' (' + o.ville + ')' : '') : o.libelle,
@@ -4505,6 +4958,8 @@
   /* ================= rendu ================= */
   let DERNIER = null; // dernier modèle calculé
   const infoRendu = () => ({
+    arret: ARRET, // un calcul s'est arrêté sur tes dernières données
+    defauts: DEFAUTS.size, // les morceaux de la page qui ont cassé pendant cette visite
     horsLigne: HORS_LIGNE,
     enVerif: EN_VERIF,
     pourquoi: DEPOT_ERR,
@@ -5814,24 +6269,29 @@
       // (un férié en semaine ne compte pas)
       const apres = bank.filter((t) => db(t) > sd),
         proches = bank
-          .filter((t) => db(t) <= sd && db(t) >= delaiCarte(sd, -4) && passage(t).fin >= sd)
+          .filter((t) => db(t) <= sd && passage(t).fin >= sd && (enDirect(s) ? t.chezBanque !== 'passé' : db(t) >= delaiCarte(sd, -4)))
           .sort((a, b) => db(b).localeCompare(db(a))),
-        // ce qu'aucun jour ouvré n'a encore pu débiter est en route à coup sûr : je n'essaie que les autres
-        surs = deLaNuit(s) ? proches.filter((t) => passage(t).des >= sd) : [],
+        // ce qu'aucun jour ouvré n'a encore pu débiter, ou ce que ta banque dit elle-même en attente, est en route à coup sûr : je n'essaie
+        // que les autres
+        surs = proches.filter((t) => (deLaNuit(s) ? passage(t).des >= sd : enDirect(s) && t.chezBanque === 'attente')),
         autour = proches.filter((t) => !surs.includes(t)).slice(0, 14),
         total = (L) => L.reduce((a, t) => a + c(t.montant), 0),
         manque = -ecartC - total(apres),
         cible = manque - total(surs);
       // le compte d'attente a relu chaque matin : il sait quels paiements manquent encore à ta banque
-      const su = D.lues && bank.filter((t) => D.lues.attente.includes(t.id) && !apres.includes(t));
+      const su =
+        D.lues && bank.filter((t) => D.lues.attente.includes(t.id) && !apres.includes(t)).sort((a, b) => db(b).localeCompare(db(a)));
       if (su && manque === total(su)) {
         explique = true;
         attente = apres.concat(su);
+      } else if (enDirect(s) && manque === total(proches)) {
+        explique = true;
+        attente = apres.concat(proches); // tout ce que ta banque, lue en direct, ne montre pas encore comme passé
       }
       // sinon, la plus petite combinaison qui tombe juste. À plus de huit, il y en aurait toujours une par hasard : je demande au compte d'attente
       let best = -1,
         bestK = 99;
-      const seul = !explique && (D.lues || autour.length <= 8 || sd <= mdate(h.mois, 31));
+      const seul = !explique && (D.lues || enDirect(s) || autour.length <= 8 || sd <= mdate(h.mois, 31));
       for (let mask = 0; seul && mask < 1 << autour.length; mask++) {
         let v = 0,
           k = 0;
@@ -7518,7 +7978,73 @@
     }
   })();
   let LOADED = '',
+    EN_VERIF = false,
+    ARRET = ''; // le défaut qui empêche de lire tes dernières données
+  // le numéro de la version servie, lu dans le nom de sa réserve ; 0 à la toute première visite
+  const versionServie = async () => {
+    try {
+      return Math.max(0, ...(await caches.keys()).map((k) => +(/^budget-v(\d+)$/.exec(k) || [])[1] || 0));
+    } catch (e) {
+      return 0;
+    }
+  };
+  // chaque défaut est écrit une seule fois par version dans tes réglages : ton dépôt prévient Claude
+  async function direArrets() {
+    const A = window.BUDGET_PLUS_API,
+      E = window.ECLAIR;
+    if (!A || !A.REG || !E || !E.arrets || !E.arrets.length || !direct()) return;
+    const N = E.arrets.splice(0),
+      version = await versionServie(),
+      L = [].concat(A.REG.get('arrets', []) || []),
+      deja = new Set(L.map((x) => x.id)),
+      le = new Date().toISOString(),
+      plus = [];
+    N.forEach((x) => {
+      const id = [version, x.ou, x.quoi].join(' | ');
+      if (deja.has(id) || plus.length > 3) return;
+      deja.add(id);
+      plus.push({
+        id,
+        le,
+        version,
+        appareil: iphone() ? 'iphone' : /Android|Mobile/.test(navigator.userAgent || '') ? 'telephone' : 'ordinateur',
+        quoi: x.quoi,
+        ou: x.ou,
+        dans: x.dans
+      });
+    });
+    N.forEach((x) => DEFAUTS.add(x.ou + x.quoi));
+    if (window.NEO && window.NEO.info) window.NEO.info.defauts = DEFAUTS.size;
+    if (plus.length) A.REG.set('arrets', plus.concat(L).slice(0, 12));
+  }
+  const DEFAUTS = new Set(); // vus pendant cette visite
+  let DIRE = 0;
+  if (window.ECLAIR)
+    window.ECLAIR.surArret = () => {
+      clearTimeout(DIRE);
+      DIRE = setTimeout(direArrets, 3000);
+    };
+  // Un calcul s'est arrêté sur tes dernières données : jamais un écran bloqué sur « je vérifie ». Les chiffres d'avant restent s'il y en a,
+  // et la page le dit
+  function arretee(e) {
+    console.error('dernières données', e);
+    LOADED = '';
     EN_VERIF = false;
+    ARRET = String((e && e.message) || e).slice(0, 160);
+    direArrets();
+    if (DERNIER && window.NEO && window.NEO.M) {
+      window.NEO.info = infoRendu();
+      window.NEO.etatFrais();
+      return;
+    }
+    showLock(
+      "Un de mes calculs s'est arrêté avant la fin : je ne peux pas te montrer tes chiffres. Rien n'a bougé sur ton compte, et ton jeton est bon. " +
+        "J'ai noté le défaut dans ton dépôt pour que Claude le corrige ; tu peux aussi lui envoyer une photo de cet écran. Le défaut : " +
+        ARRET,
+      true,
+      true
+    );
+  }
   function afficher(D) {
     const fresh = D.generated_at !== LOADED;
     if (fresh) {
@@ -7585,7 +8111,19 @@
     OUVERT = true;
     DEPOT_ERR = '';
     HORS_LIGNE = EN_VERIF = false;
-    const fresh = afficher(D);
+    let fresh;
+    try {
+      fresh = afficher(D);
+    } catch (e) {
+      arretee(e);
+      return;
+    }
+    if (ARRET) {
+      ARRET = '';
+      window.NEO.info = infoRendu();
+      window.NEO.etatFrais();
+    }
+    if (window.ECLAIR && window.ECLAIR.arrets && window.ECLAIR.arrets.length) window.ECLAIR.surArret(); // ceux d'avant la lecture
     const [chBanque] = await Promise.all([lireBanque(), renvoyer()]);
     if ((await lireInbox(fresh)) || chBanque) await refaireAuCalme();
     suivreReponses();
@@ -7605,7 +8143,11 @@
       }, 60000);
     if (panne && c) {
       OUVERT = HORS_LIGNE = true;
-      afficher(c);
+      try {
+        afficher(c);
+      } catch (x) {
+        arretee(x);
+      }
       return;
     }
     if (panne) {
@@ -7852,6 +8394,7 @@
     manque,
     SUR,
     infoRendu,
+    versionServie,
     PROJETS,
     brut: () => RAW,
     start,

@@ -208,7 +208,33 @@ window.ECLAIR = (() => {
       return true;
     }
   }
-  Object.assign(E, {fini, garder, decor});
+  /* Ce qui s'arrête en route, retenu dès la première seconde. Une partie de la page qui casse ne se voit pas toujours, et personne ne lit la
+     console d'un téléphone : app.js l'écrit une fois dans tes réglages, et ton agent le lit. Rien que le message du navigateur et la ligne du
+     programme. Une coupure de réseau n'est pas un défaut, l'extension d'un navigateur non plus */
+  const arrets = [],
+    COUPURE = /load failed|failed to fetch|networkerror|(?:network|internet) connection|cancell?ed|abort|resizeobserver|\b[45]\d\d$/i;
+  function retenir(x, dans) {
+    if (!x || x.status || COUPURE.test(x.name + ' ' + x.message)) return;
+    const ou = String(x.stack || '')
+      .split('\n')
+      .filter((l) => l.includes(location.host + '/'))
+      .map((l) => (/([\w-]+\.js)[^:]*:(\d+)/.exec(l) || []).slice(1).join(':'))
+      .filter(Boolean);
+    if (!ou.length || arrets.length > 7) return;
+    arrets.push({quoi: (x.name + ' : ' + x.message).slice(0, 160), ou: ou.slice(0, 3).join(' < '), dans: String(dans || '').slice(0, 60)});
+    if (E.surArret) E.surArret();
+  }
+  const ecrit = console.error;
+  console.error = function (...L) {
+    ecrit.apply(console, L);
+    retenir(
+      L.find((x) => x instanceof Error),
+      typeof L[0] === 'string' ? L[0] : ''
+    );
+  };
+  window.addEventListener('error', (ev) => retenir(ev.error, 'en direct'));
+  window.addEventListener('unhandledrejection', (ev) => retenir(ev.reason instanceof Error ? ev.reason : null, 'en attente'));
+  Object.assign(E, {fini, garder, decor, arrets});
 
   let jeton = false;
   try {

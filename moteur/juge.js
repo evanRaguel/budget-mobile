@@ -138,6 +138,7 @@
       cat: t.categorie || SANS_NOM,
       page: t.source === 'page',
       robot: t.source === 'banque',
+      etat: '', // ce que ta banque, lue en direct, dit de ce paiement : « passe » ou « attend »
       mail: t.source === 'alerte',
       releve: t.source === 'relevé',
       dit: t.precision_evan || '',
@@ -181,9 +182,16 @@
     if (q.ops && Array.isArray(q.ops.operations) && q.etat && q.etat.dernier) {
       const compte = ((q.etat.comptes || []).filter((x) => x.principal)[0] || {}).id,
         deja = new Set();
+      // deux lignes de la banque ne sont jamais la même, et une ligne ne sert qu'une fois
+      q.ops.operations.forEach((o) => [o.id, o.connue].forEach((x) => x && deja.add(x)));
+      const suit = (t, o) => {
+        if (t) t.etat = o.en_attente ? 'attend' : 'passe';
+      };
       q.ops.operations.forEach((o) => {
-        if ((compte && o.compte !== compte) || o.connue || clos.has(String(o.date_banque).slice(0, 7)) || T.some((t) => t.id === o.id))
-          return;
+        if ((compte && o.compte !== compte) || clos.has(String(o.date_banque).slice(0, 7))) return;
+        const la = T.filter((t) => t.id && (t.id === o.connue || t.id === o.id))[0];
+        suit(la, o);
+        if (la || o.connue) return;
         const j = T.find(
           (t) =>
             !t.prov &&
@@ -194,6 +202,7 @@
         );
         if (j) {
           deja.add(j.id);
+          suit(j, o);
           return;
         }
         T.push(
@@ -208,6 +217,7 @@
             provisoire: !!o.en_attente
           })
         );
+        suit(T[T.length - 1], o);
       });
       const L = q.ops.soldes || [],
         s = L.find((x) => x.principal) || L[0],
@@ -551,6 +561,18 @@
           : (L.brut.enveloppes || []).some(
               (e) => e.type === 'fixe' && e.categorie === qui && Math.abs(centimes(e.budget) - c) * 100 <= 7 * centimes(e.budget)
             );
+      } else if (genre === 'recu') {
+        // ce que l'appli de ta carte resto promettait, moins ce que ta banque a déjà écrit à son nom depuis
+        const p = L.brut.profil,
+          x = ((Array.isArray(p) ? p[0] : p) || {}).carte_resto || {},
+          r = (x.releves || []).filter((y) => jour10(y.date) === prix).pop(),
+          deja = r
+            ? L.lignes.reduce(
+                (t, y) => (!y.o.lue && y.c > 0 && y.o.date >= prix && new RegExp(x.motif, 'i').test(y.o.lib) ? t + y.c : t),
+                0
+              )
+            : 0;
+        bon = !!r && o.montant > 0 && centimes(r.a_recevoir) - deja === c && jour10(o.vuLe) > prix;
       } else if (genre === 'paye') {
         const m = C.rang.get(qui),
           avant = L.lignes.filter((x) => x.compte === 'GRevenus' && !x.o.lue && x.c > 30000 && x.vrai < le).pop(),
@@ -586,7 +608,12 @@
     if (!L.explique) {
       // l'écart est-il fait de paiements que la banque n'a pas encore passés ? Ceux qui manquent à coup sûr, puis toutes les sommes des autres
       const sd = L.C.page.get(jour),
-        etat = vraies.map((t) => ({c: t.c, q: manqueAu(L.C, t, sd, s.nuit, 4)})),
+        lue = s.id === 'banque-direct',
+        // lue en direct, ta banque répond elle-même : passé, en attente, ou pas encore montré
+        etat = vraies.map((t) => ({
+          c: t.c,
+          q: lue && t.etat ? (t.etat === 'attend' ? 2 : 0) : manqueAu(L.C, t, sd, s.nuit, lue ? 5 : 4)
+        })),
         reste = manque - somme(etat.filter((x) => x.q === 2));
       L.explique = sommesJusque(
         etat.filter((x) => x.q === 1).map((x) => x.c),
@@ -1609,7 +1636,9 @@
           ? 'La différence est la même, matin par matin.'
           : String(o.reconnue).startsWith('paye')
             ? 'Le montant et la date vont avec ta fiche de paye et le calendrier des banques.'
-            : 'Le montant et la date vont avec ce que tu devais payer.'
+            : String(o.reconnue).startsWith('recu')
+              ? "C'est la somme que l'appli de ta carte resto annonçait."
+              : 'Le montant et la date vont avec ce que tu devais payer.'
       };
     }
     if (f.id === 'clotures')

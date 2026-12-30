@@ -16,12 +16,8 @@
     tourne = false,
     ecrire = 0,
     cherche = 0;
-  // le numéro de la version servie, lu dans le nom de sa réserve
   const lireVersion = async () => {
-    try {
-      const K = await caches.keys();
-      version = Math.max(0, ...K.map((k) => +(/^budget-v(\d+)$/.exec(k) || [])[1] || 0));
-    } catch (e) {}
+    version = await B().versionServie();
   };
   function charger() {
     const l = NEO.ls(CLE);

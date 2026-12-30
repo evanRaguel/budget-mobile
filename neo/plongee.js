@@ -1547,17 +1547,19 @@
             M.muet.replace(/^t/, 'T') +
               '. Tout ce que tu as dépensé depuis me manque. Ouvre ta banque, donne-moi ton solde, et je recale tout.'
           ]
-        : i.horsLigne || vieilles
-          ? ['À peu près.', 'Le dernier solde de ta banque est récent, mais ta page ne se met plus à jour toute seule.']
-          : A && !A.explique
-            ? ['Presque.', 'Il y a un écart de ' + P(A.ecart) + " avec ta banque que je n'explique pas encore."]
-            : [
-                'Oui.',
-                A
-                  ? 'Tout est relu et retombe au centime sur le solde de ta banque.' +
-                    (M.lues.sans ? ' Elle ne dit pas encore où sont partis ' + P(M.lues.sans) + ' : si tu le sais, dis-le.' : '')
-                  : "J'attends un premier solde de ta banque pour tout vérifier au centime."
-              ];
+        : i.arret
+          ? ['À peu près.', "Un de mes calculs s'est arrêté sur tes dernières données : tu vois les chiffres d'avant."]
+          : i.horsLigne || vieilles
+            ? ['À peu près.', 'Le dernier solde de ta banque est récent, mais ta page ne se met plus à jour toute seule.']
+            : A && !A.explique
+              ? ['Presque.', 'Il y a un écart de ' + P(A.ecart) + " avec ta banque que je n'explique pas encore."]
+              : [
+                  'Oui.',
+                  A
+                    ? 'Tout est relu et retombe au centime sur le solde de ta banque.' +
+                      (M.lues.sans ? ' Elle ne dit pas encore où sont partis ' + P(M.lues.sans) + ' : si tu le sais, dis-le.' : '')
+                    : "J'attends un premier solde de ta banque pour tout vérifier au centime."
+                ];
     NEO.feuille({
       titre: 'Peux-tu te fier à ces chiffres ?',
       html:
@@ -1572,10 +1574,17 @@
             ? '<div class="d-boutons"><button type="button" class="d-bt" data-act="lue-ouvrir">Dire ce que c\'était</button></div>'
             : '') +
         '<div class="n-liste">' +
-        NEO.ligne('Tes données', i.horsLigne ? 'gardées ici' : vieilles ? 'plus à jour' : 'à jour', {
-          puce: i.horsLigne || vieilles ? '#ff7a66' : '#46f0d2',
+        (i.defauts && !i.arret
+          ? NEO.ligne('Un morceau de la page cassé', String(i.defauts), {
+              puce: '#ffd36a',
+              sous: "Pendant cette visite. C'est noté dans ton dépôt pour que Claude le corrige."
+            })
+          : '') +
+        NEO.ligne('Tes données', i.arret ? "celles d'avant" : i.horsLigne ? 'gardées ici' : vieilles ? 'plus à jour' : 'à jour', {
+          puce: i.arret || i.horsLigne || vieilles ? '#ff7a66' : '#46f0d2',
           sous:
             (g ? 'préparées ' + h(g) : '') +
+            (i.arret ? ". J'ai noté le défaut dans ton dépôt pour que Claude le corrige. Je réessaie toutes les dix minutes." : '') +
             (i.horsLigne ? '. Ton dépôt ne répond pas : ' + b.esc(i.pourquoi) + '. Je réessaie chaque minute.' : '')
         }) +
         (i.heure

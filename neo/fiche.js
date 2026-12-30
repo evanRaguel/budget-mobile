@@ -872,9 +872,15 @@
       motif = X && X.motif ? new RegExp(X.motif, 'i') : null;
     if (!motif || !r) return {r: r || null, recus: [], muet: null};
     const L = M().ops.filter((o) => o.montant > 0 && o.date >= r.date),
-      nommes = L.filter((o) => motif.test(o.libelle)),
+      nommes = L.filter((o) => !o.reconnue && motif.test(o.libelle)),
       reste = B().r2(n(r.a_recevoir) - B().sum(nommes, (o) => o.montant)),
-      muet = (reste > 0.5 && L.find((o) => o.reconnue === 'reste' && Math.abs(o.montant - reste) < 0.005)) || null;
+      cle = 'recu:carte-resto:' + r.date,
+      // « ce n'est pas ça » : je ne le redis plus
+      non = (window.BUDGET_PLUS_API ? BUDGET_PLUS_API.REG.get('pas', {}) : {})[cle],
+      muet =
+        (reste > 0.5 &&
+          (L.find((o) => o.reconnue === cle) || (!non && L.find((o) => o.reconnue === 'reste' && Math.abs(o.montant - reste) < 0.005)))) ||
+        null;
     return {r, recus: muet ? nommes.concat([muet]) : nommes, muet};
   }
   function carte(c) {

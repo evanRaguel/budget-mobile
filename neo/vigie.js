@@ -1018,7 +1018,9 @@
       return {
         niveau: 'urgent',
         titre: P(Math.abs(A.ecart)) + " d'écart avec ta banque",
-        phrase: "Il manque une opération, ou une est en trop. Compare avec l'appli de ta banque.",
+        phrase: c.M.lues.panne
+          ? "Je n'ai pas réussi à relire ton solde : un de mes calculs s'est arrêté, ce n'est pas ton compte. Le défaut est noté pour Claude."
+          : "Il manque une opération, ou une est en trop. Compare avec l'appli de ta banque.",
         eur: Math.abs(A.ecart) + 20,
         j: 0,
         sur: 1,
