@@ -935,6 +935,78 @@
     },
     () => 'Rien à rejouer : je lis tes relevés, je ne devine pas.'
   );
+  // ce que tu paies en santé, face à ce qui t'en est rendu : deux chiffres lus sur ton compte, jamais une estimation de ce qu'on te doit
+  NEO.soinsRendus = (M) =>
+    NEO.base(M).L.filter(
+      (x) =>
+        x.v > 0 &&
+        (x.cat === 'Santé' ||
+          NEO.SECU.test(x.txt) ||
+          (/ (?:mutuelles?|complementaire sante) /.test(x.txt) && !/ assurances? (?!sante)/.test(x.txt)))
+    );
+  veille(
+    'soins',
+    'Remboursements de santé',
+    "Ce que tu paies en santé sur un an, et ce que la Sécu ou une mutuelle t'en rend.",
+    (c) => {
+      if (c.M.vieux) return {calme: pasVu(c.M)};
+      const du = c.b.addDays(c.M.connuLe, -365),
+        L = c.X.L.filter((x) => x.cat === 'Santé' && x.v < 0 && x.date > du),
+        paye = c.b.r2(-c.b.sum(L, (x) => x.v)),
+        revenus = NEO.soinsRendus(c.M),
+        der = revenus[revenus.length - 1],
+        an = c.b.r2(
+          c.b.sum(
+            revenus.filter((x) => x.date > du),
+            (x) => x.v
+          )
+        ),
+        pistes = ['remboursements-secu', 'mutuelle-travail'].map((id) => c.O.find((p) => p.id === id)).filter(Boolean),
+        ouvertes = pistes.filter((p) => p.active);
+      if (an > 0)
+        return {calme: P(an) + ' revenus sur ' + P(paye) + ' payés en un an. Le dernier : ' + P(der.v) + ' le ' + c.b.fj(der.date) + '.'};
+      if (L.length < 3 || paye < 50) return {calme: paye > 0 ? P(paye) + ' payés en un an.' : 'Rien payé en un an.'};
+      // tes démarches sont parties, ou tu as écarté ces pistes : plus rien à te redire
+      if (pistes.length && !ouvertes.length)
+        return {
+          calme:
+            P(paye) +
+            ' payés en un an. ' +
+            (pistes.some((p) => p.statut !== 'ecartee')
+              ? "Tes demandes sont faites : j'attends le premier virement."
+              : 'Tu as écarté cette piste.')
+        };
+      return {
+        niveau: 'info',
+        titre: P(paye) + " de santé en un an, rien n'est revenu",
+        phrase:
+          "Aucun virement de la Sécu ni d'une mutuelle sur ton compte" +
+          (der ? ' depuis le ' + c.b.fj(der.date) + ' ' + der.date.slice(0, 4) : ' depuis ' + c.b.fml(c.M.months[0])) +
+          '. Une partie peut te revenir : ' +
+          (ouvertes.length === 1 && ouvertes[0].id === 'mutuelle-travail'
+            ? 'demande ta carte de mutuelle.'
+            : 'regarde où la Sécu verse' + (ouvertes.length > 1 ? ', et demande ta carte de mutuelle.' : '.')),
+        eur: paye * 0.3, // la part que la Sécu laisse à ta charge sur une consultation : de quoi trier, pas une promesse
+        j: 10,
+        sur: 0.5,
+        cle: c.M.cur,
+        cles: [
+          ['Payé en santé', P(paye), 'en un an, ' + c.b.plural(L.length, 'fois', 'fois')],
+          ['Revenu', P(0), 'Sécu ou mutuelle']
+        ],
+        ops: L.slice().reverse(),
+        actions: ouvertes.length
+          ? ouvertes.map((p) => [
+              p.id === 'mutuelle-travail' ? 'Demander ma carte de mutuelle' : 'Regarder où la Sécu verse',
+              'fp-fiche',
+              'id',
+              p.id
+            ])
+          : [['Voir ce poste', 'poste', 'c', 'Santé']]
+      };
+    },
+    () => 'Rien à rejouer : je lis tes relevés, je ne devine pas.'
+  );
   veille(
     'decouvert',
     'Compte à découvert',
@@ -2026,7 +2098,7 @@
   const partir = (M) => ({M, c: contexte(M), i: 0, tous: [], L: []});
   // ceux qui lisent tes opérations : quand ta banque se tait, « aucun » veut seulement dire « aucun jusque-là »
   const DE_LA_BANQUE =
-    /^(depasse|bord|hausse|double|nouveau|annuel|chevauche|frais|rejet|decouvert|ecart|sansdetail|inhabituel|identifier|especes)$/;
+    /^(depasse|bord|hausse|double|nouveau|annuel|chevauche|frais|rejet|soins|decouvert|ecart|sansdetail|inhabituel|identifier|especes)$/;
   function relever(w) {
     const v = V[w.i++];
     let r;
@@ -2211,14 +2283,14 @@
       );
     }
   });
-  // tous les veilleurs tiennent en neuf lignes : un point par veilleur, la ligne s'ouvre
+  // tous les veilleurs tiennent en dix lignes : un point par veilleur, la ligne s'ouvre
   const GROUPES = [
     ["Jusqu'à la paye", 'manque creux gros retard rythme'],
     ['Tes enveloppes', 'depasse tendance bord'],
     ['Tes abonnements', 'hausse double absent nouveau annuel engagement chevauche'],
     ['La justesse de mes chiffres', 'calculs moteurs'],
     ['Ta banque', 'frais rejet decouvert ancien ecart sansdetail direct'],
-    ['Tes opérations', 'inhabituel identifier especes'],
+    ['Tes opérations', 'inhabituel identifier especes soins'],
     ['Tes dettes et ta paye', 'dette paye'],
     ["Ce qu'il y a à faire", 'faire offre etape arrivee levier notes'],
     ['Le monde autour', 'dehors bientot nouvelle source'],

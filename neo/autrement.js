@@ -68,7 +68,8 @@
       'combien je j on tu depense depenses claque sors par jour jours chaque tous les en ce moment actuellement a mon ma rythme actuel de quoi quel quelle c est ces temps ci au train vie journalier quotidien moyenne d argent',
     PIEGE = /\b(?:etait|ete|passes?|dernier|derniere|avait|j ai|m a|a (?:paye|verse|rembourse|vire|envoye)|depuis|jamais)\b/,
     // qui rembourse les soins : son nom sur un virement reçu, s'il y en a un
-    SECU = /\b(?:cpam|cgss|ameli|assurance maladie|securite sociale)\b/;
+    SECU = /\b(?:cpam|c p a m|cgss|c g s s|ameli|assurance maladie|securite sociale|caisse primaire)\b/;
+  NEO.SECU = SECU;
   const R = [
     // « 100 $ en euros »
     [/^.*$/, (m, q) => (/\$/.test(q) ? q.replace(/\$/g, ' dollars ') : null)],
@@ -278,11 +279,8 @@
     ],
     // « la Sécu va me rembourser combien ? » : ce qu'elle a déjà versé, si elle verse sur ce compte
     [
-      /^(?:quand (?:est ce que )?)?(?:la )?(?:secu|securite sociale|cpam|cgss) (?:va |vont |m a |me |doit )(?:me |m )?(?:deja )?(?:rembourse[rs]?|verse[rs]?|paye[rs]?|donne[rs]?|doit)(?: (?:combien|quoi|quand))?$|^combien (?:la )?(?:secu|securite sociale|cpam|cgss) (?:va |m a |me )(?:me |m )?(?:deja )?(?:rembourse[rs]?|verse[rs]?|paye[rs]?|donne[rs]?)$/,
-      () => {
-        const x = NEO.base(M()).L.find((y) => y.v > 0 && SECU.test(y.txt));
-        return x ? "combien j'ai reçu de " + x.txt.match(SECU)[0] + ' ?' : {qui: 'secu'};
-      }
+      /^(?:quand (?:est ce que )?)?(?:la )?(?:secu|securite sociale|cpam|cgss) (?:va |vont |m a |me |doit )(?:me |m )?(?:deja )?(?:rembourse[rs]?|verse[rs]?|paye[rs]?|donne[rs]?|doit)(?: (?:combien|quoi|quand))?( (?:cette annee|ce mois(?: ci)?|cette semaine|l an(?:nee)? (?:dernier|derniere|passee?)|le mois dernier|en [a-z]+(?: 20\d\d)?|en 20\d\d|depuis .{4,24}))?$|^combien (?:est ce que )?(?:la )?(?:secu|securite sociale|cpam|cgss) (?:va |m a |me )(?:me |m )?(?:deja )?(?:rembourse[rs]?|verse[rs]?|paye[rs]?|donne[rs]?)( (?:cette annee|ce mois(?: ci)?|cette semaine|l an(?:nee)? (?:dernier|derniere|passee?)|le mois dernier|en [a-z]+(?: 20\d\d)?|en 20\d\d|depuis .{4,24}))?$/,
+      (m) => ({qui: 'secu', per: m[1] || m[2] ? C.periodes((m[1] || m[2]) + ' ', M()).P : []})
     ],
     // « je peux aider un ami ? », « je peux lui prêter de l'argent ? », sans dire combien : jusqu'où tu peux aller
     [
@@ -1100,7 +1098,35 @@
     const b = B(),
       m = M(),
       dit = c.quoi ? NEO.etat.outils.telQuel(c.q, c.quoi) : ALLIES[c.qui] || c.qui,
-      depuis = 'depuis ' + b.fml(m.months[0]);
+      depuis = 'depuis ' + b.fml(m.months[0]),
+      per = c.per[0],
+      // la Sécu : ses virements, dès que ton compte en montre un
+      T = c.qui === 'secu' ? NEO.base(m).L.filter((x) => x.v > 0 && SECU.test(x.txt)) : [],
+      V = per ? T.filter((x) => x.date >= per.a && x.date <= per.b) : T,
+      s = b.r2(b.sum(V, (x) => x.v)),
+      der = T[T.length - 1];
+    if (der)
+      return {
+        gros: s,
+        court: V.length ? P(s) : 'rien',
+        phrase: V.length
+          ? "<b>La Sécu t'a versé " +
+            P(s) +
+            '</b> ' +
+            (per ? per.nom : depuis) +
+            ', en ' +
+            b.plural(V.length, 'fois', 'fois') +
+            (per && per.b >= m.today ? ", pour l'instant" : '') +
+            '.'
+          : '<b>Rien de la Sécu ' + e(per.nom) + '</b>.',
+        notes: [
+          'Son dernier virement : ' + P(der.v) + ' le ' + b.fj(der.date) + ' ' + der.date.slice(0, 4) + '.',
+          'Quand elle paie directement le médecin ou la pharmacie, rien ne passe par ton compte.'
+        ],
+        ops: (V.length ? V : T).slice().reverse(),
+        suites: [["Qui m'a envoyé de l'argent ?", C.comprendre("qui m'a envoyé de l'argent ?", null, {})]].filter((x) => x[1]),
+        n: V.length
+      };
     if (c.qui)
       return {
         gros: 0,
@@ -1117,6 +1143,7 @@
             ? "Elle verse sur le compte que tu lui as donné : si c'est un autre, je ne le vois pas."
             : 'Écris-moi son nom, tel que ta banque le montre : je te dirai tout ce qui est passé entre vous.'
         ],
+        act: c.qui === 'secu' ? NEO.versPiste('remboursements-secu', 'Regarder où elle verse') : undefined,
         ops: [],
         suites: [["Qui m'a envoyé de l'argent ?", C.comprendre("qui m'a envoyé de l'argent ?", null, {})]].filter((x) => x[1]),
         n: 0
@@ -1180,7 +1207,7 @@
           : [];
   // ce que `dire` rend quand aucune phrase ne suffit
   const pour = (x, q) => {
-    if (x.qui) return cadre({q, s0: C.norm(q), m: 'absent', qui: x.qui});
+    if (x.qui) return cadre({q, s0: C.norm(q), m: 'absent', qui: x.qui, per: x.per || []});
     const c = C.comprendre("je peux m'acheter un truc ?", null, {tel: 1}),
       E = x.don ? connu(x.don).filter((y) => y.t === 'march') : [];
     return c && Object.assign(c, {don: 1, aQui: E[0] ? C.nomEnt(E[0]) : null});

@@ -130,6 +130,9 @@
   }; // les autres vivent à l'heure de Paris
   const ANNUAIRE = {
     'service-public.gouv.fr': ['Service-public', 'paris'],
+    'justice.fr': ['Justice.fr', 'paris'],
+    'ameli.fr': ["L'Assurance Maladie", 'paris'],
+    'april.fr': ['April', 'france'],
     'info.gouv.fr': ['Gouvernement', 'paris'],
     'code.travail.gouv.fr': ['Ministère du Travail', 'paris'],
     'travail-emploi.gouv.fr': ['Ministère du Travail', 'paris'],

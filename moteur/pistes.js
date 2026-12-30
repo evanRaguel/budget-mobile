@@ -433,13 +433,14 @@
     if (q.mots && q.mots.length) {
       const du = e.debut && e.debut < p.date ? e.debut : p.date,
         W = q.mots.map(norm),
+        S = (q.sauf || []).map(norm), // « mutuelle » : la santé, pas l'assurance auto
         a = q.min != null ? b.n(q.min) : 0.01,
         z = q.max != null ? b.n(q.max) : 1e9;
       const L = M.ops
         .filter((o) => {
           if (o.dictee || o.date < du || (q.signe < 0 ? o.montant >= 0 : o.montant <= 0)) return false;
           const l = ' ' + norm(o.libelle) + ' ';
-          return W.some((w) => l.indexOf(' ' + w) >= 0);
+          return W.some((w) => l.indexOf(' ' + w) >= 0) && !S.some((w) => l.indexOf(' ' + w) >= 0);
         })
         .map((o) => {
           let v = Math.abs(o.montant);

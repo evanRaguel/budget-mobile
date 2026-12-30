@@ -69,6 +69,9 @@
     'frais-bancaires': 'frais d incident|remboursement de mes frais|recuperer mes frais|frais bancaires|commissions d intervention',
     'livret-jeune': 'livret jeune',
     'vieux-comptes': 'vieux comptes|vieux compte|comptes oublies|comptes inactifs|ciclade',
+    'remboursements-secu':
+      'la secu|securite sociale|assurance maladie|ameli|remboursements sante|remboursement sante|remboursements de sante|remboursement de sante|remboursements medicaux',
+    'mutuelle-travail': 'carte de mutuelle|carte mutuelle|mutuelle du travail|mutuelle de mon travail|mutuelle de l entreprise',
     'carte-seule': 'carte seule|cotisation de la carte|cotisation carte',
     boursobank: 'bourso|boursorama',
     'hello-one': 'hello bank|hello one',

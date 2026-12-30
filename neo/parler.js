@@ -1252,14 +1252,16 @@
         )
           return null;
         if (B().PERSO.employeur && NEO.plat(B().PERSO.employeur).includes(w)) return "mon patron me doit de l'argent ?";
-        const p = (window.PISTES ? window.PISTES.liste(M()) : []).find(
-          (x) =>
-            x.active &&
-            new RegExp('\\b' + w.replace(/[^a-z0-9 ]/g, '') + '\\b').test(NEO.plat(x.titre + ' ' + x.resume)) &&
-            /penalite|reclam|rembours|recuper|rendue?|trop percu|caution|frais/.test(
-              NEO.plat(x.nom + ' ' + x.titre + ' ' + x.resume + ' ' + x.pourToi)
-            )
-        );
+        const re = new RegExp('\\b' + w.replace(/[^a-z0-9 ]/g, '') + '\\b'),
+          L = (window.PISTES ? window.PISTES.liste(M()) : []).filter(
+            (x) =>
+              x.active &&
+              /penalite|reclam|rembours|recuper|rendue?|trop percu|caution|frais/.test(
+                NEO.plat(x.nom + ' ' + x.titre + ' ' + x.resume + ' ' + x.pourToi)
+              )
+          ),
+          // celle qui porte ce nom d'abord, puis celle qui en parle
+          p = L.find((x) => re.test(NEO.plat(x.nom + ' ' + x.titre))) || L.find((x) => re.test(NEO.plat(x.resume)));
         return p ? vers(q, 'piste', {piste: p.id}) : "qui me doit de l'argent ?";
       }
     ],

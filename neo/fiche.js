@@ -1084,6 +1084,8 @@
       deb = String((pf().contrat || {}).debut || '').slice(0, 10),
       L = deb ? NEO.base(M()).L.filter((x) => x.cat === 'Santé' && x.v < 0 && x.date >= deb) : [],
       s = b.r2(-b.sum(L, (x) => x.v)),
+      R = deb ? NEO.soinsRendus(M()).filter((x) => x.date >= deb) : [],
+      r = b.r2(b.sum(R, (x) => x.v)),
       moi = n(X.part_salarie);
     return {
       gros: null,
@@ -1102,10 +1104,20 @@
       notes: [
         X.carte ? '' : "Je n'ai jamais vu sa carte : demande-la aux RH, puis donne-la au médecin et à la pharmacie.",
         X.soins_min && c.sous !== 'quoi' ? e(X.soins_min) : '',
-        s > 0.5 ? 'Tu as payé ' + P(s) + " de santé depuis ton embauche. Garde les factures : une partie peut t'être remboursée." : ''
+        s > 0.5
+          ? 'Tu as payé ' +
+            P(s) +
+            ' de santé depuis ton embauche' +
+            (r > 0
+              ? ', et ' + P(r) + ' en sont revenus.'
+              : ", et rien n'en est revenu sur ton compte. Garde les factures : une partie peut t'être remboursée.")
+          : ''
       ],
+      act: NEO.versPiste('mutuelle-travail', 'Demander ma carte'),
       bas: boutons([lien(X.u, 'La règle, sur ' + (X.s || 'le site officiel'))]),
-      ops: L.slice().reverse(),
+      ops: L.concat(R)
+        .sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0))
+        .filter((x, i, T) => T.indexOf(x) === i),
       opsVu: 4,
       suites: [['Ma dernière fiche de paie', vers(c, 'fiche')]],
       source: 'Lu sur tes fiches de paie et ton compte.'

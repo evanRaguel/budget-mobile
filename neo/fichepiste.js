@@ -875,6 +875,11 @@
             (PT().meilleure(M()) ? '<div class="fp-bts">' + bt('fp-fiche', "L'ouvrir", {id: PT().meilleure(M()).id}, true) + '</div>' : ''))
     });
   }
+  // le bouton d'une réponse vers la fiche d'une piste, tant que cette piste est ouverte
+  NEO.versPiste = (id, mots) => {
+    const p = PT().trouver(M(), id);
+    return p && p.active ? [mots, 'fp-fiche', ' data-id="' + esc(p.id) + '"'] : undefined;
+  };
   Object.assign(NEO.ACTES, {
     'fp-fiche': (b) => fichePiste(b.dataset.id),
     'fp-ouvrir': (b) => {
