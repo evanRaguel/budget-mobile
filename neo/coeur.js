@@ -494,12 +494,14 @@
       enTenue = false;
       const r = s.getBoundingClientRect(),
         d = r.height ? r.top - y : 0;
-      if (Math.abs(d) > 1) {
-        retenu = true;
-        scrollBy(0, d);
-      }
+      if (Math.abs(d) > 1) decaler(d);
     }
   }
+  // la page se remet elle-même en place : ce n'est pas ton doigt qui la fait glisser
+  const decaler = (d) => {
+    retenu = true;
+    scrollBy(0, d);
+  };
   const salir = (espace, id) => tenir(() => refaire(espace, id));
   function refaire(espace, id) {
     document.querySelectorAll((espace ? '#m-' + espace + ' ' : '#neo ') + '.n-bloc').forEach((s) => {
@@ -785,7 +787,7 @@
       o,
       t: performance.now(),
       av: deja ? deja.av : document.activeElement,
-      pousse: deja ? deja.pousse : empiler({dossier: ouvD || undefined, feuille: 1})
+      pousse: deja ? deja.pousse : o.empilee || empiler({dossier: ouvD || undefined, feuille: 1}) // empilee : la page vient d'être relancée, « retour » la connaît déjà
     };
     f.hidden = false;
     figer(!!o.plein);
@@ -1170,6 +1172,7 @@
     salir,
     dessiner: rendreModule,
     tenir,
+    decaler,
     entete,
     NOMV,
     raf: rafVrai,

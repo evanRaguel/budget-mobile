@@ -487,9 +487,9 @@
     const I = {o: o || {}, el: document.createElement('div')};
     I.el.className = 'ph';
     I.el._i = I;
-    I.s = {texte: (o && o.texte) || '', edits: {}, fait: null, envoi: false, effet: null, vues: new Set()};
+    I.s = {texte: (o && o.texte) || '', edits: (o && o.edits) || {}, fait: null, envoi: false, effet: null, vues: new Set()};
     // tu viens de dire que c'en est une autre : je ne le redemande pas
-    if (o && o.autre) lire(I.s.texte, {}).achats.forEach((z) => z.deja && (I.s.edits[z.cle] = {quand: true}));
+    if (o && o.autre && !o.edits) lire(I.s.texte, {}).achats.forEach((z) => z.deja && (I.s.edits[z.cle] = {quand: true}));
     const voix = !I.o.sansChamp && (window.SpeechRecognition || window.webkitSpeechRecognition);
     I.el.innerHTML =
       (I.o.sansChamp
@@ -967,7 +967,9 @@
       }
       el.innerHTML =
         '<div class="n-carte ph-carte"><header><h2>Tu viens de payer quelque chose ?</h2><p class="n-note">Dis-le en une phrase. Je range, je date et je recompte tout de suite.</p></header><div class="ph-ici"></div></div>';
-      monter(el.querySelector('.ph-ici'));
+      const g = NEO.phrase.garde; // ce que tu avais commencé avant que la page soit relancée (neo/reprise.js)
+      NEO.phrase.garde = null;
+      monter(el.querySelector('.ph-ici'), g && {texte: g.v, edits: g.edits, autre: g.autre});
     }
   });
   // une phrase tapée dans « Demande-moi tout » peut être une dépense : « 12,50 tabac hier », « j'ai dépensé 12 € au resto »
@@ -1012,9 +1014,10 @@
         titre: (o && o.titre) || (/^\s*solde\b/i.test(t || '') ? 'Donner mon solde' : 'Noter une dépense'),
         id: 'phrase',
         classe: 'n-ph',
+        empilee: o && o.empilee,
         html: (o && o.note ? '<p class="n-note">' + o.note + '</p>' : '') + '<div class="ph-ici"></div>',
         apres: (z) => {
-          const I = monter(z.querySelector('.ph-ici'), {fiche: 1, texte: t || '', autre: o && o.autre});
+          const I = monter(z.querySelector('.ph-ici'), {fiche: 1, texte: t || '', autre: o && o.autre, edits: o && o.edits});
           if (I.q) {
             I.q.focus();
             I.q.setSelectionRange(I.q.value.length, I.q.value.length);

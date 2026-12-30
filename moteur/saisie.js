@@ -429,6 +429,34 @@
           g.b = c.a;
         }
       }
+    // « 30 essence », puis « pain » sur sa ligne à lui : un autre achat, qui attend son prix. Un prix seul sur sa ligne va avec sa voisine
+    if (R.genre === 'depense')
+      for (let i = morceaux.length - 1; i >= 0; i--) {
+        const g = morceaux[i],
+          N = C.filter((y) => s[y.a] === '\n' && y.a > g.a && y.b < g.b).map((y) => y.a);
+        if (!N.length) continue;
+        const L = [g.a].concat(N).map((a, k) => ({x: null, a, b: k < N.length ? N[k] : g.b})),
+          mots = (l) => plein.some((t) => t.a >= l.a && t.b <= l.b),
+          G = [];
+        let p = g.x ? L.findIndex((l) => g.x.a >= l.a && g.x.b <= l.b) : -1;
+        if (g.x && p < 0) continue;
+        if (g.x && !mots(L[p])) {
+          const v = (avant ? [p + 1, p - 1] : [p - 1, p + 1]).find((k) => L[k] && mots(L[k]));
+          if (v != null) {
+            const u = Math.min(p, v);
+            L.splice(u, 2, {x: null, a: L[u].a, b: L[u + 1].b});
+            p = u;
+          }
+        }
+        L.forEach((l, k) => {
+          if (k === p) l.x = g.x;
+          // une ligne sans rien à acheter (une date, un mot de liaison) reste avec celle d'avant
+          if (l.x || mots(l) || !G.length) G.push(l);
+          else G[G.length - 1].b = l.b;
+        });
+        if (G.length > 1 && !G[0].x && !mots(G[0])) G.splice(0, 2, {x: G[1].x, a: G[0].a, b: G[1].b});
+        morceaux.splice(i, 1, ...G);
+      }
     const dite = D.filter((d) => d.d !== 'futur');
     morceaux.forEach((g) => {
       const M = plein.filter((t) => t.a >= g.a && t.b <= g.b),

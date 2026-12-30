@@ -714,7 +714,7 @@
     ['neo', 'classique', 'n-feuille'].forEach((id) => {
       if ($(id)) $(id).inert = on;
     });
-  // o : {q: une question à poser tout de suite, clavier: prêt à écrire}
+  // o : {q: une question à poser tout de suite, clavier: prêt à écrire, empilee: la page vient d'être relancée, « retour » la connaît déjà}
   function ouvrir(o) {
     o = o || {};
     const v = monter(),
@@ -737,7 +737,8 @@
       if (Z.telephone) {
         v.setAttribute('aria-modal', 'true');
         try {
-          history.pushState({neo: Object.assign({espace: NEO.espace}, (history.state && history.state.neo) || {}, {disc: 1})}, '');
+          if (!o.empilee)
+            history.pushState({neo: Object.assign({espace: NEO.espace}, (history.state && history.state.neo) || {}, {disc: 1})}, '');
           Z.pousse = true;
         } catch (x) {
           Z.pousse = false;

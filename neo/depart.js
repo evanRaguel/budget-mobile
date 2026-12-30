@@ -38,17 +38,14 @@
         return;
       }
       NEO.nouvelle = true;
-      const go = () => {
-        try {
-          sessionStorage.setItem('neo-maj', '1');
-        } catch (e) {}
-        location.reload();
-      };
-      if (document.hidden || (performance.now() < 6000 && !scrollY)) go();
-      else
-        document.addEventListener('visibilitychange', () => {
-          if (document.hidden) go();
-        });
+      const go = () => location.reload();
+      // une fiche ouverte ou un texte commencé attend la fois d'après ; relancée, la page te ramène où tu étais (neo/reprise.js)
+      const partie = () => document.hidden && !NEO.enCours() && go();
+      if (performance.now() < 6000 && !scrollY && !NEO.enCours()) go();
+      else {
+        document.addEventListener('visibilitychange', partie);
+        partie();
+      }
     });
   }
   // tu reviens de ta banque : la carte « Ta banque en direct » s'ouvre toute seule

@@ -30,9 +30,11 @@
     zone = () => $('d-zone');
 
   /* ---------- ouvrir ---------- */
-  NEO.demander = (q, cadre) => {
+  // o, quand la page vient d'être relancée : {brut: la question n'était pas finie, avant: celle d'avant, dit: ses mots, empilee}
+  NEO.demander = (q, cadre, o) => {
+    o = o || {};
     R = null;
-    avant = null;
+    avant = o.avant || null;
     pile = [];
     nb = 6;
     modif = null;
@@ -42,6 +44,7 @@
       titre: 'Demande-moi tout',
       large: true,
       classe: 'n-dem',
+      empilee: o.empilee,
       entete:
         '<form class="d-barre" id="d-form" role="search">' +
         NEO.svg(NEO.IC.demander, 24) +
@@ -90,11 +93,14 @@
         if (retour) {
           if (R) montrer(R);
           else accueil();
-        } else if (cadre) sur(cadre);
-        else if (q) {
+        } else if (cadre) {
+          sur(cadre);
+          if (R && o.dit) R.dit = o.dit;
+        } else if (q) {
           c.value = q;
           taper();
-          poser();
+          if (o.brut) c.focus();
+          else poser();
         } else {
           accueil();
           c.focus();
@@ -102,6 +108,8 @@
       }
     });
   };
+  // ce qui est écrit, et la réponse à l'écran : de quoi la rouvrir si la page est relancée
+  NEO.demander.etat = () => (ouvert && champ() ? {v: champ().value, avant, cadre: R && R.cadre, dit: R && R.dit} : null);
   // un graphique touché n'importe où dans la page continue ici
   NEO.surCadre = (c, G) => {
     if (ouvert) sur(c, G);

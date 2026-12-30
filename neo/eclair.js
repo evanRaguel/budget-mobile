@@ -27,6 +27,34 @@ window.ECLAIR = (() => {
       .replace(/ 1 /, ' 1er ');
     return t.charAt(0).toUpperCase() + t.slice(1);
   };
+  E.oublier = () => {
+    sessionStorage.removeItem('neo-ici');
+    localStorage.removeItem('neo-ici');
+  };
+  // La page est relancée (par ton téléphone, qui manquait de mémoire, ou par une nouvelle version) : où tu en étais, neo/reprise.js y retourne.
+  // Depuis l'icône, moins de cinq minutes après l'avoir quittée : pareil. Un autre jour, ou plus tard : le premier écran
+  E.reprise = (() => {
+    try {
+      history.scrollRestoration = 'manual'; // sinon le navigateur remettrait la hauteur d'un autre écran, ou d'une vieille version
+      const s = (history.state && history.state.neo) || null, // ce que « retour » connaît déjà
+        relancee = !!s || !!(performance.navigation && performance.navigation.type), // le même onglet : après un arrêt, Chrome oublie l'historique, pas la relance
+        installee = navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches),
+        lire = (ou) => JSON.parse(ou.getItem('neo-ici') || 'null'),
+        ici = lire(sessionStorage), // cet onglet ; l'autre réserve est commune à toute la page
+        i = ici || (relancee || installee ? lire(localStorage) : null),
+        la =
+          i && i.j === aujourdhui() && (s ? i.e === s.espace && i.d === (s.dossier || '') : (ici && relancee) || Date.now() - i.at < 3e5);
+      E.suite = relancee || installee || !!la; // cette ouverture continue la précédente
+      if (!E.suite) return null;
+      // un endroit ne sert qu'une fois, et n'est retenu que quand tu quittes la page. Si elle s'est arrêtée sous tes yeux, il n'y en a pas :
+      // elle repart du premier écran, au lieu de retourner s'arrêter au même endroit
+      if (!document.hidden) E.oublier();
+      if (!la) return s ? {e: 'maintenant'} : null;
+      return Object.assign(i, {pile: s}); // ce qui était ouvert est déjà dans l'historique : « retour » le refermera
+    } catch (e) {
+      return null;
+    }
+  })();
   // un ciel et une rue simples, aux couleurs de l'heure, quand aucune photo ne peut servir
   function decor() {
     const h = new Date().toLocaleTimeString('fr-FR', {timeZone: 'America/Guadeloupe', hour: '2-digit', minute: '2-digit'}),
@@ -88,7 +116,18 @@ window.ECLAIR = (() => {
       $('n-grand').classList.remove('n-m');
       tour = setInterval(avancer, 120);
     }
+    const r = E.reprise;
+    scrollTo(0, 0);
+    if (r && (r.e !== 'maintenant' || r.d || r.k)) {
+      choisir(document.querySelector('#n-dock [data-espace="' + r.e + '"]'));
+      $('n-sous2').innerHTML = '<span>Je te ramène où tu étais</span>';
+    }
   }
+  const choisir = (b) => {
+    if (!b) return;
+    b.parentNode.querySelectorAll('.on').forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+  };
   // la part des fichiers déjà arrivés ; les dix derniers points sont pour la lecture de tes comptes
   function avancer() {
     const S = document.querySelectorAll('script[defer]').length,
@@ -132,8 +171,7 @@ window.ECLAIR = (() => {
       : b.dataset.z
         ? '#n-zooms [data-z="' + b.dataset.z + '"]'
         : '#' + b.id;
-    b.parentNode.querySelectorAll('.on').forEach((x) => x.classList.remove('on'));
-    b.classList.add('on');
+    choisir(b);
   }
   // un fichier n'est pas arrivé : la page ne démarre pas à moitié, elle le dit et propose de recommencer
   function perdu(ev) {
