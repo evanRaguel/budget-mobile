@@ -755,11 +755,9 @@
                 : (net >= 0
                     ? 'En tout il reste ' + P(net) + ' pour ' + temps
                     : 'En tout tu as dépassé de ' + P(-net) + (fin ? ', à ' + b.plural(fin, 'jour') + ' de la fin du mois' : '')) +
-                  ' : ' +
-                  P(plein) +
-                  ' dans les unes, ' +
-                  P(trop) +
-                  ' de trop dans les autres.') +
+                  (plein < 0.5
+                    ? '.'
+                    : ' : il y a encore ' + P(plein) + ' dans les unes, mais les autres sont dépassées de ' + P(trop) + '.')) +
               " Le niveau de l'eau, c'est ce qui reste.",
         '<div class="n-verres" style="--v5:' +
           rang(5) +

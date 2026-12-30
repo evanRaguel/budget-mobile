@@ -1186,7 +1186,7 @@
         .map((x) => -x.v)
         .sort((x, y) => x - y),
       p95 = achats[Math.floor(achats.length * 0.95)] || 1e9;
-    return c.X.L.filter((x) => x.v <= -40 && x.k === 'depense' && x.type === 'carte' && x.date >= a && x.date <= z)
+    return c.X.L.filter((x) => x.v <= -40 && !x.rendu && x.k === 'depense' && x.type === 'carte' && x.date >= a && x.date <= z)
       .map((x) => {
         const L = x.cle ? c.X.marchands[x.cle].L.filter((y) => y.v < 0 && y !== x && y.date <= x.date) : [],
           med = L.length >= 3 ? c.b.median(L.map((y) => -y.v)) : 0;

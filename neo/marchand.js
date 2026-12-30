@@ -89,7 +89,8 @@
         soi,
         cat,
         grp: (L.find((x) => x.cat === cat) || L[0]).grp,
-        tot: soi || pers ? b.r2(b.sum(A, (x) => -x.v)) : R.tout,
+        tot: NEO.coute(L, soi || pers),
+        rendu: pers || soi ? 0 : R.rembourse,
         recu: b.r2(
           b.sum(
             L.filter((x) => x.v > 0),
@@ -102,7 +103,7 @@
       };
     O.panier = V.length ? b.median(V) : 0;
     O.mini = V.length ? Math.min(...V) : 0;
-    O.maxi = V.length ? Math.max(...V) : 0;
+    O.maxi = V.length ? Math.max(...(A.some((x) => !x.rendu) ? A.filter((x) => !x.rendu).map((x) => -x.v) : V)) : 0; // un achat rendu n'est pas un record
     O.der = J.length ? J[J.length - 1] : L[L.length - 1].j;
     O.villes = Object.keys(g.villes).sort((x, y) => g.villes[y] - g.villes[x]);
     O.rythme = rythme(J);
@@ -125,11 +126,9 @@
       O.part = c > 0 ? NEO.bilan(L.filter((x) => x.cat === cat)).tout / c : 0;
     }
     const d12 = H.num(M.today) - 365;
-    O.an12 = b.r2(
-      b.sum(
-        A.filter((x) => x.j > d12),
-        (x) => -x.v
-      )
+    O.an12 = NEO.coute(
+      L.filter((x) => x.j > d12),
+      soi || pers
     );
     O.sem = SEM.map((d) => A.filter((x) => x.wd === d).length);
     // les enseignes payées le même jour, assez souvent pour que ce soit une habitude
@@ -249,8 +248,10 @@
     const nom = O.g.nom,
       prem = O.L[0].date,
       ms = M.months.filter((m) => m >= prem.slice(0, 7) && m <= M.cur),
-      parM = {};
-    O.A.forEach((x) => {
+      parM = {},
+      // ce que chaque mois t'a coûté là : ses remboursements déduits, comme dans le total
+      comptees = O.pers || O.soi ? O.A : O.L.filter((x) => /^(depense|rembachat|projet|dette)$/.test(x.k));
+    comptees.forEach((x) => {
       parM[x.mois] = (parM[x.mois] || 0) - x.v;
     });
     const etiq = O.soi ? 'Entre tes comptes' : O.pers ? 'Personne' : O.cat,
@@ -262,7 +263,8 @@
       '</p><p class="n-note">' +
       (O.n
         ? b.plural(O.n, O.pers ? 'envoi' : 'paiement') +
-          (O.recu ? ', ' + P(O.recu) + ' ' + (O.pers ? 'reçus en retour' : 'remboursés') : '')
+          (O.rendu ? ', ' + P(O.rendu) + ' remboursés, déjà déduits' : '') +
+          (O.recu - O.rendu > 0.004 ? ', ' + P(O.recu - O.rendu) + ' reçus' + (O.pers ? ' en retour' : '') : '')
         : b.plural(O.L.length, 'versement')) +
       ', depuis ' +
       b.fml(prem.slice(0, 7)) +
@@ -315,7 +317,7 @@
             enCours: m === M.cur,
             act: () => {
               const p = C.mPer(m),
-                L = O.A.filter((x) => x.mois === m);
+                L = comptees.filter((x) => x.mois === m);
               if (L.length) NEO.feuilleOps(L, nom + ' ' + p.nom);
             }
           }))

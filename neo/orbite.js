@@ -730,13 +730,16 @@
       if (r && !r.paid && r.expected <= NEO.M.today)
         return r.expected === NEO.M.today
           ? "attendu aujourd'hui"
-          : 'prévu le ' + b.fj(r.expected) + (NEO.M.vieux ? ', à vérifier' : ', pas encore vu');
+          : 'prévu le ' + b.fj(r.expected) + (NEO.M.vieux ? ', à vérifier' : r.statut === 'pas vu' ? ', pas vu' : ', pas encore vu');
       const n = prochain(s, D.auj);
       return n == null ? '' : n - D.auj === 1 ? 'demain' : 'dans ' + b.plural(n - D.auj, 'jour');
     };
     // ce qui mérite ton attention : une charge qui arrive, deux abonnements jumeaux
     const A = D.R.filter((s) => s.futur).sort((p, q) => p.futur - q.futur)[0],
-      J = D.R.filter((s) => s.double),
+      sansJour = (s) => s.nom.replace(/,? celui du \d+$/, ''),
+      chezQui = (s) => (s.L.length ? s.L[s.L.length - 1].cle : ''),
+      paires = [],
+      le = (s) => (s.jour === 1 ? '1er' : s.jour),
       avis = [];
     if (A)
       avis.push(
@@ -750,18 +753,32 @@
           P(total(A.futur), {rond: 1}) +
           ' par mois.'
       );
-    if (J.length > 1 && J.every((s) => Math.abs(prix(s, D.auj) - prix(J[0], D.auj)) < 0.01))
+    D.R.filter((s) => s.double).forEach((s) => {
+      const g = paires.find((L) => chezQui(L[0]) === chezQui(s) && Math.abs(prix(L[0], D.auj) - prix(s, D.auj)) < 0.05);
+      if (g) g.push(s);
+      else paires.push([s]);
+    });
+    paires.forEach((J) => {
+      // un jumeau absent à son dernier rendez-vous ne « tourne » plus en même temps que l'autre
+      const absents = NEO.M.vieux ? [] : J.filter((s) => s.rec >= 0 && b.manquant(NEO.M, NEO.M.rec[s.rec]));
+      if (J.length < 2) return;
       avis.push(
         '<b>' +
           (J.length === 2 ? 'Deux' : J.length) +
           ' prélèvements ' +
-          e(court(J[0].nom.replace(/,? celui du \d+$/, ''))) +
-          '</b> au même prix tournent en même temps (le ' +
-          J.map((s) => s.jour).join(' et le ') +
-          "). S'il y en a un de trop, c'est " +
-          P(prix(J[0], D.auj) * 12, {rond: 1}) +
-          ' par an.'
+          e(court(sansJour(J[0]))) +
+          '</b> au même prix ' +
+          (absents.length ? 'passaient chaque mois' : 'tournent en même temps') +
+          ' (le ' +
+          J.map(le).join(' et le ') +
+          '). ' +
+          (!absents.length
+            ? "S'il y en a un de trop, c'est " + P(prix(J[0], D.auj) * 12, {rond: 1}) + ' par an.'
+            : absents
+                .map((s) => 'Celui du ' + le(s) + " n'est plus passé depuis le " + b.fj(iso(s.jb)) + ' : il est peut-être arrêté.')
+                .join(' '))
       );
+    });
     return (
       (avis.length ? '<div class="o-avis">' + avis.map((x) => '<p>' + x + '</p>').join('') + '</div>' : '') +
       '<h3>Ce qui tourne en ce moment</h3>' +

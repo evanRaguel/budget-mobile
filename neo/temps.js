@@ -177,7 +177,7 @@
         (T.ops[k] || []).forEach((o) => {
           if (o.k === 'epargne_in' || o.k === 'epargne_out') return;
           const v = o.montant;
-          if (v < 0 && (!gros || v < gros.montant)) gros = o;
+          if (v < 0 && !o.rendu && (!gros || v < gros.montant)) gros = o;
           if (o.k === 'revenu') {
             rev += v;
             return;

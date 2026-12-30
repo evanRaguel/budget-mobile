@@ -283,8 +283,8 @@ const r2 = (x) => Math.round(x * 100) / 100;
       frais_bancaires: Y.frais, solde_debut: Y.debutSolde, solde_fin: Y.finSolde, compte_juste: C ? Math.abs(C.ecart) < 0.005 : null, ecart: C ? C.ecart : null,
       operations_de_depense: Y.nbOps, jours_sans_depense: Y.joursSans, jours: Y.nbJours,
       pire_mois: pr(Y.pire), meilleur_mois: pr(Y.mieux), plus_grosse_depense: Y.grosse ? {date: Y.grosse.date, libelle: Y.grosse.libelle, montant: Y.grosse.montant} : null,
-      par_categorie: Y.cat.map((x) => ({categorie: x.c, montant: x.v, annee_d_avant: x.p})), commercants: Y.top.map((x) => ({nom: x.nom, fois: x.n, montant: x.v})),
-      note_commercants: 'Liste « Où va le plus d\'argent » de sa page : des commerçants et des personnes. Un virement à un proche n\'est pas un achat.'};
+      par_categorie: Y.cat.map((x) => ({categorie: x.c, montant: x.v, annee_d_avant: x.p})), commercants: Y.top.map((x) => ({nom: x.nom, fois: x.n, montant: x.v, deja_rendu: x.r || undefined})),
+      note_commercants: 'Liste « Où va le plus d\'argent » de sa page : des commerçants et des personnes. Le montant est ce qui a été payé, moins ce que l\'enseigne a rendu (deja_rendu). Un virement à un proche n\'est pas un achat.'};
   }
   if (moisB) {
     const B = w.BUDGET, S = M.stat[moisB];

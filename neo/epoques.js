@@ -291,7 +291,7 @@
     }
     // les séjours : combien de fois tu as changé de région
     const S = NEO.sejours(M).filter((s) => s.jb >= ja && s.ja < jb),
-      gros = L.filter(achat).sort((p, q) => p.v - q.v)[0] || null;
+      gros = L.filter((x) => achat(x) && !x.rendu).sort((p, q) => p.v - q.v)[0] || null;
     return {
       i,
       n,
@@ -341,7 +341,7 @@
           cle: g.cle,
           nom: g.nom,
           nb: D.length,
-          v: B().r2(-D.reduce((s, x) => s + x.v, 0)),
+          v: NEO.coute(g.L.filter((x) => x.j >= c.ja && x.j < c.jb)),
           g,
           score: D.length * Math.log((D.length + 0.5) / N / ((h + 0.5) / T))
         };

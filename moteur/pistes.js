@@ -408,8 +408,20 @@
     // la phrase qui refait le compte
     const b = B(),
       v = versements(M, p, d0 || M.today),
+      baisse = p.preuve && b.n(p.preuve.avant) > 0, // un prix qui baisse ne te verse rien : ce sont des mois d'économie
       L = [];
-    if (v.n) L.push(b.eur(p.mois) + ' × ' + v.n + (v.n > 1 ? ' versements' : ' versement') + ', du ' + jma(v.du) + ' au ' + jma(v.au));
+    if (v.n)
+      L.push(
+        b.eur(p.mois) +
+          (baisse ? (p.mois < 2 ? ' économisé' : ' économisés') : '') +
+          ' × ' +
+          v.n +
+          (baisse ? ' mois' : v.n > 1 ? ' versements' : ' versement') +
+          ', du ' +
+          jma(v.du) +
+          ' au ' +
+          jma(v.au)
+      );
     if (p.unique > 0) L.push((L.length ? 'plus ' : '') + b.eur(p.unique) + ' en une fois');
     if (p.unique < 0) L.push('moins ' + b.eur(-p.unique) + ' à payer au départ');
     const plein = p.plafond && b.r2(p.unique + v.n * p.mois) > p.plafond;

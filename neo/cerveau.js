@@ -6613,18 +6613,8 @@
           })
         );
     const cles = [];
-    if (n > 1)
-      cles.push([
-        'Par paiement',
-        P(
-          b.sum(
-            L.filter((x) => x.v < 0),
-            (x) => -x.v
-          ) / L.filter((x) => x.v < 0).length
-        ),
-        'en moyenne'
-      ]);
-    const g = L.filter((x) => x.v < 0 && (vide(c) ? x.k === 'depense' : true)).sort((x, y) => x.v - y.v)[0];
+    if (n > 1 && v > 0.004) cles.push(['Par paiement', P(v / n), 'en moyenne']);
+    const g = L.filter((x) => x.v < 0 && !x.rendu && (vide(c) ? x.k === 'depense' : true)).sort((x, y) => x.v - y.v)[0];
     if (g && n > 1) cles.push(['Le plus gros', P(-g.v), e(g.nom) + ', ' + b.fjs(g.date)]);
     if (!per.un && !per.jour && per.mois) {
       const ms = lesMois(
@@ -7506,9 +7496,11 @@
       M = NEO.M,
       recu = c.sens === 'recu' || (RECU.test(c.s0 || '') && !DEP.test(c.s0 || '')),
       per = parDefaut(c, toutPer()),
-      L = filtrer(c, per)
+      L0 = filtrer(c, per)
         .filter((x) => (recu ? x.v > 0 : x.v < 0))
         .sort((x, y) => Math.abs(y.v) - Math.abs(x.v) || (x.date < y.date ? 1 : -1)),
+      gardes = L0.filter((x) => !x.rendu),
+      L = gardes.length ? gardes : L0, // un achat rendu n'est le plus gros que s'il n'y en a pas d'autre
       k = c.n || 5,
       T = L.slice(0, k);
     if (!T.length)
@@ -7521,7 +7513,8 @@
       };
     const g = T[0],
       s = b.sum(T, (x) => Math.abs(x.v)),
-      t = b.sum(L, (x) => Math.abs(x.v));
+      t = b.sum(L, (x) => Math.abs(x.v)),
+      r = L0[0].rendu && (L0[0] === g || L0[0].v < g.v - 0.004) ? L0[0] : null; // plus gros encore, mais rendu : dit, jamais caché
     return {
       gros: Math.abs(g.v),
       phrase:
@@ -7537,7 +7530,22 @@
         ', ' +
         dateDe(g) +
         '.',
-      notes: T.length > 1 ? ['Les ' + T.length + ' plus gros font ' + P0(s) + ', soit ' + Math.round((s / t) * 100) + ' % du total.'] : [],
+      notes: [
+        T.length > 1 ? 'Les ' + T.length + ' plus gros font ' + P0(s) + ', soit ' + Math.round((s / t) * 100) + ' % du total.' : '',
+        !r
+          ? ''
+          : r === g
+            ? "On t'a rendu cette somme " + (r.rendu === r.date ? 'le jour même' : 'le ' + b.fj(r.rendu)) + '.'
+            : 'Je ne compte pas ' +
+              P(-r.v) +
+              ' chez ' +
+              e(r.nom) +
+              ', ' +
+              dateDe(r) +
+              ' : on te les a rendus ' +
+              (r.rendu === r.date ? 'le jour même' : 'le ' + b.fj(r.rendu)) +
+              '.'
+      ].filter(Boolean),
       ops: L,
       opsVu: k,
       trie: true,
@@ -9098,7 +9106,7 @@
   // d'où vient l'écart : un seul gros paiement, plus de paiements, ou des paiements plus gros
   function ecartDe(F) {
     const b = B(),
-      A = F.L.filter((x) => x.v < 0).sort((x, y) => x.v - y.v),
+      A = F.L.filter((x) => x.v < 0 && !x.rendu).sort((x, y) => x.v - y.v),
       g = A[0],
       n0 = b.median(F.V.map((x) => x.n)) || 0,
       nb = b.sum(F.V, (x) => x.n),
@@ -9942,7 +9950,7 @@
     if (av.length < 3) return Object.assign(REP.depense(c), {notes: ["Pas assez de mois avant celui-là pour dire si c'est beaucoup."]});
     const up = G.filter((g) => g.d > 0),
       d = b.r2(v - med),
-      gros = L.filter((x) => x.k === 'depense')
+      gros = L.filter((x) => x.k === 'depense' && !x.rendu)
         .sort((x, y) => x.v - y.v)
         .slice(0, 3);
     const memeDate = cours ? "d'habitude à la même date" : 'ton mois habituel',
@@ -10032,7 +10040,7 @@
       ).filter((g) => g.v > 0),
       s1 = T.A[i],
       s0 = T.A[i0],
-      gg = L.filter((x) => x.v < 0 && x.k !== 'epargne_out').sort((x, y) => x.v - y.v)[0];
+      gg = L.filter((x) => x.v < 0 && !x.rendu && x.k !== 'epargne_out').sort((x, y) => x.v - y.v)[0];
     if (!L.length)
       return {
         gros: 0,

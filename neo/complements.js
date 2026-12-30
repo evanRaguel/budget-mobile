@@ -966,10 +966,10 @@
         ) +
         '.',
       notes: [
-        J.length > 1
+        J.length > 1 && !J.some((r) => b.manquant(M(), r))
           ? (J.length === 2 ? 'Deux' : J.length) +
             ' sont au même prix (le ' +
-            J.map((r) => r.jour).join(' et le ') +
+            J.map((r) => (r.jour === 1 ? '1er' : r.jour)).join(' et le ') +
             "). S'il y en a un de trop, c'est " +
             P0(J[0].montant * 12) +
             ' par an.'
@@ -979,7 +979,9 @@
           ? 'Pas vu ce mois-ci : ' +
             b.etListe(L.filter((r) => r.statut === 'pas vu').map((r) => 'celui du ' + r.jour + ' (' + P(r.montant) + ')')) +
             ". S'il ne revient pas le mois prochain, il est sans doute arrêté."
-          : ''
+          : J.filter((r) => b.manquant(M(), r))
+              .map((r) => 'Celui du ' + (r.jour === 1 ? '1er' : r.jour) + " n'est pas passé le mois dernier : il est peut-être arrêté.")
+              .join(' ')
       ].filter(Boolean),
       ops: [],
       suites: suites([['Mes abonnements'], ['Combien ça me coûte ?', 'combien me coûte ' + nom + ' par mois ?']]),

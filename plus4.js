@@ -1742,18 +1742,8 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         });
       const ops = M.ops.filter((o) => o.mois.slice(0, 4) === String(y));
       const dep = ops.filter((o) => o.montant < 0 && (o.k === 'depense' || o.k === 'projet'));
-      const parMarchand = {};
-      dep.forEach((o) => {
-        const k = B.merchant(o.libelle);
-        parMarchand[k] = parMarchand[k] || {n: 0, v: 0};
-        parMarchand[k].n++;
-        parMarchand[k].v -= o.montant;
-      });
-      const top = Object.keys(parMarchand)
-        .map((k) => ({nom: k, n: parMarchand[k].n, v: B.r2(parMarchand[k].v)}))
-        .sort((a, b) => b.v - a.v)
-        .slice(0, 6);
-      const grosse = dep.slice().sort((a, b) => a.montant - b.montant)[0] || null;
+      const top = B.parEnseigne(ops).slice(0, 6);
+      const grosse = dep.filter((o) => !o.rendu).sort((a, b) => a.montant - b.montant)[0] || null;
       const JS = B.joursSans(M, y + '-01-01', y + '-12-31'); // la même règle que ton mois et que la boîte à questions
       const pm = S.filter((s) => s.m < M.cur)
         .map((s) => ({m: s.m, dep: s.dep}))
@@ -1920,7 +1910,11 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
           )
         )
         .join('');
-    inner += "<h3>Où va le plus d'argent</h3>" + R.top.map((x) => B.row(B.esc(x.nom), B.eur0(x.v), B.plural(x.n, 'paiement'))).join('');
+    inner +=
+      "<h3>Où va le plus d'argent</h3>" +
+      R.top
+        .map((x) => B.row(B.esc(x.nom), B.eur0(x.v), [B.plural(x.n, 'paiement'), B.ditRendu(x, B.eur0)].filter(Boolean).join(' · ')))
+        .join('');
     // une année finie n'attend plus son analyse : elle est écrite, ou elle ne l'est pas
     const fini = M.cur.slice(0, 4) !== String(y),
       ecrit = (M.D.bilans || []).find((b) => b.type === 'annuel' && String(b.date || b.id || '').indexOf(String(y)) >= 0);
@@ -2237,15 +2231,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       fin = m === M.cur ? M.solde : M.finMois[m];
     // ce qui est revenu ce mois-là : déjà retiré du total et du poste, jamais de la liste des achats
     const rendus = s.ops.filter((o) => o.k === 'rembachat'),
-      sommeR = B.sum(rendus, (o) => o.montant),
-      renduLe = (o) =>
-        rendus.find(
-          (r) =>
-            r.cat === o.cat &&
-            r.date >= o.date &&
-            Math.abs(r.montant + o.montant) < 0.005 &&
-            B.merchant(r.libelle) === B.merchant(o.libelle)
-        );
+      sommeR = B.sum(rendus, (o) => o.montant);
     doc.h2('Le mois en chiffres');
     if (debut != null) doc.ligne('Ce que tu avais au début du mois', B.eur(debut), {sub: B.noteSoir(M, B.addDays(m + '-01', -1), debut)});
     doc.ligne('Salaire', B.eur(s.salaire), {sub: B.payesPour(M, [m]).note});
@@ -2310,10 +2296,9 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     if (dep.length) {
       doc.h2('Tes plus grosses dépenses');
       dep.forEach((o) => {
-        const r = renduLe(o);
         // un relevé tout en capitales se lit avec le nom de l'enseigne ; la liste complète, plus bas, garde les mots de la banque
         doc.ligne(/[a-zà-ÿ]{3}/.test(o.libelle) ? o.libelle : B.merchant(o.libelle), B.eur(o.montant), {
-          sub: B.fjj(o.date) + ' · ' + o.cat + (r ? ' · rendu ' + (r.date === o.date ? 'le jour même' : 'le ' + B.fj(r.date)) : '')
+          sub: B.fjj(o.date) + ' · ' + o.cat + (o.rendu ? ' · rendu ' + (o.rendu === o.date ? 'le jour même' : 'le ' + B.fj(o.rendu)) : '')
         });
       });
     }

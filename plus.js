@@ -3112,7 +3112,7 @@ a.btn{display:inline-flex;align-items:center;min-height:44px;padding:6px 16px;bo
   }
   WHY.opps = () => ({
     t: 'Comment je classe tes pistes',
-    h: "<p>Pour chaque piste : <b>gain d'ici un an</b> (le nombre de versements qui tombent vraiment dans les douze mois, plus les primes uniques, moins ce qu'il faut payer au départ), <b>chance que ça marche</b> (haute pour une offre publique déjà vérifiée, basse pour une demande dont la réponse dépend de quelqu'un d'autre), <b>temps</b> (la somme des minutes de chaque étape). Le classement se fait sur le gain probable par heure passée.</p><p>Chaque piste a sa date de vérification et ses sources. Je retire celles dont la date limite est passée et celles que tu as écartées.</p><p class=\"note\">Les chances sont des estimations, pas des certitudes. Quand tu notes un montant ou que l'argent arrive sur ton compte, il remplace mon estimation.</p>"
+    h: "<p>Pour chaque piste : <b>gain d'ici un an</b> (les versements ou les économies qui tombent vraiment dans les douze mois, plus les primes uniques, moins ce qu'il faut payer au départ), <b>chance que ça marche</b> (haute pour une offre publique déjà vérifiée, basse pour une demande dont la réponse dépend de quelqu'un d'autre), <b>temps</b> (la somme des minutes de chaque étape). Le classement se fait sur le gain probable par heure passée.</p><p>Chaque piste a sa date de vérification et ses sources. Je retire celles dont la date limite est passée et celles que tu as écartées.</p><p class=\"note\">Les chances sont des estimations, pas des certitudes. Quand tu notes un montant ou que l'argent arrive sur ton compte, il remplace mon estimation.</p>"
   });
 
   function copier(txt) {

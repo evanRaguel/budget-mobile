@@ -457,11 +457,16 @@
     CARTES.forEach((x) =>
       plus('ecran', x[0], 'Dans ' + NEO.NOMV[x[2]], () => NEO.fermer(() => NEO.dossier(x[2], x[3])), {m: x[1], d: x[4], w: 8})
     );
-    const nb = (n) => b.plural(n, 'paiement');
+    const nb = (n) => b.plural(n, 'paiement'),
+      // le même total que dans sa fiche : remboursements déduits ; rien payé, c'est ce que tu y as reçu
+      prix = (g, env) => {
+        const v = g.nb ? NEO.coute(g.L, env) : 0;
+        return v > 0 ? v : g.recu;
+      };
     Object.values(X.cats).forEach((g) =>
       plus('poste', g.nom, 'Poste, ' + nb(g.nb), () => NEO.fichePoste(g.cle), {
         id: 'cat:' + g.cle,
-        v: () => P0(g.dep || g.recu),
+        v: () => P0(prix(g, false)),
         q: g.nom,
         w: 8 + Math.min(4, Math.log(1 + g.nb)),
         teinte: window.HORIZON.TEINTE[(b.groupOf(g.cle) || {}).nom]
@@ -471,12 +476,12 @@
       if (g.nom)
         plus('enseigne', g.nom, nb(g.nb) + ', le dernier ' + dansJours(g.der), () => NEO.ficheMarchand(g.cle), {
           id: 'march:' + g.cle,
-          v: () => P0(g.dep || g.recu),
+          v: () => P0(prix(g, NEO.envois(g.L))),
           q: g.nom,
           w: Math.min(6, Math.log(1 + g.nb) * 1.4)
         });
     });
-    Object.values(X.villes).forEach((g) => plus('ville', g.nom, 'Ville, ' + nb(g.nb), null, {v: () => P0(g.dep), q: g.nom, w: 3}));
+    Object.values(X.villes).forEach((g) => plus('ville', g.nom, 'Ville, ' + nb(g.nb), null, {v: () => P0(prix(g, false)), q: g.nom, w: 3}));
     M.months.forEach((m) => plus('mois', b.fml(m), 'Mois', null, {v: () => P0((M.stat[m] || {dep: 0}).dep), q: 'bilan ' + b.deM(m), w: 4}));
     M.months
       .map((m) => m.slice(0, 4))

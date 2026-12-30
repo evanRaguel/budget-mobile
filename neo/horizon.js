@@ -1863,6 +1863,7 @@
       scene.el.classList.toggle('vi-pleut', m.pluie > 0.03);
       scene.el.style.setProperty('--pl', bor(0.25 + m.pluie, 0, 0.9).toFixed(2));
       document.documentElement.style.setProperty('--nuit', P.nuit.toFixed(2));
+      $('n-date').style.setProperty('--sol', VILLE.css(VILLE.melange(P.sol[0], NUIT, 0.4))); // la couleur derrière les dates, à cette heure
     }
     S.astres = {soleil: c.soleil, lune: c.lune, nuages: m.nuages, etoiles: P.nuit > 0.02 ? c.etoiles() : []};
     sales.ciel = 1;

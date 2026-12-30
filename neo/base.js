@@ -95,6 +95,7 @@
           cat: o.cat,
           grp: o.grp,
           k: o.k,
+          rendu: o.rendu || '', // le jour où cet achat t'a été rendu en entier
           nom: joli(o),
           cle: l.cle || '',
           ville: l.ville || '',
@@ -176,6 +177,18 @@
     R.tout = b.r2(R.dep + R.projets + R.dettes);
     return R;
   }
+  /* Ce qu'un endroit t'a coûté, dans une liste d'opérations : ce qu'il t'a rendu est déduit. Pour une personne ou un compte à toi (envois), c'est ce que tu
+     as envoyé : ce qui revient est dit à côté. */
+  const envois = (L) => L.every((x) => x.type === 'virement') || L.some((x) => x.k === 'epargne_in' || x.k === 'epargne_out'),
+    coute = (L, env) =>
+      env
+        ? B().r2(
+            -B().sum(
+              L.filter((x) => x.v < 0),
+              (x) => x.v
+            )
+          )
+        : compter(L).tout;
   // regrouper par clé et trier par dépense : [{cle, v, nb, L}]
   function grouper(L, f) {
     const G = {};
@@ -397,6 +410,8 @@
     joli,
     habituel,
     bilan: compter,
+    envois,
+    coute,
     grouper,
     plat,
     ecart,

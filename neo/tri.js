@@ -280,11 +280,12 @@
     const dit = [];
     if (S.k === 'refaire') {
       const meme = NEO.base(M).marchands[x.cle],
-        R = meme ? meme.L.filter((q) => q.v < 0 && q.date > b.addDays(x.date, -90) && q.date <= x.date) : [],
+        R0 = meme ? meme.L.filter((q) => q.date > b.addDays(x.date, -90) && q.date <= x.date) : [],
+        R = R0.filter((q) => q.v < 0),
         h = NEO.heures.paye().taux;
       dit.push('Rangé en ' + x.cat + '.');
       if (h && !cache && !NEO.heures.actif()) dit.push(NEO.heures.duree(-x.v / h) + ' de ton travail.');
-      if (R.length > 1) dit.push(R.length + 'e fois ici en trois mois : ' + eur(-b.sum(R, (q) => q.v)) + ' en tout.');
+      if (R.length > 1) dit.push(R.length + 'e fois ici en trois mois : ' + eur(NEO.coute(R0, NEO.envois(meme.L))) + ' en tout.');
     } else {
       if (x.o.question && S.k === 'nom') dit.push(x.o.question);
       if (S.k === 'doute') dit.push("Aujourd'hui : " + x.cat + '.');

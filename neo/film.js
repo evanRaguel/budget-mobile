@@ -155,7 +155,7 @@
         e.L[0].jour,
         6.5 - k * 0.4,
         'Première fois : ' + b.esc(e.m.nom),
-        e.L.length - 1 + ' autres ont suivi, ' + P(-e.L.reduce((s, o) => s + o.x.v, 0), {rond: 1}) + ' en tout',
+        e.L.length - 1 + ' autres ont suivi, ' + P(NEO.coute(e.m.L), {rond: 1}) + ' en tout',
         e.L[0]
       )
     );

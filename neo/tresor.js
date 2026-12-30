@@ -37,7 +37,7 @@
   const TEMPS = (m) => (m >= 60 ? Math.floor(m / 60) + NB + 'h' + (m % 60 ? NB + String(m % 60).padStart(2, '0') : '') : m + NB + 'min');
   const chances = (c) => {
     const pile = (x) => Math.abs(x - Math.round(x)) < 0.05,
-      dit = (n, sur) => n + ' chance' + (n > 1 ? 's' : '') + ' sur ' + sur;
+      dit = (n, sur) => n + ' chance' + (n > 1 ? 's' : '') + ' sur' + NB + sur; // le dernier chiffre ne reste jamais seul sur sa ligne
     if (Math.abs(c - 0.5) < 0.01) return dit(1, 2);
     if (Math.abs(c - 0.2) < 0.01) return dit(1, 5);
     if (pile(c * 10)) return dit(Math.round(c * 10), 10);

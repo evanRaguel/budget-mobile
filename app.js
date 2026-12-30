@@ -499,6 +499,49 @@
       if (o.cote === 'livret') livret = r2(livret - o.montant);
     });
   }
+  /* Un achat rendu en entier : la même somme est revenue du même endroit, pour le même poste, dans les deux mois. Il reste dans la liste et dans le compte
+     des fois, mais l'argent est revenu : il n'est plus jamais « ton plus gros paiement ». Un retour n'efface qu'un achat, le dernier avant lui. */
+  function marquerRendus(ops) {
+    ops.forEach((r, i) => {
+      if (r.k !== 'rembachat') return;
+      const min = addDays(r.date, -60);
+      let j = i;
+      while (j + 1 < ops.length && ops[j + 1].date === r.date) j++; // l'achat et son retour, le même jour : l'ordre du relevé ne dit rien
+      for (; j >= 0 && ops[j].date >= min; j--) {
+        const o = ops[j];
+        if (
+          o.rendu ||
+          o.montant >= 0 ||
+          o.cat !== r.cat ||
+          !(o.k === 'depense' || o.k === 'projet') ||
+          Math.abs(o.montant + r.montant) > 0.004
+        )
+          continue;
+        if (merchant(o.libelle) !== merchant(r.libelle)) continue;
+        o.rendu = r.date;
+        break;
+      }
+    });
+  }
+  /* Ce que tu as payé à chaque enseigne, la plus chère d'abord : une seule règle pour tous les écrans, celle de la boîte à questions. Ce qu'une enseigne
+     t'a rendu est déduit de son total, comme partout ailleurs ; le nombre de fois compte les paiements. */
+  function parEnseigne(ops) {
+    const G = {};
+    ops.forEach((o) => {
+      if (!(o.k === 'depense' || o.k === 'projet' || o.k === 'rembachat')) return;
+      const nom = merchant(o.libelle),
+        g = (G[nom] = G[nom] || {nom, n: 0, v: 0, r: 0, c: {}});
+      if (o.montant < 0) g.n++;
+      else g.r += o.montant;
+      g.v -= o.montant;
+      g.c[o.cat] = (g.c[o.cat] || 0) - o.montant;
+    });
+    return Object.keys(G)
+      .map((k) => Object.assign(G[k], {v: r2(G[k].v), r: r2(G[k].r)}))
+      .filter((g) => g.n && g.v > 0.004)
+      .sort((a, b) => b.v - a.v || (a.nom < b.nom ? -1 : 1));
+  }
+  const ditRendu = (g, f) => (g.r >= 0.5 ? f(g.r) + ' rendus, déjà déduits' : '');
   // ce qui est venu de tes autres comptes et ce qui y est parti, dans une liste d'opérations, avec les mots pour dire lesquels
   function autresComptes(L) {
     const R = {venu: {livret: 0, banque: 0, autre: 0}, parti: {livret: 0, banque: 0, autre: 0}};
@@ -805,6 +848,7 @@
     ops.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     nommerComptes(ops);
     if (!D.sim && window.MARCHANDS && window.MARCHANDS.nommer) window.MARCHANDS.nommer(ops);
+    marquerRendus(ops);
     M.ops = ops;
     M.months = Array.from(new Set(ops.map((o) => o.mois))).sort();
     if (M.months.indexOf(M.cur) < 0) M.months.push(M.cur);
@@ -2255,6 +2299,9 @@
     return out;
   }
 
+  // un prélèvement absent de son dernier rendez-vous : celui de ce mois-ci, ou celui du mois passé tant que ce mois-ci n'a rien montré
+  const manquant = (M, r) => !!r && !r.paid && (r.statut === 'pas vu' || r.mois[r.mois.length - 1] < prevM(M.cur));
+
   /* --- ta vie courante d'un mois : tes enveloppes, ou la somme essayée dans un « et si… » --- */
   const vieEnveloppes = (M) =>
     M.D.sim && M.D.sim.vie != null
@@ -2343,7 +2390,8 @@
       if (vari(o) && o.montant < 0 && o.date >= depuis) (par[o.cat] = par[o.cat] || []).push(-o.montant);
     });
     // exceptionnel : au moins 60 €, et au moins 3 fois l'achat médian de la même catégorie sur un an
-    const exc = (o) => o.montant < 0 && -o.montant >= 60 && -o.montant >= 3 * median(par[o.cat] || [0]) && o.cat !== PERSO.enfant;
+    const exc = (o) =>
+      o.montant < 0 && !o.rendu && -o.montant >= 60 && -o.montant >= 3 * median(par[o.cat] || [0]) && o.cat !== PERSO.enfant;
     const R = mois.map((x) => {
       const L = M.stat[x].ops.filter(vari),
         E = L.filter(exc),
@@ -6324,21 +6372,17 @@
             tr.classList.remove('sel');
             return;
           }
-          const ops = M.ops.filter((x) => x.cat === o.c && ms.indexOf(x.mois) >= 0 && x.montant < 0);
-          const mer = {};
-          ops.forEach((x) => {
-            const key = merchant(x.libelle);
-            mer[key] = mer[key] || {n: 0, t: 0};
-            mer[key].n++;
-            mer[key].t -= x.montant;
-          });
-          const top = Object.keys(mer)
-            .sort((a, b) => mer[b].t - mer[a].t)
-            .slice(0, 8);
+          const top = parEnseigne(M.ops.filter((x) => x.cat === o.c && ms.indexOf(x.mois) >= 0)).slice(0, 8);
           dr.firstChild.innerHTML =
             '<div style="padding:4px 0 10px"><b>Où :</b>' +
             top
-              .map((m) => row(esc(m), eur(mer[m].t), plural(mer[m].n, 'fois') + ' · ' + eur(mer[m].t / mer[m].n) + ' en moyenne'))
+              .map((m) =>
+                row(
+                  esc(m.nom),
+                  eur(m.v),
+                  [plural(m.n, 'fois'), eur(m.v / m.n) + ' en moyenne', ditRendu(m, eur)].filter(Boolean).join(' · ')
+                )
+              )
               .join('') +
             '<p class="mini">Plus gros mois : ' +
             fml(ms[o.vals.indexOf(Math.max(...o.vals))]) +
@@ -6559,34 +6603,24 @@
         : ''
     ].join('');
     // marchands
-    const mer = {};
-    all
-      .filter((o) => groupOf(o.cat).nom !== 'Charges fixes')
-      .forEach((o) => {
-        const k = merchant(o.libelle);
-        mer[k] = mer[k] || {n: 0, t: 0, c: {}};
-        mer[k].n++;
-        mer[k].t -= o.montant;
-        mer[k].c[o.cat] = (mer[k].c[o.cat] || 0) - o.montant;
-      });
+    const tm = parEnseigne(M.ops.filter((o) => o.k !== 'projet' && ms12.indexOf(o.mois) >= 0 && groupOf(o.cat).nom !== 'Charges fixes'))
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 10);
     // une station vend de l'essence et du tabac : les deux se disent, le plus gros d'abord
     const quoi = (m) =>
       Object.keys(m.c)
-        .filter((c) => m.c[c] >= m.t * 0.1)
+        .filter((c) => m.c[c] >= m.v * 0.1)
         .sort((x, y) => m.c[y] - m.c[x])
         .slice(0, 3)
         .join(', ');
-    const tm = Object.keys(mer)
-      .sort((a, b) => mer[b].n - mer[a].n)
-      .slice(0, 10);
     $('topm').innerHTML =
       '<p class="note">Sur 12 mois, classés par nombre d\'achats. Tes prélèvements automatiques n\'y sont pas : ils passent sans toi.</p>' +
       tm
-        .map((k) =>
+        .map((m) =>
           row(
-            esc(k),
-            plural(mer[k].n, 'fois'),
-            esc(quoi(mer[k])) + ' · ' + eur0(mer[k].t) + ' au total · ' + eur(mer[k].t / mer[k].n) + ' en moyenne'
+            esc(m.nom),
+            plural(m.n, 'fois'),
+            [esc(quoi(m)), eur0(m.v) + ' au total', eur(m.v / m.n) + ' en moyenne', ditRendu(m, eur0)].filter(Boolean).join(' · ')
           )
         )
         .join('');
@@ -6958,7 +6992,7 @@
           " plus bas. C'est l'argent à remplacer avant d'avoir ton propre loyer."
       });
     // 13. dépense la plus chère du mois
-    const big = s.ops.filter((o) => o.k === 'depense' && o.montant < 0).sort((a, b) => a.montant - b.montant)[0];
+    const big = s.ops.filter((o) => o.k === 'depense' && o.montant < 0 && !o.rendu).sort((a, b) => a.montant - b.montant)[0];
     if (big)
       T.push({
         poids: 10,
@@ -8327,6 +8361,7 @@
     quandDu,
     datePrevue,
     quandRec,
+    manquant,
     dateEnv,
     posteDue,
     refuserLue,
@@ -8444,6 +8479,8 @@
     auditSolde,
     refuse,
     rythmeHabituel,
+    parEnseigne,
+    ditRendu,
     BANQ,
     lireBanque,
     RETOUR_BQ,

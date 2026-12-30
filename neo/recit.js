@@ -326,7 +326,7 @@
             titre: 'chez ' + F[0].nom,
             texte: [
               "C'est ton adresse la plus visitée : ",
-              P(F[0].dep, {rond: 1}),
+              P(NEO.coute(F[0].L), {rond: 1}),
               ' laissés là-bas. Ensuite viennent ' +
                 F.slice(1, 4)
                   .map((g) => g.nom + ' (' + g.nb + ')')
