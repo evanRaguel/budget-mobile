@@ -44,15 +44,11 @@
         } catch (e) {}
         location.reload();
       };
-      if (performance.now() < 6000 && !scrollY) go();
+      if (document.hidden || (performance.now() < 6000 && !scrollY)) go();
       else
-        document.addEventListener(
-          'visibilitychange',
-          () => {
-            if (document.hidden) go();
-          },
-          {once: true}
-        );
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) go();
+        });
     });
   }
   // tu reviens de ta banque : la carte « Ta banque en direct » s'ouvre toute seule

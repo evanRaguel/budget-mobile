@@ -2,8 +2,9 @@
    Une nouvelle version s'installe en entier derrière (tous les fichiers ou aucun), puis remplace l'ancienne d'un coup : jamais deux versions mélangées.
    Seuls les fichiers qui ont changé sont téléchargés, et chacun est vérifié par son empreinte avant d'être gardé.
    Tes chiffres ne passent pas par ici : la page les lit elle-même dans ton dépôt privé. */
-const V = 54,
-  C = 'budget-v' + V;
+const V = 55,
+  C = 'budget-v' + V,
+  LOIN = 52; // avant celle-ci, la page n'avait ni ce dessin ni cette fluidité
 // chaque fichier et le début de son SHA-256, écrits par tools/empreintes.py avant chaque mise en ligne
 const BASE = {
   'index.html': 'c5d32df8a69b',
@@ -93,7 +94,7 @@ const BASE = {
   'neo/outils.js': '83da9846dd7d',
   'neo/dossiers.js': '0e364cb8b98d',
   'neo/fluide.js': '00fc39873d88',
-  'neo/depart.js': '307e0c6de619',
+  'neo/depart.js': '176ac081f4f1',
   'neo/globe.js': '2eeab8d373f7',
   'neo/monde.js': 'b8a01d8ffa3a',
   'neo/chiffres.js': 'e7ceed46d480',
@@ -190,12 +191,24 @@ self.addEventListener('install', (e) => {
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches
-      .keys()
-      .then((ks) => Promise.all(ks.filter((k) => k !== C && /^budget-v/.test(k)).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
+    (async () => {
+      const vieux = (await caches.keys()).filter((k) => k !== C && /^budget-v/.test(k)),
+        loin = vieux.some((k) => +k.slice(8) < LOIN);
+      await Promise.all(vieux.map((k) => caches.delete(k)));
+      await self.clients.claim();
+      if (loin) rattraper(await self.clients.matchAll({type: 'window'}));
+    })()
   );
 });
+// Une page restée loin en arrière n'attend pas que tu la quittes : elle se recharge une fois, dès que la nouvelle est entière.
+// Celles qui viennent de se recharger seules ont changé de numéro : je n'y touche pas
+async function rattraper(avant) {
+  await new Promise((r) => setTimeout(r, 700));
+  const ids = avant.map((c) => c.id);
+  (await self.clients.matchAll({type: 'window'})).forEach((c) => {
+    if (ids.includes(c.id) && c.navigate) c.navigate(c.url.split('#')[0]).catch(() => {});
+  });
+}
 self.addEventListener('fetch', (e) => {
   const q = e.request,
     u = new URL(q.url);
