@@ -77,6 +77,7 @@
     bientot = (iso) => {
       const [un, deux] = debits(iso),
         t = M().today;
+      if (debits(debits(deux)[1])[0] < t) return "Il a beaucoup de retard, c'est rare : il peut encore passer, ou ne jamais être débité.";
       if (deux < t) return 'Il a un peu de retard, ça arrive autour des jours fériés.';
       return 'Il devrait passer ' + (un >= t ? leJour(un) + ' ou ' + leJour(deux) : deux === t ? leJour(t) : "d'ici " + leJour(deux)) + '.';
     };

@@ -500,7 +500,8 @@
     return S;
   }
   /* Quand ta banque ne donne que ton solde, l'autre moteur lit dedans ce qui est parti. Je ne refais pas son raisonnement : je contrôle ses lignes.
-   Chaque matin, ton livre doit retomber sur le solde de ta banque, à des paiements par carte de moins de six jours près (fériés en plus) ;
+   Chaque matin, ton livre doit retomber sur le solde de ta banque, à des paiements par carte de sept jours au plus près (fériés en plus), et
+   à un ou deux qui traînent depuis plus longtemps, douze jours au plus ;
    et chaque ligne reconnue doit ressembler à ce que tu devais vraiment payer, ou à ta paye. */
   function matins(L, soldes) {
     L.matins = [];
@@ -520,18 +521,26 @@
         livre = vraies.reduce((t, x) => (vuLe(x) <= i ? t + x.c : t), depart),
         ouverts = vraies
           .filter((x) => !x.o.lue && !x.o.vue && !x.o.clos && vuLe(x) <= i)
-          .map((x) => ({c: x.c, q: manqueAu(C, x.o, i, s.nuit, 5)}))
+          .map((x) => ({c: x.c, q: manqueAu(C, x.o, i, s.nuit, 12), vieux: vuLe(x) < C.recul(i, 7)}))
           .filter((x) => x.q);
       // ce qui manque à coup sûr, plus la somme qui tombe le plus près. Si rien ne tombe juste, je ne tiens plus rien pour sûr
       const essai = (sur) => {
         const libres = ouverts.filter((x) => !sur || x.q === 1),
           fixe = ouverts.reduce((t, x) => t + (libres.includes(x) ? 0 : x.c), 0),
           but = livre - dit - fixe,
-          S = sommesJusque(
-            libres.map((x) => x.c),
-            but
-          );
-        return fixe + Array.from(S).reduce((a, v) => (Math.abs(but - v) < Math.abs(but - a) ? v : a), 0);
+          S = Array.from(
+            sommesJusque(
+              libres.filter((x) => !x.vieux).map((x) => x.c),
+              but
+            )
+          ),
+          // ceux de plus d'une semaine sont très rares : aucun, un, ou deux à la fois, jamais plus
+          V = libres.filter((x) => x.vieux).map((x) => x.c),
+          traine = [0].concat(V, ...V.map((c, k) => V.slice(k + 1).map((d) => c + d)));
+        let mieux = 0;
+        for (let k = 0; k < traine.length && mieux !== but; k++)
+          mieux = S.reduce((a, v) => (Math.abs(but - v - traine[k]) < Math.abs(but - a) ? v + traine[k] : a), mieux);
+        return fixe + mieux;
       };
       let route = essai(true);
       const autre = livre - route === dit ? route : essai(false);
@@ -612,16 +621,16 @@
         // lue en direct, ta banque répond elle-même : passé, en attente, ou pas encore montré
         etat = vraies.map((t) => ({
           c: t.c,
-          q: lue && t.etat ? (t.etat === 'attend' ? 2 : 0) : manqueAu(L.C, t, sd, s.nuit, lue ? 5 : 4)
+          q: lue && t.etat ? (t.etat === 'attend' ? 2 : 0) : manqueAu(L.C, t, sd, s.nuit, lue ? 12 : 4)
         })),
         reste = manque - somme(etat.filter((x) => x.q === 2));
       L.explique = sommesJusque(
         etat.filter((x) => x.q === 1).map((x) => x.c),
         reste
       ).has(reste);
-      // un paiement par carte peut traîner cinq jours, fériés en plus : l'autre moteur dit lesquels, je refais l'addition
+      // un paiement par carte peut traîner douze jours, fériés en plus : l'autre moteur dit lesquels, je refais l'addition
       if (!L.explique && L.lues) {
-        const X = vraies.filter((t) => t.banque > jour || (L.lues.attente.includes(t.id) && manqueAu(L.C, t, sd, s.nuit, 5)));
+        const X = vraies.filter((t) => t.banque > jour || (L.lues.attente.includes(t.id) && manqueAu(L.C, t, sd, s.nuit, 12)));
         L.explique = somme(X) === manque;
       }
     }

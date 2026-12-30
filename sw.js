@@ -2,7 +2,7 @@
    Une nouvelle version s'installe en entier derrière (tous les fichiers ou aucun), puis remplace l'ancienne d'un coup : jamais deux versions mélangées.
    Seuls les fichiers qui ont changé sont téléchargés, et chacun est vérifié par son empreinte avant d'être gardé.
    Tes chiffres ne passent pas par ici : la page les lit elle-même dans ton dépôt privé. */
-const V = 56,
+const V = 57,
   C = 'budget-v' + V,
   LOIN = 52; // avant celle-ci, la page n'avait ni ce dessin ni cette fluidité
 // chaque fichier et le début de son SHA-256, écrits par tools/empreintes.py avant chaque mise en ligne
@@ -11,7 +11,7 @@ const BASE = {
   'classique.html': '7b2b9336a30f',
   'classique.css': 'c563e181b168',
   'qr.js': 'b12c262c0a68',
-  'app.js': 'fde1f6c33c4d',
+  'app.js': '85f12e4e0757',
   'plus.js': '21e4375c2e7b',
   'plus4.js': 'eb73d12a4b4f',
   'plus5.js': '7047e12c761a',
@@ -110,7 +110,7 @@ const BASE = {
   'neo/etat.js': '0461c2871548',
   'neo/autrement.js': 'e8e206a0717b',
   'neo/familier.js': 'afedfd0bf041',
-  'neo/complements.js': 'dbc0e003e2f3',
+  'neo/complements.js': 'e99da5f97d9f',
   'neo/chantier.js': '9ce353a38aed',
   'neo/parler.js': '53a4a1c0881b',
   'neo/notes.js': 'b08ceb64b606',
@@ -138,7 +138,7 @@ const BASE = {
   'icon-192.png': '8b1b1f2262c7',
   'icon-512.png': '54fa9b011cb2',
   'manifest.webmanifest': '8b06ddb3d636',
-  'moteur/juge.js': '983fe869f551',
+  'moteur/juge.js': 'e0fe716d584f',
   'moteur/valise.js': '10713e1d932e',
   'moteur/autrefois.js': '386539fd6b43',
   'moteur/son.js': '70808c7ae0bc',

@@ -193,7 +193,7 @@
   // ta banque lue en direct : son solde du moment, et la liste de tout ce qu'elle a passé
   const enDirect = (s) => s.id === 'banque-direct';
   // quand une opération peut-elle manquer au solde ? « fin » : le dernier matin. Une somme reçue, un virement instantané ou un débit que ton
-  // relevé date : seulement le jour même. Un paiement par carte : cinq jours, fériés en plus. « des » : le premier jour où elle peut être
+  // relevé date : seulement le jour même. Un paiement par carte : douze jours, fériés en plus. « des » : le premier jour où elle peut être
   // débitée, quand j'en suis sûr. Un achat annoncé par une alerte ne l'est jamais le jour même, il attend le premier jour ouvré
   const VIREMENT = /^\s*(vir|wero|retrait|prlv|prel|cheque|frais|cotis)/; // tout ce qui n'est pas un paiement par carte
   function passage(t) {
@@ -203,7 +203,7 @@
       date = t.source === 'relevé' && d > fait,
       virement = VIREMENT.test(quoi);
     if (n(t.montant) > 0 || date || /\b(wero|vir inst)\b/.test(quoi)) return {d, des: d, fin: d};
-    return {d, des: t.source === 'alerte' && d === fait && !virement ? ouvreDes(addDays(d, 1)) : d, fin: delaiCarte(d, 5)};
+    return {d, des: t.source === 'alerte' && d === fait && !virement ? ouvreDes(addDays(d, 1)) : d, fin: delaiCarte(d, 12)};
   }
   // une paye versée à partir du 25 est celle du mois suivant ; avant les fêtes, dès le 15 décembre
   const moisPaye = (iso) => (dayOf(iso) >= (iso.slice(5, 7) === '12' ? 15 : 25) ? nextM(iso.slice(0, 7)) : iso.slice(0, 7));
@@ -1335,7 +1335,9 @@
         return Math.max(trou, suite[i].j - p) > 5;
       },
       PASSE = [0.45, 0.35, 0.2, 0.1], // passé le 1er, le 2e, le 3e jour ouvré
-      RESTE = [1, 1.3, 1.7, 2.2], // pas passé ce jour-là, alors qu'il pouvait
+      // pas passé ce jour-là, alors qu'il pouvait : c'est de plus en plus étonnant. Mais celui qui a déjà quatre jours ouvrés de retard peut
+      // bien en prendre un de plus
+      RESTE = [1, 1.3, 1.7, 3, 0.5],
       cran = (T, n) => T[Math.min(n, T.length) - 1];
     // un paiement en route ce matin : ce que coûte « pas encore passé », et ce que coûte « passé »
     const attendre = (q, i) => {
@@ -1350,7 +1352,7 @@
       if (!n) return {reste: 0, passe: 5}; // aucun jour ouvré n'a encore pu le débiter
       let reste = 0;
       for (let a = Math.max(0, avant) + 1; a <= n; a++) reste += cran(RESTE, a);
-      return {reste, passe: cran(PASSE, avant + 1)};
+      return {reste, passe: cran(PASSE, avant + 1), vieux: n > 3 ? reste : 0};
     };
     // la chance qu'une somme attendue passe un jour ouvré donné : n = 1 à sa date, 2 le jour ouvré d'après, 0 la veille
     const chance = (k, n) => {
@@ -1418,12 +1420,13 @@
       return {passe: pas < 1 ? -Math.log(1 - pas) : Infinity, absente: -Math.log(pas)};
     };
     // une somme que rien n'annonçait : un virement ou un retrait est presque toujours rond, un achat rendu revient au centime près. Une somme
-    // quelconque, elle, avait dix mille façons d'être une autre
+    // quelconque, elle, avait dix mille façons d'être une autre. Une boutique en ligne rend bien plus souvent qu'un magasin (web)
     const RENDUS = new Map();
     M.ops.forEach((o) => {
       const v = -cts(o.montant),
         j = jourN(o.date);
-      if (v > 0 && !o.reconnue && j >= j0 - 40 && !VIREMENT.test(plat(o.libelle))) RENDUS.set(v, (RENDUS.get(v) || []).concat({j, o}));
+      if (v > 0 && !o.reconnue && j >= j0 - 40 && !VIREMENT.test(plat(o.libelle)))
+        RENDUS.set(v, (RENDUS.get(v) || []).concat({j, o, web: !!(window.MARCHANDS && window.MARCHANDS.lire(o.libelle).enLigne)}));
     });
     // « ce n'est pas ça » : la somme est bien passée, seul son nom était faux
     const REFUSEES = new Set(
@@ -1444,7 +1447,8 @@
           c = Math.min(c, (a % 1000 === 0 ? 6.8 : a % 500 === 0 ? 7.8 : 9) + (a > 1000 ? 0.5 * Math.log(a / 1000) : 0));
         if (REFUSEES.has(v)) c = Math.min(c, 5);
         if (v > 0) c = fois[v] >= 3 ? Math.min(c, 7.2) : c;
-        else if (RENDUS.has(a)) RENDUS.get(a).forEach((x) => x.j < suite[i].j && (c = Math.min(c, suite[i].j - x.j <= 6 ? 7.6 : 8.8)));
+        else if (RENDUS.has(a))
+          RENDUS.get(a).forEach((x) => x.j < suite[i].j && (c = Math.min(c, (suite[i].j - x.j <= 6 ? 7.6 : 8.8) - (x.web ? 1.6 : 0))));
         return c - JOURS[i];
       };
     // toutes les façons de choisir ceux qui sont encore en route, avec ce que chacune coûte ; pour une somme donnée, les moins étonnantes
@@ -1472,9 +1476,10 @@
         k = n <= 12 ? n : n >> 1,
         A = moitie(L.slice(0, k), 0),
         B = n > k ? moitie(L.slice(k), k) : null;
-      // rien du tout n'est passé ce matin-là : c'est ta banque qui n'a rien traité, pas dix hasards à la fois
+      // rien du tout n'est passé ce matin-là : c'est ta banque qui n'a rien traité, pas dix hasards à la fois. Ça ne vaut pas pour un
+      // paiement qui attend déjà depuis plus de trois jours ouvrés : chacun garde alors tout son étonnement
       const tous = 2 ** n - 1,
-        rien = Math.min(4.2, socle + sum(w, (x) => x)),
+        rien = Math.min(4.2 + sum(P, (p) => p.vieux || 0), socle + sum(w, (x) => x)),
         prix = (m, c) => (m === tous && n > 1 ? rien : c);
       let L1 = null,
         L2 = null;
@@ -1571,9 +1576,9 @@
           datePaye = p && s.j >= p.tot && s.j <= p.tard + 1 ? 0.5 : 2.5,
           apres = new Map(),
           tables = new Map();
-        // ce qui a pu passer ce matin, toutes les façons de le choisir, la moins étonnante d'abord
-        const D = G.map((g, b) => ({b, d: g.passe - g.absente, k: K[b]}))
-            .filter((x) => x.d < 6 && !x.k.flou)
+        // ce qui a pu passer ce matin, toutes les façons de le choisir, la moins étonnante d'abord. Un prix qui bouge peut aussi être resté le même
+        const D = G.map((g, b) => ({b, d: g.passe - g.absente + (K[b].flou ? 0.9 : 0), k: K[b]}))
+            .filter((x) => x.d < 6)
             .sort((a, b) => a.d - b.d)
             .slice(0, 7),
           SAUTS = [];
@@ -1691,7 +1696,7 @@
                 const large = y.k.c * y.k.flou,
                   loin = Math.abs(m - y.k.c) / large;
                 if (vus & (1 << y.b) || loin > 1) continue;
-                const c = y.d + Math.log(large) - 1 + 3 * loin;
+                const c = y.d + Math.log(large) + 0.2 + 2 * loin;
                 if (c < cout) {
                   cout = c;
                   neuf = 0;
@@ -1726,7 +1731,7 @@
                   m,
                   y,
                   x.vus | f.vus | (1 << y.b),
-                  base + f.d + e.c + y.d + Math.log(large) - 1 + 3 * loin,
+                  base + f.d + e.c + y.d + Math.log(large) + 0.2 + 2 * loin,
                   x.neuf
                 );
               }
@@ -1963,8 +1968,19 @@
         payer(E);
         v = E.souple ? 0 : E.r || 0;
       }
-      // le prix exact d'un achat récent, au centime : la boutique te l'a sans doute rendu
-      const rendu = v < 0 && v % 500 ? (RENDUS.get(-v) || []).filter((x) => x.j < s.j).pop() : null;
+      // le prix exact d'un achat récent, au centime : la boutique te l'a sans doute rendu. S'il n'était pas encore débité au solde d'avant, il
+      // ne l'est peut-être toujours pas : je dis les deux
+      const doute =
+          v < 0
+            ? connues.find(
+                (q) =>
+                  q.carte &&
+                  q.c === v &&
+                  q.j < s.j &&
+                  (i ? q.j >= suite[i - 1].j || pas[i - 1].pend.includes(q) : q.d >= delaiCarte(depuis, -4))
+              )
+            : null,
+        rendu = !doute && v < 0 && v % 500 ? (RENDUS.get(-v) || []).filter((x) => x.j < s.j).pop() : null;
       if (v)
         ecrire(
           {
@@ -1982,8 +1998,14 @@
               eur(Math.abs(v) / 100) +
               " de plus que ce que je connais. Ta banque n'a pas encore dit pourquoi." +
               (rendu
-                ? " C'est le prix exact de ton achat du " + fj(rendu.o.date) + ' (' + clair(rendu.o) + ') : sans doute un remboursement.'
-                : '')
+                ? " C'est le prix exact de ton achat du " + fj(rendu.o.date) + ', ' + clair(rendu.o) + ' : sans doute un remboursement.'
+                : doute
+                  ? " C'est aussi le prix exact de ton achat du " +
+                    fj(doute.d) +
+                    ', ' +
+                    clair(doute.t) +
+                    " : peut-être un remboursement, ou un paiement qu'elle n'a pas encore débité."
+                  : '')
           },
           veille,
           -v
