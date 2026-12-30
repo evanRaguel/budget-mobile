@@ -1186,7 +1186,7 @@
     ],
     // --- tes autres comptes : ce que tu m'en as dit
     [
-      /^(?:(?:j ai|il y a|il me reste) (?:combien|quoi)|combien (?:j ai|il y a|il me reste)|c est quoi le solde) (?:d argent |de sous )?(?:sur|dans|de) (?:mes|les) autres comptes(?: .{2,20})?$/,
+      /^(?:(?:j ai|il y a|il me reste) (?:combien|quoi)|combien (?:j ai|il y a|il me reste)|c est quoi le solde) (?:d argent |de sous )?(?:sur|dans|de) (?:(?:mes|les) autres comptes|mon (?:autre|deuxieme|second) compte|(?:mon autre|ma (?:deuxieme|seconde)) banque)(?: .{2,20})?$/,
       () => "j'ai combien sur mon livret ?"
     ],
     [

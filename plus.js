@@ -449,7 +449,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
           (s.extra ? ', revenus en plus (' + B.eur(s.extra) + ')' : '') +
           '.' +
           (M.aideFinie ? " Tu ne reçois plus d'aide depuis ton salaire." : '') +
-          "</p><p class=\"note\">Pas compté : les remboursements d'achats (ils sont retirés de la dépense concernée), l'argent ramené de ton épargne (ce n'est pas un revenu)" +
+          "</p><p class=\"note\">Pas compté : les remboursements d'achats (ils sont retirés de la dépense concernée), l'argent venu de tes autres comptes (ce n'est pas un revenu)" +
           (s.prets ? ' et le prêt reçu ce mois-ci (' + B.eur(s.prets) + ' : tu le rends, il est dans tes dettes)' : '') +
           '.</p>'
       };
@@ -480,15 +480,18 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     },
     k3(M) {
       const s = M.stat[M.cur];
+      const de = B.autresComptes(s.ops).ditVenu;
       return {
-        t: 'Pris sur ton épargne',
+        t: 'Venu de tes autres comptes',
         h:
-          '<p>Virements de ton épargne vers ton compte ce mois-ci : ' +
+          '<p>Virements de tes autres comptes vers celui-ci ce mois-ci : ' +
           B.eur(s.epargneIn) +
-          '.</p>' +
+          (de ? ' (' + de + ')' : '') +
+          '.</p><p class="note">Je ne le compte pas comme un revenu : il était déjà sur un de tes comptes.' +
           (/vid/i.test(String(M.profil.epargne || ''))
-            ? '<p class="note">Ton épargne est vide : à partir de maintenant ce chiffre devrait rester à zéro.</p>'
-            : '')
+            ? " Tu m'as dit que ces comptes sont vides : à partir de maintenant ce chiffre devrait rester à zéro."
+            : '') +
+          '</p>'
       };
     },
     tenable(M) {
@@ -3475,7 +3478,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         B.eur0(dep) +
         (B.sum(ms, (m) => M.stat[m].dettes) > 0.004 ? ' dépensés, remboursements à part, pour ' : ' dépensés pour ') +
         B.eur0(rev) +
-        ' reçus. La différence venait de ton épargne' +
+        ' reçus. La différence venait de tes autres comptes' +
         (B.sum(ms, (m) => M.stat[m].prets) > 0.004 ? " et d'un prêt" : '') +
         '.' +
         (payes.dit ? ' ' + payes.dit : '') +

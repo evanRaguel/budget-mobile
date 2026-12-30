@@ -271,11 +271,15 @@ const r2 = (x) => Math.round(x * 100) / 100;
       en_trop: R.enTrop.map((o) => ({id: o.id || null, date: o.date, libelle: o.libelle, montant: o.montant, categorie: o.cat, de: o.src === 'h' ? 'historique' : 'transactions'}))}
       : {erreur: 'aucune ligne lue dans ce fichier', separateur: L.sep, colonnes: L.colonnes, lignes_ignorees: L.ignorees};
   }
+  const PERIMETRE = "Ces chiffres sont ceux du seul compte que la page suit. Un autre compte existe dans une autre banque : ce qui y est payé ou reçu n'est pas compté ici. Le dire une fois dans le bilan.";
+  // l'argent venu de ses autres comptes n'est pas toujours de l'épargne : ce qui revient d'un livret est dit à part, le reste est dit tel quel
+  const autres = (a, venu, parti) => ({venu_de_ses_autres_comptes: venu, dont_repris_sur_son_livret: a ? a.deLivret : undefined, parti_vers_ses_autres_comptes: parti, dont_mis_sur_son_livret: a ? a.versLivret : undefined,
+    note_autres_comptes: venu || parti ? "Ni un revenu ni une dépense : cet argent passe de l'un de ses comptes à un autre. Seul ce qui revient du livret est de l'épargne reprise. Le reste vient d'un compte que la page ne voit pas : elle ne sait pas d'où venait cet argent, et il faut le dire ainsi." : undefined});
   if (annee && P4) {
     const Y = P4.anneeChiffres(M, annee), pr = (x) => x ? {mois: x.m, depense: r2(x.dep)} : null;
     const C = P4.compteAnnee ? P4.compteAnnee(Y) : null; // solde du 1er janvier + entrées - sorties = solde de fin : l'écart doit être nul
     out.annee = {annee: Y.y, mois_comptes: Y.nbMois, salaire: Y.salaire, salaire_compte_a_son_mois: Y.salaireDu, note_salaire: Y.noteSalaire || undefined, aides_recues: Y.aides, revenus_en_plus: Y.extra, prets_recus: Y.prets, depense_du_quotidien: Y.dep,
-      depense_annee_d_avant: Y.depP, mois_annee_d_avant: Y.nbMoisP, projets: Y.projets, dettes_remboursees: Y.dettes, pris_sur_l_epargne: Y.epIn, mis_sur_l_epargne: Y.epOut,
+      depense_annee_d_avant: Y.depP, mois_annee_d_avant: Y.nbMoisP, projets: Y.projets, dettes_remboursees: Y.dettes, ...autres(Y.comptes, Y.epIn, Y.epOut), note_perimetre: Y.ailleurs ? PERIMETRE : undefined,
       frais_bancaires: Y.frais, solde_debut: Y.debutSolde, solde_fin: Y.finSolde, compte_juste: C ? Math.abs(C.ecart) < 0.005 : null, ecart: C ? C.ecart : null,
       operations_de_depense: Y.nbOps, jours_sans_depense: Y.joursSans, jours: Y.nbJours,
       pire_mois: pr(Y.pire), meilleur_mois: pr(Y.mieux), plus_grosse_depense: Y.grosse ? {date: Y.grosse.date, libelle: Y.grosse.libelle, montant: Y.grosse.montant} : null,
@@ -313,7 +317,7 @@ const r2 = (x) => Math.round(x * 100) / 100;
       }
       const P = B.payesPour ? B.payesPour(M, [moisB]) : {hors: [], avance: []}, paye = (x) => ({date: x.o.date, montant: x.o.montant, paye_du_mois: x.mois});
       out.mois = {mois: moisB, salaire: r2(S.salaire), salaire_compte_a_son_mois: P.tot, payes_d_un_autre_mois_arrivees_ce_mois: P.hors.length ? P.hors.map(paye) : undefined, paye_de_ce_mois_arrivee_avant: P.avance.length ? P.avance.map(paye) : undefined, aides: r2(S.aides), revenus_en_plus: r2(S.extra), prets_recus: r2(S.prets || 0), depense_du_quotidien: r2(S.dep), projets: r2(S.projets), dettes_remboursees: r2(S.dettes),
-        pris_sur_l_epargne: r2(S.epargneIn), mis_sur_l_epargne: r2(S.epargneOut), operations: S.nb, solde_fin_de_mois: M.finMois[moisB] == null ? null : M.finMois[moisB],
+        ...autres(B.autresComptes ? B.autresComptes(S.ops) : null, r2(S.epargneIn), r2(S.epargneOut)), note_perimetre: B.autreBanque && B.autreBanque(M) ? PERIMETRE : undefined, operations: S.nb, solde_fin_de_mois: M.finMois[moisB] == null ? null : M.finMois[moisB],
         depense_meme_mois_an_dernier: SP ? r2(SP.dep) : null, depense_moyenne_12_mois: avant.length ? r2(B.sum(avant, (x) => x.dep) / avant.length) : null, postes, audit_fin_de_mois: audit};
     }
   }

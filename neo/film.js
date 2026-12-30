@@ -48,7 +48,7 @@
       paye: 'par ta paye',
       aide: 'par ' + b.PERSO.proche,
       caf: 'par la CAF',
-      comptes: 'avec ton épargne',
+      comptes: 'par tes autres comptes',
       proches: 'par tes proches',
       plus: 'par tes petits revenus',
       cheque: 'par tes chèques',

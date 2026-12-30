@@ -21,8 +21,8 @@
     projet: 'Projet',
     dette: 'Dette rendue',
     pret: 'Prêt reçu',
-    epargne_in: "Pris sur l'épargne",
-    epargne_out: 'Mis de côté',
+    epargne_in: 'Venu de tes autres comptes',
+    epargne_out: 'Parti vers tes autres comptes',
     interne: 'Entre tes comptes'
   };
   const ENTRE = new Set(['revenu', 'pret', 'epargne_in']);
@@ -101,8 +101,8 @@
       projet: -nat('Projet'),
       dette: -nat('Dette rendue'),
       pret: nat('Prêt reçu'),
-      pris: nat("Pris sur l'épargne"),
-      mis: -nat('Mis de côté')
+      pris: nat('Venu de tes autres comptes'),
+      mis: -nat('Parti vers tes autres comptes')
     };
     // poste par poste, mois par mois ; un poste est « entré » si rien n'en sort jamais
     const P = new Map();
@@ -837,8 +837,8 @@
       ['Projets', '-' + nat('Projet'), t.projet],
       ['Dettes rendues', '-' + nat('Dette rendue'), t.dette],
       ['Prêts reçus', nat('Prêt reçu'), t.pret],
-      ["Pris sur l'épargne", nat("Pris sur l'épargne"), t.pris],
-      ['Mis de côté', '-' + nat('Mis de côté'), t.mis]
+      ['Venu de tes autres comptes', nat('Venu de tes autres comptes'), t.pris],
+      ['Parti vers tes autres comptes', '-' + nat('Parti vers tes autres comptes'), t.mis]
     ].forEach(([n, f, v]) => {
       if (v) L.push([T(n), Fo(f, v)]);
     });
@@ -916,7 +916,7 @@
   }
   // la balance du deuxième moteur : chaque compte, ce qui y entre, ce qui en sort. Seulement si toute la vie du compte est là
   function pageLivre(L) {
-    const G = {B: 'Banque', E: 'Épargne', P: 'Prêts et dettes', J: 'Projets', D: 'Dépenses', G: 'Revenus', O: 'Ouverture'},
+    const G = {B: 'Banque', E: 'Autres comptes', P: 'Prêts et dettes', J: 'Projets', D: 'Dépenses', G: 'Revenus', O: 'Ouverture'},
       C = L.balance()
         .comptes.filter((y) => y.d || y.k)
         .sort((p, q) => 'OBGPEJD'.indexOf(p.genre) - 'OBGPEJD'.indexOf(q.genre) || Math.abs(q.d - q.k) - Math.abs(p.d - p.k)),

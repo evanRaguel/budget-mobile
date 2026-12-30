@@ -40,6 +40,8 @@
     'ppv': [0.3, 5],
     'mobili-jeune': [0.5, 60]
   };
+  // le nom d'une piste au milieu d'une phrase : « avec ta mutuelle », pas « avec Ta mutuelle »
+  const auMilieu = (nom) => String(nom || '').replace(/^(?:T(?:a|on|es) |L(?:a |e |es |'))/, (a) => a.toLowerCase());
   const norm = (s) =>
     String(s || '')
       .toLowerCase()
@@ -1148,6 +1150,7 @@
     MARGE,
     SEJOUR,
     URGENT,
-    norm
+    norm,
+    auMilieu
   };
 })();

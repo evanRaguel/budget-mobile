@@ -69,6 +69,7 @@
     'frais-bancaires': 'frais d incident|remboursement de mes frais|recuperer mes frais|frais bancaires|commissions d intervention',
     'livret-jeune': 'livret jeune',
     'vieux-comptes': 'vieux comptes|vieux compte|comptes oublies|comptes inactifs|ciclade',
+    'autre-banque': 'autre banque|deuxieme banque|seconde banque|deuxieme compte|second compte',
     'remboursements-secu':
       'la secu|securite sociale|assurance maladie|ameli|remboursements sante|remboursement sante|remboursements de sante|remboursement de sante|remboursements medicaux',
     'mutuelle-travail': 'carte de mutuelle|carte mutuelle|mutuelle du travail|mutuelle de mon travail|mutuelle de l entreprise',
@@ -96,8 +97,9 @@
       .liste(M())
       .forEach((p) => {
         const nom = PT().norm(p.nom),
+          seul = nom.replace(/^(?:ta|ton|tes|la|les?|l) /, ''), // « Ta mutuelle » : tu dis « ma mutuelle »
           W = dits(p.id)
-            .concat(nom, 'prime ' + nom, 'offre ' + nom, PT().norm(p.id))
+            .concat(nom, seul, 'prime ' + nom, 'offre ' + nom, PT().norm(p.id))
             .filter((w) => w.length > 2);
         W.forEach((w) => {
           if (s.includes(' ' + w + ' ') && (!r || w.length > r.w.length)) r = {p, w};
@@ -308,6 +310,9 @@
       T(/\b(?:a venir|prochaine?s?|prevue?s?|vont tomber|va tomber|trop|beaucoup|normal\w*|reste|enveloppe)\b/)
     )
       r = null; // les frais qui arrivent ou qu'on juge, pas ceux à se faire rembourser
+    // « j'ai combien sur mon deuxième compte ? » : ce qu'il y a dessus, pas ce que la piste peut rapporter
+    if (r && r.p.id === 'autre-banque' && T(/\b(?:solde|(?:combien|quoi|reste|argent) (?:sur|dans|a))\b/))
+      return C.comprendre("j'ai combien sur mes autres comptes ?", null, {});
     // « combien coûte tel forfait ? » : le prix de l'offre, tant que tu ne l'as encore jamais payée
     if (
       r &&
@@ -799,7 +804,13 @@
       touche = p.vu || p.dit;
     const dit =
         st === 'touchee'
-          ? '<b>' + P(touche.v) + '</b> ' + (p.vu ? 'déjà arrivés sur ton compte' : "déjà touchés, d'après toi") + ' avec ' + e(p.nom) + '.'
+          ? '<b>' +
+            P(touche.v) +
+            '</b> ' +
+            (p.vu ? 'déjà arrivés sur ton compte' : "déjà touchés, d'après toi") +
+            ' avec ' +
+            e(PT().auMilieu(p.nom)) +
+            '.'
           : st === 'ecartee'
             ? e(p.nom) + (p.ferme ? ' : ' + TX(bas(NEO.piste.ditConditions(p))) : " : tu l'as écartée.")
             : st === 'coulee'
@@ -809,7 +820,7 @@
                 : '<b>' +
                   P0(p.gain) +
                   "</b> d'ici un an avec " +
-                  e(p.nom) +
+                  e(PT().auMilieu(p.nom)) +
                   (c.angle === 'sur' ? '' : ', ' + TR.chances(p.cert)) +
                   (c.angle === 'temps' ? '' : ', en ' + min(p.E.minutes)) +
                   '.',

@@ -669,7 +669,7 @@
     paye: 'ta paye',
     proches: 'tes proches',
     caf: 'la CAF',
-    comptes: 'ton épargne',
+    comptes: 'tes autres comptes',
     plus: 'tes petits revenus',
     cheque: 'tes chèques',
     rendu: 'des remboursements',
@@ -760,15 +760,16 @@
     const a = A.L[0],
       c = A.L[1];
     if (D && D.L.length && D.L[0].s !== a.s) {
-      const d = D.L[0];
+      const d = D.L[0],
+        plus = (x) => /^(?:tes|des) /.test(x.nom); // « tes autres comptes », « tes proches » : plusieurs
       return {
         cle: 'payeurs',
         gros: pc(d.part),
-        titre: "de tes paiements, c'est " + d.nom + ' qui les porte',
+        titre: 'de tes paiements, ' + (plus(d) ? 'ce sont ' : "c'est ") + d.nom + (plus(d) ? ' qui les portent' : ' qui les porte'),
         texte:
           'Depuis ta première paye du contrat. Avant, ' +
           a.nom +
-          ' en portait ' +
+          (plus(a) ? ' en portaient ' : ' en portait ') +
           pc(a.part) +
           ', et ' +
           d.nom +

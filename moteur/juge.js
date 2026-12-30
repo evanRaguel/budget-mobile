@@ -289,7 +289,7 @@
   }
 
   /* ---------- 4. dans quel compte va l'argent ----------
-   La première lettre dit le genre : B banque, E épargne, P prêts et dettes, J projets, D dépenses, G ce que tu gagnes. */
+   La première lettre dit le genre : B banque, E tes autres comptes, P prêts et dettes, J projets, D dépenses, G ce que tu gagnes. */
   function planComptable(R, enveloppes) {
     const groupe = new Map();
     R.groupes.forEach((g) =>
@@ -1360,7 +1360,7 @@
         b = (L.mois[m] || {postes: {}}).postes;
       new Set(Object.keys(a).concat(Object.keys(b))).forEach((c) => mettre(f, a[c] || 0, b[c] || 0, [m, c]));
     });
-    f = famille('mois', 'Les totaux du mois', 'entré, sorti, projets, dettes, épargne', 'mauve');
+    f = famille('mois', 'Les totaux du mois', 'entré, sorti, projets, dettes, autres comptes', 'mauve');
     M.months.forEach((nom) => {
       const m = C.rang.get(nom),
         a = M.stat[nom],
@@ -1472,8 +1472,8 @@
     extra: 'Revenus en plus',
     aides: 'Aides reçues',
     prets: 'Prêts reçus',
-    epargneIn: "Venu de l'épargne",
-    epargneOut: 'Mis de côté',
+    epargneIn: 'Venu de tes autres comptes',
+    epargneOut: 'Parti vers tes autres comptes',
     dep: 'Dépensé',
     projets: 'Projets',
     dettes: 'Dettes rendues',

@@ -980,9 +980,9 @@
         niveau: 'info',
         titre: P(paye) + " de santé en un an, rien n'est revenu",
         phrase:
-          "Aucun virement de la Sécu ni d'une mutuelle sur ton compte" +
+          "Aucun virement de la Sécu ni d'une mutuelle sur ce compte" +
           (der ? ' depuis le ' + c.b.fj(der.date) + ' ' + der.date.slice(0, 4) : ' depuis ' + c.b.fml(c.M.months[0])) +
-          '. Une partie peut te revenir : ' +
+          (c.b.autreBanque(c.M) ? '. Il a pu en arriver sur ton autre banque, que je ne vois pas : ' : '. Une partie peut te revenir : ') +
           (ouvertes.length === 1 && ouvertes[0].id === 'mutuelle-travail'
             ? 'demande ta carte de mutuelle.'
             : 'regarde où la Sécu verse' + (ouvertes.length > 1 ? ', et demande ta carte de mutuelle.' : '.')),
@@ -1641,7 +1641,7 @@
         ops = [].concat(...L.map((x) => (x.p.vu.ops || []).map((o) => c.X.L.find((y) => y.o === o)).filter(Boolean)));
       return {
         niveau: 'bien',
-        titre: P(v) + ' arrivés avec ' + L.map((x) => e(x.p.nom)).join(' et '),
+        titre: P(v) + ' arrivés avec ' + L.map((x) => e(window.PISTES.auMilieu(x.p.nom))).join(' et '),
         phrase: "Je l'ai vu sur ton compte. En tout, tes pistes t'ont rapporté " + P(k.total) + '.',
         eur: Math.min(v, 60),
         j: 3,

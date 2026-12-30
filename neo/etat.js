@@ -3337,8 +3337,10 @@
         A && A.avance ? 'Avec ' + P0(A.avance) + " d'avance sur ton compte, tu n'en aurais payé aucun." : '',
         cot ? 'La cotisation du compte, ' + P(cot.montant) + ' par mois, est normale : elle paye ta carte et ton compte.' : '',
         F.totEvit > 0 ? 'Ils se réclament : la banque peut te les rendre, sans y être obligée.' : '',
+        b.autreBanque(m) ? "Je ne compte que cette banque-ci : ce que ton autre banque t'a pris, je ne le vois pas." : '',
         tot > 0 ? 'Depuis ' + b.fml(m.months[0]) + ', tout compris : ' + P(tot) + '.' : ''
       ],
+      act: b.autreBanque(m) ? NEO.versPiste('autre-banque', 'Et ceux de ton autre banque ?') : undefined,
       ops: X.filter((x) => x.date >= b.addDays(m.connuLe, -365)),
       suites: [
         F.totEvit > 0 ? ['Me les faire rembourser', C.comprendre('faire rembourser mes frais bancaires', null, {})] : null,
@@ -3348,16 +3350,19 @@
       n: X.length
     };
   };
-  // « combien j'ai versé sur mon livret ? » : ce qui est parti d'ici vers tes autres comptes, ou ce qui en est revenu
+  // « combien j'ai versé sur mon livret ? » : ce qui est parti d'ici vers tes autres comptes, ou ce qui en est venu
   function verse(c) {
     const b = B(),
       m = M(),
       p = c.per[0] || null,
       sens = c.mis > 0 ? -1 : 1,
-      tout = NEO.base(m).L.filter((x) => (x.k === 'epargne_in' || x.k === 'epargne_out') && (!p || (x.date >= p.a && x.date <= p.b))),
-      dits = c.livret ? tout.filter((x) => x.v * sens > 0 && / livret /.test(x.txt)) : [],
-      L = dits.length ? dits : tout.filter((x) => x.v * sens > 0),
+      tous = NEO.base(m).L.filter((x) => (x.k === 'epargne_in' || x.k === 'epargne_out') && (!p || (x.date >= p.a && x.date <= p.b))),
+      dits = c.livret ? tous.filter((x) => x.o.cote === 'livret') : [],
+      tout = dits.length ? dits : tous,
+      L = tout.filter((x) => x.v * sens > 0),
       R0 = tout.filter((x) => x.v * sens < 0),
+      A = b.autresComptes(L.map((x) => x.o)),
+      lesquels = sens < 0 ? A.ditParti : A.ditVenu,
       tot = b.sum(L, (x) => Math.abs(x.v)),
       inv = b.sum(R0, (x) => Math.abs(x.v)),
       d = L[L.length - 1],
@@ -3370,20 +3375,17 @@
         ? '<b>' +
           P(tot) +
           '</b> ' +
-          (sens < 0 ? 'versés ' : 'repris ') +
+          (sens < 0 ? 'versés ' : dits.length ? 'repris ' : 'venus ') +
           ou +
           quand +
           (L.length > 1
             ? ', en ' + b.plural(L.length, 'fois', 'fois') + '. La dernière fois : ' + P(Math.abs(d.v)) + ', ' + leJour(d.date) + '.'
             : ', en une fois, ' + leJour(d.date) + '.')
-        : '<b>Rien</b> ' + (sens < 0 ? 'versé ' : 'repris ') + ou + quand + '.',
+        : '<b>Rien</b> ' + (sens < 0 ? 'versé ' : dits.length ? 'repris ' : 'venu ') + ou + quand + '.',
       notes: [
+        !dits.length && /,/.test(lesquels) ? 'En détail : ' + lesquels + '.' : '',
         inv
-          ? "Dans l'autre sens, " +
-            P(inv) +
-            (sens < 0 ? ' en sont revenus' : ' y sont partis') +
-            (dits.length ? ', tous comptes compris' : '') +
-            '.'
+          ? "Dans l'autre sens, " + P(inv) + (sens < 0 ? (dits.length ? ' en sont revenus' : ' en sont venus') : ' y sont partis') + '.'
           : '',
         dit ? "Aujourd'hui, d'après ce que tu m'as dit : « " + e(dit) + ' ».' : ''
       ].filter(Boolean),
@@ -3391,8 +3393,8 @@
       opsVu: 5,
       suites: [
         sens < 0
-          ? ["Et ce que j'ai repris ?", vers(c, 'cote', {mis: -1, per: c.per})]
-          : ["Et ce que j'ai versé ?", vers(c, 'cote', {mis: 1, per: c.per})],
+          ? [dits.length ? "Et ce que j'ai repris ?" : 'Et ce qui en est venu ?', vers(c, 'cote', {mis: -1, per: c.per, livret: c.livret})]
+          : ["Et ce que j'ai versé ?", vers(c, 'cote', {mis: 1, per: c.per, livret: c.livret})],
         ['Combien je peux mettre de côté ?', vers(c, 'capacite')],
         ["Est-ce que j'économise ?", vers(c, 'progres')]
       ],
@@ -3429,13 +3431,22 @@
           : '. Tes autres comptes, je ne les vois pas.'),
       notes: [
         V.length
-          ? 'Depuis ' + b.fml(m.months[0]) + ' : ' + P(sor) + ' partis vers tes autres comptes, ' + P(ent) + ' qui en sont revenus.'
+          ? 'Depuis ' +
+            b.fml(m.months[0]) +
+            ' : ' +
+            P(sor) +
+            ' partis vers tes autres comptes, ' +
+            P(ent) +
+            ' qui en sont venus' +
+            (/,/.test(b.autresComptes(V).ditVenu) ? ' (' + b.autresComptes(V).ditVenu + ')' : '') +
+            '.'
           : '',
         A && A.avance
           ? 'Le premier matelas utile : <b>' + P0(A.avance) + '</b>. Il aurait évité ' + P0(A.F.totEvit) + ' de frais bancaires en un an.'
           : '',
         'Un vrai coussin : ' + P0(b.moisNormal(m)) + ', un mois de vie normale.'
       ],
+      act: NEO.versPiste('autre-banque', 'Ton autre banque'),
       ops: NEO.base(m).L.filter((x) => ids.has(x.id)),
       suites: [
         ['Combien je peux mettre de côté ?', vers(c, 'capacite')],

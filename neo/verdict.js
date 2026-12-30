@@ -159,8 +159,8 @@
     extra: 'Revenus en plus',
     aides: 'Aides',
     prets: 'Prêts reçus',
-    epargneIn: "Venu de l'épargne",
-    epargneOut: 'Mis de côté',
+    epargneIn: 'Venu de tes autres comptes',
+    epargneOut: 'Parti vers tes autres comptes',
     dep: 'Dépensé',
     projets: 'Projets',
     dettes: 'Dettes rendues',
@@ -1114,7 +1114,7 @@
     ['D', 'Tes dépenses'],
     ['J', 'Tes projets'],
     ['P', 'Prêts et dettes'],
-    ['E', 'Ton épargne'],
+    ['E', 'Tes autres comptes'],
     ['B', 'Ta banque'],
     ['O', 'Au tout début']
   ];

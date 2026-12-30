@@ -481,6 +481,45 @@
     if (PROJETS.indexOf(o.cat) >= 0) return 'projet';
     return 'depense';
   }
+  /* L'argent qui passe entre tes comptes : une seule règle pour dire d'où il vient, et jamais « ton épargne » sans preuve. Un libellé peut nommer un
+     livret. Un Wero part d'un compte courant, dans une autre banque. Un virement à ton nom qui ne dit rien revient du livret tant que tu y avais mis assez
+     (à 20 € près : un livret s'ouvre avec un peu d'argent). Le reste vient d'un autre compte à toi : je ne dis pas lequel. */
+  function nommerComptes(ops) {
+    let livret = 0;
+    ops.forEach((o) => {
+      if (!isInterne(o.cat)) return;
+      const t = ' ' + plat(o.libelle).replace(/[^a-z0-9]+/g, ' ') + ' ';
+      o.cote = / (?:livrets?|ldds?|lep|pel|cel|epargne) /.test(t)
+        ? 'livret'
+        : / wero | (?:depuis|vers) (?:ta|ton) /.test(t)
+          ? 'banque'
+          : o.montant > 0 && livret > 0 && livret + 20 >= o.montant
+            ? 'livret'
+            : 'autre';
+      if (o.cote === 'livret') livret = r2(livret - o.montant);
+    });
+  }
+  // ce qui est venu de tes autres comptes et ce qui y est parti, dans une liste d'opérations, avec les mots pour dire lesquels
+  function autresComptes(L) {
+    const R = {venu: {livret: 0, banque: 0, autre: 0}, parti: {livret: 0, banque: 0, autre: 0}};
+    (L || []).forEach((o) => {
+      if (o.cote) R[o.montant > 0 ? 'venu' : 'parti'][o.cote] += Math.abs(o.montant);
+    });
+    const dire = (x, mots) => {
+      const T = Object.keys(mots).filter((k) => x[k] > 0.004);
+      return T.map((k) => (T.length > 1 ? eur(x[k]) + ' ' : '') + mots[k]).join(', ');
+    };
+    return {
+      venu: r2(R.venu.livret + R.venu.banque + R.venu.autre),
+      parti: r2(R.parti.livret + R.parti.banque + R.parti.autre),
+      deLivret: r2(R.venu.livret),
+      versLivret: r2(R.parti.livret),
+      ditVenu: dire(R.venu, {livret: 'repris sur ton livret', banque: 'depuis ton autre banque', autre: 'depuis un autre compte à toi'}),
+      ditParti: dire(R.parti, {livret: 'mis sur ton livret', banque: 'vers ton autre banque', autre: 'vers un autre compte à toi'})
+    };
+  }
+  /* Un Wero à ton nom depuis moins d'un an : tu as un compte dans une autre banque, et rien de ce qui s'y passe n'arrive ici. */
+  const autreBanque = (M) => M.ops.some((o) => o.cote === 'banque' && o.date > addDays(M.today, -365));
   /* Un jour sans dépense : une seule règle pour toute la page. Rien n'est sorti de ton compte ce jour-là : ni achat, ni prélèvement, ni projet, ni dette
      rendue (un virement entre tes comptes n'est pas une sortie). Un jour que ta banque n'a pas montré n'est pas connu. Aujourd'hui ne compte que si tu as
      déjà dépensé : sans cela, la journée n'est pas finie, et je ne peux pas dire qu'elle l'est. */
@@ -764,6 +803,7 @@
       o.grp = groupOf(o.cat).nom;
     });
     ops.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    nommerComptes(ops);
     M.ops = ops;
     M.months = Array.from(new Set(ops.map((o) => o.mois))).sort();
     if (M.months.indexOf(M.cur) < 0) M.months.push(M.cur);
@@ -5563,7 +5603,7 @@
         eur0(s.projets + s.dettes),
         (s.projets ? 'projets ' + eur0(s.projets) : '') + (s.dettes ? ' · rendu ' + eur0(s.dettes) : '')
       ],
-      ['Pris sur ton épargne', eur0(s.epargneIn), s.epargneIn ? 'virements de ton épargne vers ce compte' : 'rien ce mois-ci']
+      ['Venu de tes autres comptes', eur0(s.epargneIn), s.epargneIn ? autresComptes(s.ops).ditVenu : 'rien ce mois-ci']
     ]
       .map((k, i) => su(k, [s.salaire + s.aides + s.extra, s.dep, s.projets + s.dettes, s.epargneIn][i]))
       .map((k) => '<div class="kpi"><span>' + k[0] + '</span><div class="num">' + k[1] + '</div><small>' + esc(k[2]) + '</small></div>')
@@ -5588,7 +5628,8 @@
       );
     if (s.extra) f += row('+ Revenus en plus', '+' + eur(s.extra), 'gagné en plus du salaire');
     if (s.prets) f += row('+ Prêt reçu', '+' + eur(s.prets), 'à rendre : compté dans tes dettes, pas dans tes revenus');
-    if (s.epargneIn) f += row('+ Ramené de ton épargne', '+' + eur(s.epargneIn), 'venu de ton épargne');
+    const AC = autresComptes(s.ops);
+    if (s.epargneIn) f += row('+ Venu de tes autres comptes', '+' + eur(s.epargneIn), AC.ditVenu);
     const refunds = sum(
       s.ops.filter((o) => o.k === 'rembachat'),
       (o) => o.montant
@@ -5603,7 +5644,7 @@
           'minus'
         );
     });
-    if (s.epargneOut) f += row('− Mis de côté', '−' + eur(s.epargneOut));
+    if (s.epargneOut) f += row('− Parti vers tes autres comptes', '−' + eur(s.epargneOut), AC.ditParti);
     const calc = (debut || 0) + s.salaire + s.aides + s.extra + s.prets + s.epargneIn - s.dep - s.projets - s.dettes - s.epargneOut;
     f += row(
       "= Ce que tu as aujourd'hui",
@@ -5894,7 +5935,7 @@
       eur0(P.rows[0].salaire) +
       ' en ' +
       fml(P.rows[0].m) +
-      '), − charges fixes, − échéances et dettes, − vie courante. <b>Sans</b> aucune aide ni épargne. Deux hypothèses de vie courante : tes enveloppes (' +
+      '), − charges fixes, − échéances et dettes, − vie courante. <b>Sans</b> aide, ni argent venu de tes autres comptes. Deux hypothèses de vie courante : tes enveloppes (' +
       eur0(P.budVar) +
       '/mois) ou ce que tu dépenses vraiment ces derniers mois (' +
       eur0(P.reel) +
@@ -6102,7 +6143,7 @@
               lines: [
                 {name: 'Salaire', v: r2(s.salaire), color: 'var(--g)'},
                 {name: 'Aides', v: r2(s.aides), color: 'var(--c6)'},
-                {name: "Pris sur l'épargne", v: r2(s.epargneIn), color: 'var(--c8)', dash: true}
+                {name: 'Tes autres comptes', v: r2(s.epargneIn), color: 'var(--c8)', dash: true}
               ]
             };
       });
@@ -6110,7 +6151,7 @@
         mode === 'groupes'
           ? GROUPES.map((g) => '<span><i style="background:' + g.color + '"></i>' + g.nom + '</span>').join('') +
             '<span><i class="ln" style="background:var(--ink)"></i>Salaire + aides</span>'
-          : '<span><i style="background:var(--c1)"></i>Dépenses</span><span><i style="background:var(--c7)"></i>Projets et dettes</span><span><i class="ln" style="background:var(--g)"></i>Salaire</span><span><i class="ln" style="background:var(--c6)"></i>Aides</span><span><i class="ln" style="background:var(--c8)"></i>Pris sur l\'épargne</span>';
+          : '<span><i style="background:var(--c1)"></i>Dépenses</span><span><i style="background:var(--c7)"></i>Projets et dettes</span><span><i class="ln" style="background:var(--g)"></i>Salaire</span><span><i class="ln" style="background:var(--c6)"></i>Aides</span><span><i class="ln" style="background:var(--c8)"></i>Tes autres comptes</span>';
       const pickMonth = (i) => {
         const m = ms[i],
           s = M.stat[m];
@@ -6387,7 +6428,7 @@
       ['Salaire', sal, 'var(--g)'],
       ['Aides (' + Object.keys(bySrc).join(', ') + ')' + (M.aideFinie && aid ? ' : finies' : ''), aid, 'var(--c6)'],
       ['Revenus en plus', plus, 'var(--c7)'],
-      ['Ton épargne ramenée', ep, 'var(--c8)'],
+      ['Tes autres comptes', ep, 'var(--c8)', autresComptes([].concat(...S.map((s) => s.ops))).ditVenu],
       ['Prêt reçu, à rendre', pret, 'var(--c5)']
     ]
       .filter((x, i) => !i || x[1] > 0.004)
@@ -6395,7 +6436,7 @@
         row(
           esc(x[0]) + '<div class="bar"><i style="width:' + (x[1] / tot) * 100 + '%;background:' + x[2] + '"></i></div>',
           eur0(x[1]),
-          pct(x[1] / tot) + ' · ' + eur0(x[1] / 12) + ' par mois'
+          pct(x[1] / tot) + ' · ' + eur0(x[1] / 12) + ' par mois' + (x[3] ? ' · ' + x[3] : '')
         )
       )
       .join('');
@@ -6417,14 +6458,14 @@
         ? M.aideFinie
           ? "L'écart (" +
             eur0(dep3 - sal3) +
-            '/mois) était payé par ton épargne et les dernières aides reçues (' +
+            '/mois) était payé par tes autres comptes et les dernières aides reçues (' +
             eur0(aid3) +
             '/mois). Ces aides sont finies depuis ton salaire' +
-            (/vid/i.test(String(M.profil.epargne || '')) ? ' et ton épargne est vide' : '') +
+            (/vid/i.test(String(M.profil.epargne || '')) ? " et tes autres comptes sont vides, d'après toi" : '') +
             ' : ton salaire doit tout porter dès maintenant.'
           : "L'écart (" +
             eur0(dep3 - sal3) +
-            '/mois) est couvert par des aides et ton épargne (' +
+            '/mois) est couvert par des aides et tes autres comptes (' +
             eur0(aid3) +
             '/mois). En juin, une fois parti avec un loyer, ce coussin ne sera plus là.'
         : 'Ton salaire couvre tes dépenses.') +
@@ -6669,7 +6710,7 @@
           eur0(Math.max(ffC - 30, 0)) +
           ' chaque mois.'
       });
-    // 4. dépendance à l'épargne et aux aides
+    // 4. ce que tes autres comptes et les aides payaient
     const dep3 = sum(ms3, (m) => (M.stat[m] ? M.stat[m].dep : 0)) / 3,
       P3 = payesPour(M, ms3),
       sal3 = P3.tot / 3,
@@ -6677,13 +6718,13 @@
       trou3 = dep3 - sal3 - au3,
       vide = /vid/i.test(String(M.profil.epargne || '')),
       ep3 = sum(ms3, (m) => (M.stat[m] ? M.stat[m].epargneIn : 0)),
-      // le reste de ce qui est sorti, et ce qu'on t'a prêté : sans eux, l'épargne aurait l'air d'être restée sur ton compte
+      // le reste de ce qui est sorti, et ce qu'on t'a prêté : sans eux, cet argent aurait l'air d'être resté ici
       autres3 = sum(ms3, (m) => (M.stat[m] ? M.stat[m].projets + M.stat[m].dettes : 0)) / 3,
       pret3 = sum(ms3, (m) => (M.stat[m] ? M.stat[m].prets : 0));
     if (ep3 > 50)
       T.push({
         poids: ep3 / 3,
-        titre: eur0(ep3) + ' pris sur ton épargne en 3 mois' + (vide ? ' : elle est vide maintenant' : ''),
+        titre: eur0(ep3) + ' venus de tes autres comptes en 3 mois' + (vide ? ' : ils sont vides maintenant' : ''),
         texte:
           'En moyenne par mois, ' +
           deMois(ms3[2]) +
@@ -6706,7 +6747,7 @@
               ? '. Tu as viré '
               : ' ; tu as quand même viré ') +
           eur0(ep3 / 3) +
-          ' par mois depuis ton épargne' +
+          ' par mois depuis tes autres comptes' +
           (autres3 <= 0.5 && trou3 > 0.5 && ep3 / 3 > trou3 + 1
             ? ' : de quoi boucher ce trou, et ' + eur0(ep3 / 3 - trou3) + ' par mois sont restés sur ton compte'
             : '') +
@@ -7258,7 +7299,7 @@
       (Lb.taux < 0
         ? ' : ' +
           pct(-Lb.taux) +
-          ' de plus que ce qui rentrait, payés par ton épargne' +
+          ' de plus que ce qui rentrait, payés par tes autres comptes' +
           (Lb.pret3 > 0.004 ? ' et un prêt de ' + eur0(Lb.pret3) : '')
         : ' : tu as gardé ' + pct(Lb.taux)) +
       (Lb.dit3 ? '. ' + Lb.dit3 : '') +
@@ -7290,7 +7331,7 @@
       MOISL[+r0.m.slice(5, 7) - 1].replace(/^./, (c) => c.toUpperCase()) +
       ' → ' +
       MOISL[+rN.m.slice(5, 7) - 1] +
-      ' : ton plan sans épargne</h2>';
+      ' : ton plan, avec ton salaire seul</h2>';
     p +=
       '<p class="note">Ton salaire seul (≈ ' +
       eur0(r0.salaire) +
@@ -7366,7 +7407,7 @@
       (gapR > 0
         ? 'Zéro camouflage : ton rythme réel dépasse de <b>' +
           eur0(gapR) +
-          " par mois</b> ce que ton salaire peut porter sur cette période. Cet écart, c'est ce que ton épargne et les aides payaient. "
+          " par mois</b> ce que ton salaire peut porter sur cette période. Cet écart, c'est ce que tes autres comptes et les aides payaient. "
         : '') +
       (gapE > 0
         ? 'Même tes enveloppes dépassent de ' + eur0(gapE) + ' par mois.'
@@ -8296,6 +8337,8 @@
     QUOTIDIEN,
     REVENUS,
     isInterne,
+    autresComptes,
+    autreBanque,
     kind,
     obligations,
     finDeMois,

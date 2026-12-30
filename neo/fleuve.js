@@ -444,12 +444,12 @@
       '.'
     );
   }
-  // tout ce qui est entré n'est pas gagné : ta paye et tes aides d'un côté, ton épargne, les prêts et ce qu'on t'a rendu de l'autre
+  // tout ce qui est entré n'est pas gagné : ta paye et tes aides d'un côté, tes autres comptes, les prêts et ce qu'on t'a rendu de l'autre
   function dArrive(R, rendu, cpt) {
     const e = P,
       L = [
         [R.recu, "de payes, d'aides et de virements reçus"],
-        [B().r2(R.entre + cpt / 100), 'repris sur ton épargne'],
+        [B().r2(R.entre + cpt / 100), 'venus de tes autres comptes'],
         [R.prets, 'prêtés'],
         [rendu / 100, "qu'on t'a rendus"]
       ],

@@ -282,7 +282,7 @@
         ['Rentré', P(E), E ? b.etListe(venu.slice(0, 2).map((x) => e(x.nom) + (x.n > 1 ? ' (' + x.n + ' fois)' : ''))) : ''],
         ['Sorti', P(S), b.plural(sorti.length, 'paiement')]
       ],
-      autres = Math.abs(X) >= 0.5 ? [['Tes autres comptes', P(X, {signe: 1}), X > 0 ? 'venus de là' : 'mis de côté']] : [],
+      autres = Math.abs(X) >= 0.5 ? [['Tes autres comptes', P(X, {signe: 1}), X > 0 ? 'venus de là' : 'partis là-bas']] : [],
       suite = suites([
         ['Combien il me reste avant ma paye ?'],
         monte ? ['Quand est-ce que je passe sous zéro ?'] : ["Qu'est-ce qui me coûte le plus ?"]

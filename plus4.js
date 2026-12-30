@@ -1192,7 +1192,9 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     let h =
       '<h2>Tes frais bancaires' +
       A.why('frais') +
-      '</h2><p class="note">Chaque frais de ta banque sur 12 mois, trié : la cotisation du compte est normale ; les frais d\'incidents se réclament.</p>';
+      '</h2><p class="note">Chaque frais de ta banque sur 12 mois, trié : la cotisation du compte est normale ; les frais d\'incidents se réclament.' +
+      (B.autreBanque(M) ? " Je ne vois que cette banque-ci : ce que ton autre banque t'a pris n'est pas compté." : '') +
+      '</p>';
     h +=
       '<div class="kpis"><div class="kpi"><span>Frais d\'incidents</span><div class="num">' +
       B.eur(F.totEvit) +
@@ -1742,6 +1744,8 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         prets: t(S, (s) => s.prets),
         epIn: t(S, (s) => s.epargneIn),
         epOut: t(S, (s) => s.epargneOut),
+        comptes: B.autresComptes(ops),
+        ailleurs: ops.some((o) => o.cote === 'banque'), // une autre banque t'a servi cette année-là : ses paiements ne sont pas ici
         cat: Object.keys(cat)
           .map((c) => ({c, v: B.r2(cat[c]), p: B.r2(catP[c] || 0), pj: encours ? B.r2(catJ[c] || 0) : null}))
           .filter((x) => x.v > 0)
@@ -1771,12 +1775,12 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       ['+ Salaire', R.salaire, R.noteSalaire],
       ['+ Aides', R.aides],
       ['+ Revenus en plus', R.extra],
-      ['+ Pris sur ton épargne', R.epIn],
+      ['+ Venu de tes autres comptes', R.epIn, R.comptes.ditVenu],
       ['+ Prêt reçu', R.prets, 'à rendre : compté dans tes dettes, pas dans tes revenus'],
       ['− Dépensé au quotidien', -R.dep],
       ['− Projets payés à part', -R.projets],
       ['− Dettes remboursées', -R.dettes],
-      ['− Mis de côté', -R.epOut]
+      ['− Parti vers tes autres comptes', -R.epOut, R.comptes.ditParti]
     ].filter((l) => Math.abs(l[1]) > 0.004);
     return {L, ecart: B.r2(R.finSolde - R.debutSolde - B.sum(L, (l) => l[1]))};
   }
@@ -1812,7 +1816,10 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       (R.finSolde != null ? B.eur0(R.finSolde) : '—') +
       '</div><small>' +
       (R.debutSolde != null ? 'au 1er janvier : ' + B.eur0(R.debutSolde) : '') +
-      '</small></div></div>';
+      '</small></div></div>' +
+      (R.ailleurs
+        ? '<p class="note">Ce sont les chiffres de ce compte-ci. Ce que tu as payé ou reçu dans ton autre banque n\'y est pas.</p>'
+        : '');
     const C = compteAnnee(R);
     if (C)
       inner +=
@@ -1835,7 +1842,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         '<h3>En détail</h3>';
     else inner += B.row('Projets payés à part', B.eur(R.projets)) + B.row('Dettes remboursées', B.eur(R.dettes));
     inner +=
-      B.row('Frais bancaires', B.eur(R.frais)) +
+      B.row('Frais bancaires', B.eur(R.frais), B.autreBanque(M) ? 'sans ceux de ton autre banque, que je ne vois pas' : '') +
       B.row(
         'Opérations de dépense',
         String(R.nbOps),
@@ -2205,13 +2212,14 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     if (s.aides) doc.ligne('Aides reçues', B.eur(s.aides));
     if (s.extra) doc.ligne('Revenus en plus', B.eur(s.extra));
     if (s.prets) doc.ligne('Prêt reçu (à rendre)', B.eur(s.prets));
-    if (s.epargneIn) doc.ligne('Argent ramené de ton épargne', B.eur(s.epargneIn));
+    const AC = B.autresComptes(s.ops);
+    if (s.epargneIn) doc.ligne('Venu de tes autres comptes', B.eur(s.epargneIn), {sub: AC.ditVenu});
     doc.ligne('Dépensé (vie et charges)', '−' + B.eur(s.dep), {
       sub: B.plural(s.nb, 'dépense') + (sommeR ? ', moins ' + B.eur(sommeR) + ' de remboursements et de virements reçus' : '')
     });
     if (s.projets) doc.ligne('Projets payés à part', '−' + B.eur(s.projets));
     if (s.dettes) doc.ligne('Dettes remboursées', '−' + B.eur(s.dettes));
-    if (s.epargneOut) doc.ligne('Mis de côté', '−' + B.eur(s.epargneOut));
+    if (s.epargneOut) doc.ligne('Parti vers tes autres comptes', '−' + B.eur(s.epargneOut), {sub: AC.ditParti});
     if (fin != null)
       doc.ligne(m === M.cur ? "Ce que tu as aujourd'hui" : 'Ce que tu avais à la fin du mois', B.eur(fin), {
         bold: true,

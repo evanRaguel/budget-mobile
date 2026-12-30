@@ -1110,7 +1110,7 @@
             ' de santé depuis ton embauche' +
             (r > 0
               ? ', et ' + P(r) + ' en sont revenus.'
-              : ", et rien n'en est revenu sur ton compte. Garde les factures : une partie peut t'être remboursée.")
+              : ", et rien n'en est revenu sur ce compte. Garde les factures : une partie peut t'être remboursée.")
           : ''
       ],
       act: NEO.versPiste('mutuelle-travail', 'Demander ma carte'),

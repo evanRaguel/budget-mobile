@@ -502,7 +502,7 @@
       return 'de ' + B().PERSO.proche;
     },
     caf: 'de la CAF',
-    comptes: 'de ton épargne',
+    comptes: 'de tes autres comptes',
     proches: 'de tes proches',
     plus: 'de tes petits revenus',
     cheque: 'de tes chèques',

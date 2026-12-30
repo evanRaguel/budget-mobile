@@ -429,7 +429,8 @@
       !/\b(?:combien (?:j ai|ai je|d)|depens\w*|paye)\b/.test(n)
     )
       return fait('amende');
-    if (BANQUE.test(h) && !/\b(?:depens\w*|combien)\b/.test(n)) return fait('banque');
+    // « mon autre banque » est celle que tu as déjà, pas une nouvelle à prendre
+    if (BANQUE.test(h.replace(/\b(?:mon|ton|l) autre banque\b/g, ' ')) && !/\b(?:depens\w*|combien)\b/.test(n)) return fait('banque');
     if (
       /^(?:a )?qui (?:peut|pourrait|voudrait|veut|je peux|je pourrais|puis je)(?: bien)? (?:me preter|m avancer|me filer|me donner|demander|emprunter)(?: (?:de l argent|des sous|du fric|de la thune|un peu|un pret|une avance|d argent))*$/.test(
         h.trim()
