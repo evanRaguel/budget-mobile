@@ -12879,8 +12879,11 @@
       suites: [
         ['Combien par jour ?', avec(c, {m: 'reste', per: []})],
         ['Est-ce que je vais tenir ?', avec(c, {m: 'tenir', per: []})],
+        k1 >= 0 && window.PISTES && window.PISTES.filet(M)
+          ? ['Demander un filet à ma banque', avec(c, {m: 'piste', piste: 'frais-bancaires', per: []})]
+          : null,
         ['Mes jours sous zéro passés', avec(c, {m: 'decouvert', per: []})]
-      ],
+      ].filter(Boolean),
       n: M.ops.length
     };
   };

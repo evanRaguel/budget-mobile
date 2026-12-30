@@ -1160,7 +1160,31 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     agios: 'agios',
     lettre: 'frais de lettre'
   };
-  function lettreFrais(M, F) {
+  // tes deux derniers jours de frais, et depuis combien de mois entiers il n'y en a plus eu
+  function derniersFrais(M) {
+    const J = [];
+    fraisBancaires(M).evit.forEach((x) => {
+      const d = J.find((y) => y.date === x.date);
+      if (d) d.v = B.r2(d.v + x.montant);
+      else J.push({date: x.date, v: x.montant});
+    });
+    const L = J.sort((x, y) => (x.date < y.date ? -1 : 1)).slice(-2),
+      d = L.length ? L[L.length - 1].date : null,
+      t = M.today;
+    return {
+      L,
+      tot: B.r2(B.sum(L, (x) => x.v)),
+      mois: d ? (+t.slice(0, 4) - +d.slice(0, 4)) * 12 + +t.slice(5, 7) - +d.slice(5, 7) - (t.slice(8, 10) < d.slice(8, 10) ? 1 : 0) : 0
+    };
+  }
+  // ta fiche « Frais d'incident » porte déjà le message pour ta banque : un seul message, jamais deux
+  function messageFrais(M) {
+    const p = window.PISTES && window.PISTES.trouver(M, 'frais-bancaires'),
+      s = p && !p.etat.stop && p.E.L.find((x) => x.lettre);
+    return s ? {p, envoye: s.fait || ''} : null;
+  }
+  // depuis : le jour où ton premier message est parti ; celui-ci ne parle que des frais d'après
+  function lettreFrais(M, F, depuis) {
     const sal = M.salaireMois(M.payMois) || 1000;
     const lignes = F.evit.map(
       (x) =>
@@ -1177,7 +1201,9 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     return (
       "Objet : Demande de remboursement de frais d'incidents\n\nBonjour,\n\nJe suis apprenti et mon salaire est d'environ " +
       B.eur0(sal) +
-      " net par mois. Sur les 12 derniers mois, j'ai payé " +
+      ' net par mois. ' +
+      (depuis ? 'Depuis mon message du ' + B.fj(depuis) + ' ' + depuis.slice(0, 4) : 'Sur les 12 derniers mois') +
+      ", j'ai payé " +
       B.eur(F.totEvit) +
       " de frais d'incidents sur mon compte :\n" +
       lignes.join('\n') +
@@ -1198,7 +1224,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     h +=
       '<div class="kpis"><div class="kpi"><span>Frais d\'incidents</span><div class="num">' +
       B.eur(F.totEvit) +
-      '</div><small>sur 12 mois, à réclamer</small></div><div class="kpi"><span>Cotisation du compte</span><div class="num">' +
+      '</div><small>sur 12 mois</small></div><div class="kpi"><span>Cotisation du compte</span><div class="num">' +
       B.eur(F.totCotis) +
       '</div><small>sur 12 mois</small></div><div class="kpi"><span>Mois avec commissions</span><div class="num">' +
       F.moisInterv +
@@ -1236,11 +1262,29 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
         ? 'Attention : ' + B.plural(F.depasse, 'frais dépasse', 'frais dépassent') + ' un plafond légal : la banque doit te les rembourser.'
         : 'Tous ces frais respectent les plafonds légaux : leur remboursement se demande comme un geste commercial, souvent accordé à un jeune client qui le demande poliment.') +
       ' Ils tombent les mois où ton compte passe sous zéro : tenir le plan des mois tendus les évite.</p>';
-    if (F.evit.length) {
-      const L = lettreFrais(M, F);
+    const E = messageFrais(M),
+      apres = E && E.envoye ? F.evit.filter((x) => x.date > E.envoye) : [],
+      R = !E ? F : apres.length ? {evit: apres, totEvit: B.r2(B.sum(apres, (x) => x.montant))} : {evit: []},
+      L = R.evit.length ? lettreFrais(M, R, E && E.envoye) : '';
+    if (E)
+      h +=
+        '<p class="msg"><b>' +
+        (E.envoye ? 'Ton message pour ta banque est parti le ' + B.fj(E.envoye) + '.' : 'Ton message pour ta banque est déjà écrit.') +
+        '</b> ' +
+        (E.envoye
+          ? apres.length
+            ? 'Depuis, elle a repris ' + B.eur(R.totEvit) + ' : voici de quoi les réclamer.'
+            : "Rien d'autre à envoyer pour l'instant."
+          : B.esc(E.p.action)) +
+        '</p><div class="d-boutons"><button type="button" class="d-bt" data-act="fp-fiche" data-id="' +
+        B.esc(E.p.id) +
+        '">' +
+        (E.envoye ? 'Voir la suite' : 'Ouvrir le message') +
+        '</button></div>';
+    if (L)
       h += B.det(
         '<b>Ta lettre de réclamation, prête</b>',
-        B.eur(F.totEvit),
+        B.eur(R.totEvit),
         '<pre class="lettre">' +
           B.esc(L) +
           '</pre><div class="chips"><button type="button" id="p4f-cp">Copier</button><a class="btn" href="mailto:?subject=' +
@@ -1249,7 +1293,6 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
           encodeURIComponent(L.replace(/^Objet : .*\n\n/, '')) +
           '">Ouvrir dans Mail</a></div><p class="note">Le plus efficace : la messagerie de l\'appli de ta banque (rubrique contact, ton conseiller). Je n\'envoie rien moi-même.</p>'
       );
-    }
     h +=
       '<h3>Les plafonds de la loi</h3>' +
       B.row("Commission d'intervention", '8 € et 80 €', 'par opération et par mois ; 4 € et 20 € pour un client fragile') +
@@ -1262,7 +1305,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       src4(['ci', 'rejet', 'bdf']);
     el.innerHTML = h;
     const b = $('p4f-cp');
-    if (b) b.onclick = () => A.copier(lettreFrais(M, F));
+    if (b) b.onclick = () => A.copier(L);
   }
 
   /* ================= 7. toutes tes dates ================= */
@@ -2537,6 +2580,8 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
     comparerReleve,
     abonnements,
     fraisBancaires,
+    derniersFrais,
+    messageFrais,
     lettreFrais,
     toutesDates,
     histoAgent,

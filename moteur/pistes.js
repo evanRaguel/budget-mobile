@@ -640,6 +640,11 @@
     return L;
   }
   const trouver = (M, id) => liste(M).find((p) => p.id === cle(id)) || null;
+  // la fiche qui demande un découvert autorisé à ta banque : ça se demande avant d'être sous zéro, et tant que sa lettre n'est pas partie
+  const filet = (M) => {
+    const p = M.solde > 0 ? trouver(M, 'frais-bancaires') : null;
+    return p && p.active && B().n(p.donnees.decouvert) > 0 && p.E.L.some((x) => x.lettre && !x.fait) ? p : null;
+  };
   // ce qui a été vérifié et n'est pas pour toi ; une offre finie n'a plus rien à dire
   function ecartees(M) {
     const v = (M.D.veille || []).find((x) => cle(x.id) === 'ecartees'),
@@ -1114,6 +1119,7 @@
     GROUPES,
     liste,
     trouver,
+    filet,
     commencee,
     limite,
     gain,

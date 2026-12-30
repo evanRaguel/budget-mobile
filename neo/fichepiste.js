@@ -835,6 +835,7 @@
       NEO.salir('gagner');
       NEO.salir('maintenant');
     }
+    if (NEO.vigiePistes) NEO.vigiePistes();
   }
   const copier = (t, ok) => {
     const f = () => B().toast("Je n'ai pas pu copier : garde le doigt sur le texte.");

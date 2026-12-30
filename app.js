@@ -5059,6 +5059,25 @@
     prochaine_paye: (M) => eur0(M.proj.rows[0] ? M.proj.rows[0].salaire : M.salaire),
     dettes: (M) => juste(M.dettes.reste),
     frais_12_mois: (M) => juste(window.BUDGET_PLUS4_API ? window.BUDGET_PLUS4_API.fraisBancaires(M).totEvit : 0),
+    // tes derniers frais, chacun avec son jour : un message à ta banque dit ceux du jour où tu l'ouvres, pas ceux du jour où il a été écrit
+    derniers_frais: (M) => {
+      const L = window.BUDGET_PLUS4_API.derniersFrais(M).L;
+      return etListe(
+        L.map(
+          (x, i) =>
+            juste(x.v) +
+            ' le ' +
+            fj(x.date) +
+            (L[i + 1] && L[i + 1].date.slice(0, 4) === x.date.slice(0, 4) ? '' : ' ' + x.date.slice(0, 4))
+        )
+      );
+    },
+    derniers_frais_total: (M) => juste(window.BUDGET_PLUS4_API.derniersFrais(M).tot),
+    // seulement quand c'est vrai et que ça plaide pour toi : au moins deux mois entiers
+    mois_sans_frais: (M) => {
+      const m = window.BUDGET_PLUS4_API.derniersFrais(M).mois;
+      return m >= 2 ? m + ' mois' : null;
+    },
     tenable: (M) => eur0(M.plan.base.v),
     rythme_reel: (M) => eur0(M.plan.reel),
     enveloppes: (M) => eur0(M.plan.env),

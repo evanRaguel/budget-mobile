@@ -66,14 +66,16 @@
     noping: 'noping|no ping',
     'carte-etudiant': 'carte etudiant|carte d etudiant|repas a 1 euros|repas a un euro|crous',
     ladom: 'ladom|aide au billet|billet d avion',
-    'frais-bancaires': 'frais d incident|remboursement de mes frais|recuperer mes frais|frais bancaires|commissions d intervention',
+    'frais-bancaires':
+      'frais d incident|remboursement de mes frais|recuperer mes frais|frais bancaires|commissions d intervention|decouvert autorise|autorisation de decouvert|demander un decouvert|droit a un decouvert|peux avoir un decouvert|puis je avoir un decouvert',
     'livret-jeune': 'livret jeune',
     'vieux-comptes': 'vieux comptes|vieux compte|comptes oublies|comptes inactifs|ciclade',
     'autre-banque': 'autre banque|deuxieme banque|seconde banque|deuxieme compte|second compte',
     'remboursements-secu':
       'la secu|securite sociale|assurance maladie|ameli|remboursements sante|remboursement sante|remboursements de sante|remboursement de sante|remboursements medicaux',
     'mutuelle-travail': 'carte de mutuelle|carte mutuelle|mutuelle du travail|mutuelle de mon travail|mutuelle de l entreprise',
-    'carte-seule': 'carte seule|cotisation de la carte|cotisation carte',
+    'carte-seule':
+      'carte seule|cotisation de la carte|cotisation carte|formule du compte|formule de mon compte|formule de ma banque|forfait bancaire|forfait de ma banque',
     boursobank: 'bourso|boursorama',
     'hello-one': 'hello bank|hello one',
     bforbank: 'bfor|bfor bank'

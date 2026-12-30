@@ -23,6 +23,7 @@
       "Columbia : un chiffre précis pèse plus qu'un chiffre rond",
       'https://business.columbia.edu/press-release/cbs-press-releases/new-research-shows-asking-precise-not-round-number-during'
     ],
+    decouvert: ['Service-public : demander un découvert', 'https://www.service-public.gouv.fr/particuliers/vosdroits/F31423'],
     fourchette: [
       'Columbia : demander une fourchette vers le haut',
       'https://business.columbia.edu/insights/chazen-global-insights/anchor-negotiation-two-points-may-be-better-one'
@@ -780,7 +781,13 @@
       sal = M.salaireMois(M.payMois),
       h = sal ? tot / (sal / 151.67) : 0,
       moitie = Math.round(tot / 2),
+      Ex = (v) => (Math.abs(v - Math.round(v)) < 0.005 ? E(v) : B().eur(v)), // un prix du tarif se dit au centime
       eco = cd && cd.actuel ? B().n(cd.actuel) - B().n(cd.seule) : 0,
+      // la formule qui remplace la tienne : son nom, son prix et le découvert à demander sont dans ta fiche privée
+      nv = cd && cd.nouvelle && cd.nouvelle.nom && B().n(cd.nouvelle.an) > 0 ? cd.nouvelle : null,
+      mieux = nv ? B().r2(B().n(cd.actuel) - B().n(nv.an)) : 0,
+      filet = nv ? B().n(nv.decouvert) : 0,
+      gainNv = nv ? {id: 'carte', mois: B().r2(mieux / 12), t: nv.nom + ', ' + Ex(mieux) + ' de moins par an'} : null,
       av = B().avanceFrais(M),
       seuil = av && av.rond ? av.rond : 50; // l'alerte part tant qu'il reste de quoi réagir
     const N = {
@@ -897,33 +904,33 @@
             t: "Oui : pouvez-vous m'envoyer une alerte dès que mon compte passe sous " + E(seuil) + ' ?',
             q: 2,
             p: "C'est ce qui évite les prochains frais, et ça ne coûte rien de demander.",
-            v: cd ? 'carte' : 'fin',
+            v: nv ? 'formule' : cd ? 'carte' : 'fin',
             f: ['alerte']
           },
-          cd
+          cd && !nv
             ? {
-                t: "Oui : combien coûterait ma carte seule, sans l'Eurocompte ?",
+                t: 'Oui : combien coûterait ma carte seule, sans la formule ?',
                 q: 2,
-                p: 'La carte seule est à ' + E(cd.seule) + ' par an dans les tarifs, contre ' + E(cd.actuel) + ' pour ta formule.',
+                p: 'La carte seule est à ' + Ex(cd.seule) + ' par an dans les tarifs, contre ' + Ex(cd.actuel) + ' pour ta formule.',
                 v: 'carte2',
                 f: ['carte']
               }
             : null,
-          {t: 'Non, merci.', q: 1, p: "Il restait deux questions utiles : l'alerte et le prix de ta carte.", v: 'fin'}
+          {
+            t: 'Non, merci.',
+            q: 1,
+            p: "Il restait deux questions utiles : l'alerte et le prix de ta " + (nv ? 'formule' : 'carte') + '.',
+            v: 'fin'
+          }
         ]
       },
       carte: {
         d: "C'est fait. Je peux faire autre chose pour vous ?",
         c: [
           {
-            t: "Oui : combien coûterait ma carte seule, sans l'Eurocompte ?",
+            t: 'Oui : combien coûterait ma carte seule, sans la formule ?',
             q: 2,
-            p:
-              'Dans les tarifs, la carte seule est à ' +
-              E((cd || {seule: 24}).seule) +
-              ' par an, contre ' +
-              E((cd || {actuel: 42}).actuel) +
-              ' pour ta formule.',
+            p: cd ? 'Dans les tarifs, la carte seule est à ' + Ex(cd.seule) + ' par an, contre ' + Ex(cd.actuel) + ' pour ta formule.' : '',
             v: 'carte2',
             f: ['carte']
           },
@@ -931,25 +938,99 @@
         ]
       },
       carte2: {
-        d: 'La carte seule est à ' + E((cd || {seule: 24}).seule) + ' par an. Vous perdez les services du forfait.',
+        d: cd ? 'La carte seule est à ' + Ex(cd.seule) + ' par an. Vous perdez les services du forfait.' : '',
         c: [
           {
             t: 'Lesquels exactement ? Envoyez-moi la liste, je compare avant de changer.',
             q: 2,
-            p: 'Une économie de ' + E(eco) + " ne vaut rien si tu perds un découvert autorisé qui t'évite des frais.",
+            p: 'Une économie de ' + Ex(eco) + " ne vaut rien si tu perds un découvert autorisé qui t'évite des frais.",
             v: 'fin',
             f: ['ecrit'],
-            g: {id: 'carte', mois: B().r2(eco / 12), t: 'La carte seule, ' + E(eco) + ' de moins par an'}
+            g: {id: 'carte', mois: B().r2(eco / 12), t: 'La carte seule, ' + Ex(eco) + ' de moins par an'}
           },
           {
             t: 'Très bien, passez-moi à la carte seule.',
             q: 1,
-            p: 'Tu gagnes ' + E(eco) + ' par an, mais tu ne sais pas ce que tu perds.',
+            p: 'Tu gagnes ' + Ex(eco) + ' par an, mais tu ne sais pas ce que tu perds.',
             v: 'fin',
-            g: {id: 'carte', mois: B().r2(eco / 12), t: 'La carte seule, ' + E(eco) + ' de moins par an'}
+            g: {id: 'carte', mois: B().r2(eco / 12), t: 'La carte seule, ' + Ex(eco) + ' de moins par an'}
           }
         ]
       },
+      formule: nv && {
+        d: "C'est fait. Je peux faire autre chose pour vous ?",
+        c: [
+          {
+            t:
+              'Oui : je voudrais passer à ' +
+              nv.nom +
+              ', à ' +
+              Ex(B().n(nv.an) / 12) +
+              ' par mois' +
+              (filet ? ', avec un découvert autorisé de ' + E(filet) : '') +
+              '. Est-ce possible ?',
+            q: 2,
+            p:
+              'Elle coûte ' +
+              Ex(mieux) +
+              ' de moins par an que la tienne' +
+              (filet ? ". Et tu demandes ce filet avant d'en avoir besoin : c'est le bon moment." : '.'),
+            v: filet ? 'filet' : 'fin',
+            f: ['carte'],
+            g: gainNv
+          },
+          {
+            t: 'Oui : combien coûterait ma carte seule, sans la formule ?',
+            q: 1,
+            p:
+              'La carte seule est à ' +
+              Ex(cd.seule) +
+              " par an : le moins cher. Mais elle vient sans découvert autorisé, et c'est lui qui t'évite des frais.",
+            v: 'carte2',
+            f: ['carte']
+          },
+          {
+            t: 'Non, merci beaucoup.',
+            q: 1,
+            p: 'Bien. Il restait ta formule' + (filet ? ' et le petit découvert autorisé.' : '.'),
+            v: 'fin'
+          }
+        ]
+      },
+      filet: nv &&
+        filet && {
+          d: "Pour la formule, c'est possible. Pour le découvert, je dois d'abord étudier vos revenus et vos charges.",
+          c: [
+            {
+              t: 'Bien sûr. Mon salaire arrive tous les mois sur ce compte. Quels papiers vous faut-il ?',
+              q: 2,
+              p: "Depuis le 20 novembre 2026, une banque doit étudier ta situation avant d'accorder un découvert, même petit. Tu proposes tout de suite ce qu'il lui faut.",
+              v: 'filet2',
+              f: ['filet']
+            },
+            {
+              t: 'Tout ça pour ' + E(filet) + ' ?',
+              q: 0,
+              p: "C'est la règle depuis le 20 novembre 2026 : ton conseiller n'y peut rien.",
+              v: 'filet2',
+              h: -1
+            }
+          ]
+        },
+      filet2: nv &&
+        filet && {
+          d: 'Je vous écris la liste. Vous savez que cette somme se rembourse ?',
+          c: [
+            {
+              t: "Oui. C'est un filet pour quelques jours, pas de l'argent en plus. Pouvez-vous tout me confirmer dans la messagerie ?",
+              q: 2,
+              p: "C'est ce qui rassure un banquier, et c'est la bonne façon de s'en servir. En plus, tu gardes une trace.",
+              v: 'fin',
+              f: ['ecrit']
+            },
+            {t: 'Oui, oui.', q: 1, p: "Dis plutôt à quoi il te servira : c'est ce qu'il veut entendre.", v: 'fin'}
+          ]
+        },
       tension: {
         d: 'Je comprends que ce soit agaçant, mais je ne peux pas vous répondre sur ce ton.',
         c: [
@@ -971,6 +1052,11 @@
       },
       fin: {d: "C'est noté. Bonne journée.", fin: true, bilan: 'Un appel poli, avec des dates et des montants, a bien plus de chances.'}
     };
+    if (nv || !cd) delete N.carte;
+    if (!cd) delete N.carte2;
+    ['formule', 'filet', 'filet2'].forEach((k) => {
+      if (!N[k]) delete N[k];
+    });
     return {
       id: 'banque',
       titre: nom('banque', 'Ta banque') + ' : récupérer tes frais',
@@ -991,7 +1077,8 @@
       buts: [
         ['geste', 'Un geste sur tes ' + E(tot)],
         ['alerte', 'Une alerte sous ' + E(seuil)],
-        cd ? ['carte', 'Le prix de la carte seule'] : null,
+        nv ? ['carte', 'Une formule moins chère'] : cd ? ['carte', 'Le prix de la carte seule'] : null,
+        filet ? ['filet', 'Un découvert autorisé de ' + E(filet)] : null,
         ['ecrit', 'Une trace écrite']
       ].filter(Boolean),
       noter: {etape: 'reponse', piste: 'frais-bancaires', champs: [['v', 'Somme rendue', '€']]},
@@ -999,15 +1086,19 @@
         "« J'ai " + E(tot) + " de frais d'incident sur 12 mois. Pouvez-vous faire un geste commercial ? »",
         '« Je suis apprenti, et je veux que ça ne se reproduise plus. »',
         "« Pouvez-vous m'envoyer une alerte sous " + E(seuil) + ' ? »',
-        cd ? "« Combien coûte la carte seule, et qu'est-ce que je perds ? »" : null,
+        nv
+          ? '« Puis-je passer à ' + nv.nom + (filet ? ', avec un découvert autorisé de ' + E(filet) : '') + ' ? »'
+          : cd
+            ? "« Combien coûte la carte seule, et qu'est-ce que je perds ? »"
+            : null,
         '« Pouvez-vous me le confirmer dans la messagerie ? »'
       ].filter(Boolean),
       apres:
         av && av.rond
           ? 'Vise ' + E(av.rond) + " d'avance sur ton compte : les jours de frais, il était descendu jusqu'à " + E(av.creux) + '.'
           : 'Vise une petite avance sur ton compte : ces frais ne tombent que quand il est à sec.',
-      max: B().r2(moitie + eco),
-      src: [page(c, 'Les tarifs de ta banque')].filter(Boolean),
+      max: B().r2(moitie + (nv ? mieux : eco)),
+      src: [page(c, 'Les tarifs de ta banque'), filet ? SOURCES.decouvert : null].filter(Boolean),
       debut: 'accueil',
       noeuds: N
     };

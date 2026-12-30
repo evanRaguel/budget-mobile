@@ -90,7 +90,11 @@
     dureeP = (m) => (m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + String(m % 60).padStart(2, '0') : '') : m + ' min'),
     chanceP = (p) => (NEO.tresor ? NEO.tresor.chances(p.cert) : Math.round(p.cert * 10) + ' chances sur 10'),
     gainP = (p) => (p.inconnu ? 'à demander' : P0(p.gain)),
-    fichePi = (p) => ['Ouvrir la fiche', 'fp-fiche', 'id', p.id];
+    fichePi = (p) => ['Ouvrir la fiche', 'fp-fiche', 'id', p.id],
+    filet = (c) => {
+      const p = window.PISTES.filet(c.M);
+      return p ? [['Demander un filet à ta banque', 'fp-fiche', 'id', p.id]] : [];
+    };
   const veillePaye = (T, i) => {
     for (let k = i + 1; k < Math.min(T.N, i + 45); k++) if ((T.obl[k] || []).some((o) => o.type === 'paye')) return k - 1;
     return Math.min(T.N - 1, i + 30);
@@ -164,10 +168,7 @@
           sur: r,
           cles,
           note: 'La veille de ta paye, ' + c.b.fjj(d) + ', 8 chances sur 10 : entre ' + P0(m.lo) + ' et ' + P0(m.hi) + '.',
-          actions: [
-            ['La météo de mon argent', 'meteo'],
-            ['Prouve-le', 'preuve', 'p', 'scen']
-          ]
+          actions: [['La météo de mon argent', 'meteo'], ...filet(c), ['Prouve-le', 'preuve', 'p', 'scen']]
         };
       }
       if (!neg.length)
@@ -263,10 +264,7 @@
           ['À ton rythme actuel', P0(T.Bas[mi]), 'le ' + c.b.fj(T.date(mi)), 'n-alerte'],
           ['Enveloppes tenues', P0(T.A[ma]), 'au plus bas, le ' + c.b.fj(T.date(ma)), dur ? 'n-alerte' : '']
         ],
-        actions: [
-          ['Voir ce jour dans la ville', 'jour', 'j', T.date(neg)],
-          ['Voir mon plan', 'dossier', 'v', 'cap']
-        ]
+        actions: [['Voir ce jour dans la ville', 'jour', 'j', T.date(neg)], ...filet(c), ['Voir mon plan', 'dossier', 'v', 'cap']]
       };
     },
     () => PASSE
@@ -859,6 +857,7 @@
           cle: c.M.cur
         };
       const t = c.F4.totEvit,
+        pret = window.BUDGET_PLUS4_API.messageFrais(c.M),
         ops = L.map((x) => c.X.L.find((y) => y.date === x.date && y.o.libelle === x.libelle && Math.abs(-y.v - x.montant) < 0.005))
           .filter(Boolean)
           .reverse();
@@ -872,7 +871,11 @@
           sur: 1,
           cle: d.date,
           ops,
-          actions: [['La lettre pour les faire rembourser', 'dossier', 'v', 'conseil']]
+          actions: [
+            pret && !pret.envoye
+              ? ['Le message pour ta banque', 'fp-fiche', 'id', pret.p.id]
+              : ['La lettre pour les faire rembourser', 'dossier', 'v', 'conseil']
+          ]
         };
       return {
         niveau: 'bien',
@@ -2189,29 +2192,47 @@
     W = null;
   };
   // un seuil posé, un repère ajouté : le veilleur concerné relit seul, les autres gardent leur réponse
-  function relire(id) {
-    const w = {M: NEO.M, c: R.c, i: V.findIndex((v) => v.id === id), tous: [], L: []};
-    if (w.i < 0) return;
-    relever(w);
-    const t = w.tous[0];
-    t.v._m = null;
+  function relire(eux) {
+    const w = {M: NEO.M, c: R.c, i: 0, tous: [], L: []},
+      neuf = (x) => w.tous.find((t) => t.v === x.v);
+    V.forEach((v, i) => {
+      if (!eux(v.id)) return;
+      w.i = i;
+      relever(w);
+      v._m = null;
+    });
     conclure({
       M: NEO.M,
       c: R.c,
-      tous: R.tous.map((x) => (x.v.id === id ? t : x)),
-      L: R.toutes.filter((x) => x.v.id !== id).concat(w.L)
+      tous: R.tous.map((x) => neuf(x) || x),
+      L: R.toutes.filter((x) => !neuf(x)).concat(w.L)
     });
   }
   // masquer ou remettre une alerte ne demande aucun calcul : on refait seulement le tri
   const retrier = () => NEO.vigiePrete() && conclure({M: NEO.M, c: R.c, tous: R.tous, L: R.toutes});
   let relit = 0;
-  NEO.vigieOublier = (id) => {
-    if (id && NEO.vigiePrete()) relire(id);
-    else oublier();
+  const redire = () => {
     NEO.salir('maintenant', 'vigie');
     clearTimeout(relit);
     relit = setTimeout(pastille, 300);
   };
+  NEO.vigieOublier = (id) => {
+    if (id && NEO.vigiePrete()) relire((v) => v === id);
+    else oublier();
+    redire();
+  };
+  // une étape cochée, une piste écartée : ceux qui lisent tes pistes relisent dès que ton doigt est levé
+  const DES_PISTES = /^(manque|creux|engagement|frais|soins|faire|offre|etape|arrivee|levier)$/;
+  NEO.vigiePistes = () =>
+    NEO.auCalme(() => {
+      if (!NEO.vigiePrete()) {
+        W = null; // la ronde en cours reprend du début, avec tes pistes d'aujourd'hui
+        return;
+      }
+      R.c.O = window.PISTES.liste(NEO.M, NEO.T);
+      relire((v) => DES_PISTES.test(v));
+      redire();
+    });
   NEO.vigieRejeu = (v) => {
     if (v._r && v._m === NEO.M) return v._r;
     let r;
