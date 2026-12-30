@@ -1143,8 +1143,7 @@
           console.error(x);
         }
     };
-    if (window.requestIdleCallback) requestIdleCallback(f, {timeout: 4000});
-    else setTimeout(f, 1500);
+    setTimeout(() => NEO.auCalme(f), 1500);
     if (ouvert && R && champ() && !champ().value) {
       const r = C.repondre(R.cadre);
       if (r) {

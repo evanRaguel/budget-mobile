@@ -1712,11 +1712,20 @@
       return {
         niveau: x.v > 0 ? 'bien' : Math.abs(x.v) >= 8 ? 'attention' : 'info',
         titre: DIT(x.m.nom) + ' : ' + P(Math.abs(x.v)) + (x.v > 0 ? ' gagnés' : ' perdus') + ' par mois',
-        phrase: DIT('De ' + MES().ecrire(x.m, x.m.avant.v) + ' à ' + MES().ecrire(x.m) + ' depuis le ' + dateA(c, x.m.depuis) + '.'),
+        phrase: DIT(
+          'De ' +
+            MES().ecrire(x.m, x.m.avant.v) +
+            (x.m.cours ? ' le ' + dateA(c, x.m.avant.du) : '') +
+            ' à ' +
+            MES().ecrire(x.m) +
+            (x.m.cours ? ' le ' : ' depuis le ') +
+            dateA(c, x.m.depuis) +
+            '.'
+        ),
         eur: Math.abs(x.v) * 3,
         j: 2,
         sur: x.m.verdict === 'sur' ? 0.9 : 0.6,
-        cle: x.m.id + x.m.depuis,
+        cle: x.m.id + (x.m.cours ? x.m.avant.du : x.m.depuis),
         cles: L.slice(0, 5).map((y) => [DIT(y.m.nom), DIT(MES().ecrire(y.m)), (y.v > 0 ? '+' : '−') + P(Math.abs(y.v)) + ' par mois']),
         actions: [['Voir ce chiffre', 'ms-ouvrir', 'id', x.m.id]]
       };
@@ -2073,11 +2082,12 @@
   NEO.vigiePrete = () => !!R && der === NEO.M;
   // après le premier dessin : la prévision se règle, puis chaque veilleur passe à son tour, sans jamais bloquer un geste
   NEO.calme.push(function ronde(M) {
-    if (NEO.vigiePrete()) return ronde.fin();
     if (M.prev && !M.prev.prete()) {
-      if (M.prev.avancer(12)) NEO.salir('maintenant', 'meteo'); // elle attendait ce réglage
+      M.prev.avancer(12);
       return ronde;
     }
+    NEO.meteo.reprendre(); // elle attendait ce réglage, que je l'aie fini ou qu'une autre carte en ait eu besoin avant moi
+    if (NEO.vigiePrete()) return ronde.fin();
     if (!W || W.M !== M) {
       W = partir(M);
       return ronde;

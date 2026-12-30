@@ -87,6 +87,16 @@ html.n-fige .n-date i {
     transition: none;
   }
 }
+/* Tout ce qui reste fixe à l'écran suit la même règle : le bloc « fixed » est nu, et ce qu'on voit est peint sur une couche posée dedans.
+   Le moteur de l'iPhone redessine en entier un bloc fixe qui porte lui-même un dessin, à chaque pas du défilement ; la couche du dedans, jamais. */
+#n-fond::before,
+.n-tete::before,
+.n-tete > *,
+.n-onglets,
+.n-demander,
+.f-barre {
+  will-change: transform;
+}
 /* le fond de toute la page : une nuit peinte une fois, que rien ne redessine */
 #n-fond {
   position: fixed;
@@ -97,6 +107,14 @@ html.n-fige .n-date i {
   height: 100lvh;
   pointer-events: none;
   z-index: 0;
+}
+#n-fond::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   background:
     radial-gradient(130% 46% at 86% -6%, rgba(112, 66, 158, 0.34), rgba(112, 66, 158, 0)),
     radial-gradient(120% 40% at 0 104%, rgba(178, 82, 104, 0.2), rgba(178, 82, 104, 0)), linear-gradient(180deg, #100d29, #0b0a1c 46%, #0b0a1c);
@@ -5100,12 +5118,20 @@ html.n-fige .n-depuis {
 .c-r.on .c-rb > i {
   background: var(--accent);
 }
-.neo .f-barre {
+.f-fixe {
   position: fixed;
   z-index: 19;
   left: 12px;
   right: 12px;
   bottom: calc(var(--dk) + 8px);
+  height: 52px;
+  pointer-events: none;
+}
+.neo .f-barre {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -7068,6 +7094,17 @@ html.n-fige .n-depuis {
   width: 100%;
   height: 100%;
   display: block;
+}
+/* le ciel en 3D arrive en douceur sur le ciel peint à plat */
+.w-scene .w-3d {
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+.w-scene .w-3d.on {
+  opacity: 1;
+}
+.w-scene .w-3d[hidden] {
+  display: none;
 }
 .w-jours {
   display: grid;
@@ -12981,7 +13018,7 @@ html.n-noir body {
     padding-left: var(--gau);
     padding-right: var(--dro);
   }
-  .neo .f-barre {
+  .f-fixe {
     left: var(--rail);
     right: calc(var(--dro) + 12px);
   }

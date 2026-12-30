@@ -70,6 +70,7 @@
     d: 1
   };
   let el = null,
+    attendue = null, // le modèle dont j'attends encore la prévision : la carte montre alors un message d'attente
     S = null,
     M0 = null,
     gl = null,
@@ -78,6 +79,7 @@
     cv = null,
     tr = null,
     ctx = null,
+    cg = null, // la toile en 3D ; tant que `gl` est vide, le ciel est peint à plat
     boucle = 0,
     dernier = 0,
     eveil = 0, // la dernière fois que quelqu'un y a touché
@@ -336,31 +338,70 @@ void main(){
   gl_FragColor=vec4(clamp(col,0.,1.)+(h(v*uR+uT)-.5)*.012,1.);
 }`;
   const TN = 512;
-  function initGL() {
-    gl = cv.getContext('webgl', {alpha: false, antialias: false, depth: false, stencil: false});
-    if (!gl) return false;
-    const pr = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
-    if (!pr || pr.precision < 23) {
-      gl = null;
-      return false;
-    }
+  // La scène en 3D : préparée hors de l'écran, étape par étape et jamais sous un doigt ; prête, elle se pose sur le ciel peint à plat.
+  // Les deux programmes se compilent de leur côté : la page ne demande où ils en sont qu'une fois qu'ils ont fini.
+  function* monter3D() {
+    const c = document.createElement('canvas'),
+      g = c.getContext('webgl', {alpha: false, antialias: false, depth: false, stencil: false});
+    if (!g) return;
+    yield;
+    const pr = g.getShaderPrecisionFormat(g.FRAGMENT_SHADER, g.HIGH_FLOAT);
+    if (!pr || pr.precision < 23) return;
+    const PR = programmes(g);
+    yield 60;
+    const suite = g.getExtension('KHR_parallel_shader_compile');
+    if (suite) for (let k = 0; k < 40 && !PR.every((x) => g.getProgramParameter(x.p, suite.COMPLETION_STATUS_KHR)); k++) yield 50;
+    yield* matiere(g, PR);
+    yield;
+    cg = c;
+    gl = g;
+    mesurer();
+    peindre(performance.now());
+    c.className = 'w-3d';
+    c.setAttribute('aria-hidden', 'true');
+    c.addEventListener('webglcontextlost', (ev) => {
+      ev.preventDefault();
+      if (gl === g) gl = null; // le ciel à plat reprend sa place dessous
+      c.hidden = true;
+      peindre(performance.now());
+    });
+    c.addEventListener('webglcontextrestored', () => {
+      c.remove();
+      lancer3D();
+    });
+    cv.after(c);
+    yield;
+    c.classList.add('on');
+    veiller();
+  }
+  function lancer3D() {
+    const n = el;
+    cg = gl = null;
+    if (!window.SANSGL) NEO.parEtapes(monter3D(), () => el === n && n.isConnected, 'ciel de la météo');
+  }
+  function programmes(gl) {
     const co = (t, s) => {
       const q = gl.createShader(t);
       gl.shaderSource(q, s);
       gl.compileShader(q);
-      if (!gl.getShaderParameter(q, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('météo : ' + gl.getShaderInfoLog(q));
       return q;
     };
-    const lier = (fs, U) => {
-      const p = gl.createProgram();
-      gl.attachShader(p, co(gl.VERTEX_SHADER, VS));
-      gl.attachShader(p, co(gl.FRAGMENT_SHADER, fs));
+    return [FN, FS].map((fs) => {
+      const p = gl.createProgram(),
+        s = [co(gl.VERTEX_SHADER, VS), co(gl.FRAGMENT_SHADER, fs)];
+      s.forEach((q) => gl.attachShader(p, q));
       gl.bindAttribLocation(p, 0, 'a');
       gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('météo : ' + gl.getProgramInfoLog(p));
-      const o = {p};
+      return {p, s};
+    });
+  }
+  function* matiere(gl, PR) {
+    const lier = (x, U) => {
+      if (!gl.getProgramParameter(x.p, gl.LINK_STATUS) && !gl.isContextLost())
+        throw new Error('météo : ' + (gl.getProgramInfoLog(x.p) || x.s.map((q) => gl.getShaderInfoLog(q)).join(' ')));
+      const o = {p: x.p};
       U.forEach((u) => {
-        o[u] = gl.getUniformLocation(p, u);
+        o[u] = gl.getUniformLocation(x.p, u);
       });
       return o;
     };
@@ -372,7 +413,7 @@ void main(){
     // la matière des nuages, une fois pour toutes
     const mat = gl.createTexture(),
       fb = gl.createFramebuffer(),
-      pn = lier(FN, []);
+      pn = lier(PR[0], []);
     gl.bindTexture(gl.TEXTURE_2D, mat);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, TN, TN, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -387,7 +428,8 @@ void main(){
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    prog = lier(FS, ['uR', 'uT', 'uZ', 'uE', 'uEx', 'uS', 'uB', 'uJ', 'uN']);
+    yield;
+    prog = lier(PR[1], ['uR', 'uT', 'uZ', 'uE', 'uEx', 'uS', 'uB', 'uJ', 'uN']);
     gl.useProgram(prog.p);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, mat);
@@ -398,7 +440,6 @@ void main(){
     gl.bindTexture(gl.TEXTURE_2D, tex);
     [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach((w) => gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE));
     [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach((w) => gl.texParameteri(gl.TEXTURE_2D, w, gl.LINEAR));
-    return true;
   }
   // ce que le ciel lit, colonne par colonne : la chance du jour (r), la paye (g), et la même chance adoucie sur les jours voisins, pour les nuages (b)
   const LT = 128,
@@ -458,6 +499,7 @@ void main(){
         so = (i + 0.5) / LT;
       }
     }
+    Z.but = so;
     Z.so = Z.so == null ? so : Z.so + (so - Z.so) * 0.1;
     const s = bor(Z.so, 0.08, 0.92);
     if (!gl) {
@@ -465,8 +507,8 @@ void main(){
       return;
     }
     if (gl.isContextLost()) return;
-    const w = cv.width,
-      hh = cv.height;
+    const w = cg.width,
+      hh = cg.height;
     gl.viewport(0, 0, w, hh);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, LT, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, donnees);
     gl.uniform2f(prog.uR, Z.L, Z.H);
@@ -773,10 +815,13 @@ void main(){
   };
   function rendre(n) {
     // la fourchette se règle en rejouant trois ans : la carte garde son dernier dessin, ou sa place, le temps que ce soit fait
-    if (NEO.M.prev && !NEO.M.prev.prete())
+    if (NEO.M.prev && !NEO.M.prev.prete()) {
+      attendue = NEO.M;
       return el === n && n._pret
         ? undefined
         : NEO.attente('La météo de ton argent', 'Je rejoue tes trois ans pour régler ma prévision.', 760);
+    }
+    attendue = null;
     S = B().suites(NEO.M);
     if (!S) {
       n._pret = false; // la carte se remontera entière au prochain dessin
@@ -791,7 +836,6 @@ void main(){
     if (el !== n || !n._pret) {
       el = n;
       n._pret = true;
-      gl = null;
       ctx = null;
       n.innerHTML =
         '<div class="n-carte w-carte"><header><h2>La météo de ton argent</h2><p class="w-phrase" id="w-phrase"></p></header><div class="w-col w-c1"><div class="w-scene" id="w-scene" tabindex="0" role="slider" aria-label="Jour de la prévision" aria-valuemin="0"><canvas id="w-ciel" aria-hidden="true"></canvas><canvas id="w-fils" aria-hidden="true"></canvas></div>' +
@@ -800,25 +844,8 @@ void main(){
         '<div class="w-moments"><h3>Chaque point est un moment de ta vie</h3><p class="n-note"><span id="w-compte"></span></p><div class="w-points" id="w-points"></div><div id="w-moment"></div></div></div></div>';
       cv = $('w-ciel');
       tr = $('w-fils');
-      try {
-        if (!initGL()) gl = null;
-      } catch (q) {
-        console.warn(q.message);
-        gl = null;
-        cv.replaceWith(cv.cloneNode());
-        cv = $('w-ciel');
-      }
-      if (gl) {
-        cv.addEventListener('webglcontextlost', (ev) => ev.preventDefault());
-        cv.addEventListener('webglcontextrestored', () => {
-          try {
-            initGL();
-          } catch (q) {
-            gl = null;
-          }
-        });
-      }
       ctx = tr.getContext('2d');
+      lancer3D();
       gestes();
       if ('IntersectionObserver' in window)
         new IntersectionObserver(
@@ -831,6 +858,8 @@ void main(){
       else Z.visible = true;
       if ('ResizeObserver' in window)
         new ResizeObserver(() => {
+          const z = $('w-scene');
+          if (!z || (z.clientWidth === Z.L && z.clientHeight === Z.H)) return; // le premier appel ne dit rien de nouveau
           mesurer();
           tracer();
           points();
@@ -847,6 +876,7 @@ void main(){
     $('w-d0').textContent = court() + ' jours';
     mesurer();
     tout();
+    peindre(performance.now()); // le ciel est là tout de suite, même si la page glisse encore
     veiller();
   }
   function mesurer() {
@@ -856,13 +886,16 @@ void main(){
     Z.H = z.clientHeight;
     Z.d = Math.min(devicePixelRatio || 1, 2);
     Z.haut = 16;
-    const k = gl ? Math.min(devicePixelRatio || 1, 1.25) : 1,
-      w = Math.round(Z.L * k),
-      h = Math.round(Z.H * k);
-    if (cv.width !== w || cv.height !== h) {
-      cv.width = w;
-      cv.height = h;
-    }
+    [
+      [cv, 1],
+      [cg, Math.min(devicePixelRatio || 1, 1.25)]
+    ].forEach(([c, k]) => {
+      const w = Math.round(Z.L * k),
+        h = Math.round(Z.H * k);
+      if (!c || (c.width === w && c.height === h)) return;
+      c.width = w;
+      c.height = h;
+    });
     const w2 = Math.round(Z.L * Z.d),
       h2 = Math.round(Z.H * Z.d);
     if (tr.width !== w2 || tr.height !== h2) {
@@ -1029,7 +1062,8 @@ void main(){
       return;
     }
     dernier = ms;
-    let bouge = false;
+    let bouge = false,
+      change = !!gl; // peint à plat, le ciel ne se refait que quand il change
     if (Z.entree < 1) {
       Z.entree = NEO.reduit ? 1 : Math.min(1, Z.entree + dt / 1.7);
       bouge = true;
@@ -1039,6 +1073,7 @@ void main(){
         const d = Z.risques[t] - Z.vus[t];
         if (Math.abs(d) > 0.002) {
           Z.vus[t] += d * Math.min(1, dt * 7);
+          change = true;
         } else Z.vus[t] = Z.risques[t];
       }
     // un éclair de temps en temps, là où l'orage commence, jamais plus d'un toutes les 4 secondes
@@ -1055,7 +1090,7 @@ void main(){
         eclair.b = Math.random() * 90;
       }
     }
-    peindre(ms);
+    if (bouge || change || Math.abs(Z.but - Z.so) > 0.002) peindre(ms);
     if (bouge) tracer();
     if (NEO.reduit && !bouge && Z.fige) return;
     if (!bouge && !eclair.g && performance.now() - eveil > 20000) return; // personne ne le touche : le ciel garde sa dernière image
@@ -1105,6 +1140,11 @@ void main(){
   NEO.module('maintenant', {id: 'meteo', ordre: 8, large: true, haut: 760, rendre});
   NEO.meteo = {
     etat: Z,
+    reprendre: () => {
+      if (!attendue || attendue !== NEO.M || !NEO.M.prev.prete()) return;
+      attendue = null;
+      NEO.salir('maintenant', 'meteo');
+    },
     TEMPS,
     niveau,
     peindre: (ms) => {

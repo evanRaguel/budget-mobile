@@ -2114,6 +2114,8 @@
   }
 
   /* --- moteur fin de mois réelle --- */
+  // la même somme, dans deux listes : son libellé peut dire son mois dans l'une et pas dans l'autre (« celui de mai »), jamais son nom nu
+  const memeDue = (a, b) => a.date === b.date && a.montant === b.montant && (a.nu || a.label) === (b.nu || b.label);
   // une somme à payer avant ta paye ; quand je compte depuis un jour passé, une somme due depuis se paie avec elle
   const avantPaye = (M, o) => M.compte === M.today || (o.prevu || o.date) < M.payTient;
   function finDeMois(M, extra) {
@@ -2569,11 +2571,7 @@
       const from = addDays(m + '-01', -1),
         to = mdate(m, dim(m));
       const obl = obligations(M, from, to).filter(
-        (o) =>
-          !(
-            (o.retard && (i > 0 || avantPaye(M, o))) ||
-            (i === 0 && o.date < M.payDate && M.fdm.list.some((x) => x.date === o.date && x.label === o.label))
-          )
+        (o) => !((o.retard && (i > 0 || avantPaye(M, o))) || (i === 0 && o.date < M.payDate && M.fdm.list.some((x) => memeDue(x, o))))
       );
       const fixe = r2(
         sum(
@@ -3259,7 +3257,7 @@
     toast("L'heure de cet appareil est fausse : je compte avec celle de GitHub.");
   }
   // « rien de neuf depuis cette version ? » : GitHub répond en un mot, sans renvoyer tout le fichier
-  async function chargerDepot(t, entier) {
+  async function chargerDepot(t, entier, encore) {
     const garde = entier ? null : copieLocale(),
       si = garde && LS.get('budget-etag', ''),
       r = await gh('/contents/' + DEPOT.data + '?ref=' + DEPOT.branch, si ? {si} : null, t, true);
@@ -3272,7 +3270,9 @@
       throw e;
     }
     const txt = await r.text();
-    if (si && !txt) return chargerDepot(t, true); // un vieux navigateur qui rend le « rien de neuf » en réponse vide
+    if (si && !txt) return chargerDepot(t, true, encore); // un vieux navigateur qui rend le « rien de neuf » en réponse vide
+    await mainLibre();
+    if (encore && !encore()) return null; // une lecture plus récente a pris la suite
     const D = JSON.parse(txt);
     try {
       localStorage.removeItem('budget-etag'); // la version n'est retenue que si la copie est bien écrite
@@ -3437,7 +3437,7 @@
     }
     LS.set('budget-rep', REP.list);
     const vivantes = Q.filter((e) => !REP.list[e.id] && Date.now() - Date.parse(e.at) < REPONSE_MIN * 60e3);
-    if (ch || (REP.attendait && !vivantes.length)) refresh();
+    if (ch || (REP.attendait && !vivantes.length)) refaireAuCalme();
     REP.attendait = vivantes.length > 0;
     if (vivantes.length && document.visibilityState !== 'hidden') REP.timer = setTimeout(suivreReponses, 10000);
   }
@@ -4705,13 +4705,17 @@
       VUES()
         .filter((x) => !v || x[0] === v)
         .map((x) => () => dansVue(x[0], () => x[1](M))),
-      (window.BUDGET_PLUS || []).map((f) => () => {
-        try {
-          f(M, v);
-        } catch (e) {
-          console.error(e);
-        }
-      }),
+      ...(window.BUDGET_PLUS || []).map((f) =>
+        v && f.etapes
+          ? f.etapes(M, v)
+          : () => {
+              try {
+                f(M, v);
+              } catch (e) {
+                console.error(e);
+              }
+            }
+      ),
       [() => renderPied(M)]
     );
   }
@@ -7538,7 +7542,17 @@
     const c = LS.get('budget-cache', null);
     return c && c.generated_at ? c : null;
   };
+  // De nouvelles données arrivent souvent pendant que ton doigt fait défiler la page : tout recalculer à ce moment-là la figerait.
+  // Elles attendent que la main soit libre, quinze secondes au plus. Le tout premier affichage, lui, n'attend jamais.
+  const mainLibre = () => (LOADED && window.NEO && window.NEO.auCalme ? new Promise((f) => window.NEO.auCalme(f, 15000)) : null);
+  // `avant` : ce qui doit changer au même instant que les chiffres (les noms de tes enseignes, par exemple)
+  const refaireAuCalme = async (avant) => {
+    await mainLibre();
+    if (avant) avant();
+    if (!$('app').hidden) refresh(); // fermée à clé pendant l'attente : elle le reste
+  };
   let RENOUE = 0,
+    DEPART = 0, // chaque lecture a son numéro : dès qu'une plus récente commence, la précédente s'arrête
     LECTURE = 0; // le début de la dernière lecture de ton dépôt
   async function start() {
     const t = getTok();
@@ -7548,6 +7562,7 @@
     }
     clearTimeout(RENOUE);
     LECTURE = Date.now();
+    const moi = ++DEPART;
     // ouverture immédiate avec les derniers chiffres gardés sur l'appareil, puis vérification dans ton dépôt
     const c = window.NEO && !LOADED ? copieLocale() : null;
     if (c) {
@@ -7561,17 +7576,18 @@
     }
     let D;
     try {
-      D = await chargerDepot(t);
+      D = await chargerDepot(t, false, () => moi === DEPART);
     } catch (e) {
-      sansDepot(e);
+      if (moi === DEPART) sansDepot(e);
       return;
     }
+    if (!D || moi !== DEPART) return;
     OUVERT = true;
     DEPOT_ERR = '';
     HORS_LIGNE = EN_VERIF = false;
     const fresh = afficher(D);
     const [chBanque] = await Promise.all([lireBanque(), renvoyer()]);
-    if ((await lireInbox(fresh)) || chBanque) refresh();
+    if ((await lireInbox(fresh)) || chBanque) await refaireAuCalme();
     suivreReponses();
   }
   // Ton dépôt n'a pas répondu. Panne de réseau ou de GitHub : tes derniers chiffres restent, et la page réessaie seule.
@@ -7632,7 +7648,7 @@
   window.addEventListener('online', () => {
     if (!tok()) return;
     if (HORS_LIGNE || $('lockre')) start();
-    else if (enAttente()) renvoyer().then((k) => k && refresh()); // un message écrit dans un tunnel part dès la sortie
+    else if (enAttente()) renvoyer().then((k) => k && refaireAuCalme()); // un message écrit dans un tunnel part dès la sortie
   });
   // une page laissée ouverte suit toute seule : un nouveau jour recompte tout, dix minutes sans lecture relisent ton dépôt
   setInterval(() => {
@@ -7775,6 +7791,7 @@
     installee,
     tok,
     refresh,
+    refaireAuCalme,
     ageAt,
     DEPOT,
     retirerJeton,

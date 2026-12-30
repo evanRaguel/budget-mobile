@@ -382,6 +382,7 @@
             le: s.le,
             par: 'robot',
             officiel: !!s.officiel,
+            publie: jour(s.publie),
             etat: s.etat === 'panne' && /^affiche encore/.test(s.pourquoi || '') ? 'retard' : s.etat,
             pourquoi: s.pourquoi || '',
             depuisPanne: s.panne_depuis,
@@ -428,7 +429,15 @@
       },
       J
     );
-    if (m.v != null && H.length && Math.abs(H[H.length - 1].v - m.v) > m.tol + 1e-9)
+    // un cours change tous les jours : la page n'en connaît que quelques jours, elle ne dit jamais « du 11 au 18 »
+    m.cours = m.rythme <= 5 && !m.offre && H.length > 1;
+    if (m.cours && m.v != null) {
+      const x = m.accord.find((y) => y.v === m.v) || m.accord[0],
+        z = H[H.length - 1],
+        j = (x && (x.publie || jourLu(x.le))) || z.du;
+      m.detail = 'cours du ' + b.fj(j);
+      if (j > z.du && m.v !== z.v) H.push({du: j, v: m.v});
+    } else if (m.v != null && H.length && Math.abs(H[H.length - 1].v - m.v) > m.tol + 1e-9)
       H.push({du: jour(d.depuis) && jour(d.depuis) > H[H.length - 1].du ? jour(d.depuis) : jour(m.le) || M.today, v: m.v});
     m.badge = m.verdict === 'seule' && L.some((x) => x.officiel && x.org === m.accord[0].org) ? 'officielle' : m.verdict;
     m.lu =
@@ -441,7 +450,7 @@
     const k = H.length - 1;
     m.depuis = k >= 0 ? H[k].du : jour(d.depuis);
     m.avant = k >= 1 ? H[k - 1] : null;
-    m.evol = m.avant ? b.r2(m.v - m.avant.v) : null;
+    m.evol = m.avant ? +(m.v - m.avant.v).toFixed(Math.max(2, m.dec)) : null;
     m.evolPc = m.avant && m.avant.v ? (m.v / m.avant.v - 1) * 100 : null;
     return m;
   }

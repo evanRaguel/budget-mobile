@@ -18,8 +18,9 @@
       const R = JSON.parse(await r.text());
       NEO.ls('neo-reperes', {at: Date.now(), f: FORME, R});
       if (R0 && JSON.stringify(R0.R) === JSON.stringify(R)) return;
-      window.MARCHANDS.configurer(R);
-      if (NEO.M) B.refresh(); /* un modèle neuf : tout ce qui gardait les anciens noms est refait */
+      const poser = () => window.MARCHANDS.configurer(R);
+      if (NEO.M) B.refaireAuCalme(poser); /* un modèle neuf : tout ce qui gardait les anciens noms est refait */
+      else poser();
     } catch (e) {}
   };
   // rappel du chiffre du jour quand la surface n'est plus à l'écran
@@ -71,7 +72,9 @@
   // ce que la prochaine ouverture montrera tout de suite : gardé quand tout est calme
   let tE = 0;
   const garder = () => {
-    if (window.ECLAIR && (document.hidden || !window.ECLAIR.garder(true))) tE = setTimeout(garder, 5000);
+    const t0 = performance.now();
+    if (window.ECLAIR && (document.hidden || NEO.occupe() || !window.ECLAIR.garder(true))) tE = setTimeout(garder, 5000);
+    NEO.travail("image de l'ouverture", t0);
   };
   NEO.calme.push(() => {
     clearTimeout(tE);

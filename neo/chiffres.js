@@ -49,7 +49,11 @@
       }));
     if (P) S.push({v: P.v, du: P.le, au: null, x0: x(jours(P.le)), x1: x(t1), y: y(P.v), prevu: 1});
     const d = S.filter((s) => !s.prevu)
-      .map((s, i) => (i ? 'V' + s.y.toFixed(1) : 'M' + s.x0.toFixed(1) + ' ' + s.y.toFixed(1)) + 'H' + s.x1.toFixed(1))
+      .map((s, i) =>
+        m.cours
+          ? (i ? 'L' : 'M') + s.x0.toFixed(1) + ' ' + s.y.toFixed(1) + (s.au ? '' : 'H' + s.x1.toFixed(1))
+          : (i ? 'V' + s.y.toFixed(1) : 'M' + s.x0.toFixed(1) + ' ' + s.y.toFixed(1)) + 'H' + s.x1.toFixed(1)
+      )
       .join('');
     return {S, d, x, y, t0, t1, auj: x(auj), P: S.find((s) => s.prevu) || null};
   }
@@ -81,7 +85,8 @@
   function change(m) {
     // ce qui a bougé, et quand
     if (m.offre || m.fin) return m.fin ? "jusqu'au " + B().fj(m.fin) : 'sans date de fin';
-    if (m.evol == null || !m.depuis) return m.detail;
+    if (!m.evol || !m.depuis) return m.detail;
+    if (m.cours) return X().ecrireEcart(m, m.evol) + ' depuis le ' + B().fj(m.avant.du);
     return m.id === 'prix-france' || m.id === 'prix-guadeloupe'
       ? m.detail
       : X().ecrireEcart(m, m.evol) +
@@ -398,11 +403,20 @@
     const s = G.S[F.k],
       z = $('ms-lu'),
       pl = $('ms-plan');
-    $('ms-sel').setAttribute('d', 'M' + s.x0.toFixed(1) + ' ' + s.y.toFixed(1) + 'H' + Math.max(s.x0 + 3, s.x1).toFixed(1));
+    $('ms-sel').setAttribute(
+      'd',
+      m.cours
+        ? 'M' + (s.x0 - 5).toFixed(1) + ' ' + s.y.toFixed(1) + 'h10'
+        : 'M' + s.x0.toFixed(1) + ' ' + s.y.toFixed(1) + 'H' + Math.max(s.x0 + 3, s.x1).toFixed(1)
+    );
     const t = s.prevu
       ? (m.prochain.sens ? m.prochain.sens + ' ' : '') + X().ecrire(m, s.v) + ' attendu le ' + an(s.du)
       : X().ecrire(m, s.v) +
-        (s.au ? ' du ' + an(s.du) + ' au ' + an(B().addDays(s.au, -1)) : (s.du > NEO.M.today ? ' à partir du ' : ' depuis le ') + an(s.du));
+        (m.cours
+          ? ' le ' + an(s.du)
+          : s.au
+            ? ' du ' + an(s.du) + ' au ' + an(B().addDays(s.au, -1))
+            : (s.du > NEO.M.today ? ' à partir du ' : ' depuis le ') + an(s.du));
     z.innerHTML = '<b>' + dit(t.replace(/^./, (c) => c.toUpperCase())) + '</b>';
     pl.setAttribute('aria-valuenow', F.k + 1);
     pl.setAttribute('aria-valuetext', t);
@@ -430,7 +444,7 @@
           S = F.G.S;
         let k = 0;
         S.forEach((s, i) => {
-          if (x >= s.x0 - 2) k = i;
+          if (F.m.cours && !s.prevu ? Math.abs(x - s.x0) < Math.abs(x - S[k].x0) : x >= s.x0 - 2) k = i;
         });
         pointer(k);
       };
@@ -510,7 +524,7 @@
         '</p><p class="ms-dit">' +
         dit(
           m.detail.replace(/^./, (c) => c.toUpperCase()) +
-            (m.depuis && !m.offre && m.histoire.length > 1
+            (m.depuis && !m.offre && !m.cours && m.histoire.length > 1
               ? ', ' + (m.depuis > NEO.M.today ? 'à partir du ' : 'depuis le ') + an(m.depuis)
               : '') +
             '.'

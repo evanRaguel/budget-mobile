@@ -307,17 +307,37 @@
       if (e[0] !== 'maintenant')
         $('e-' + e[0]).innerHTML = '<div class="n-entree" id="i-' + e[0] + '"></div><div class="n-fond" id="m-' + e[0] + '"></div>';
     });
+    // une carte qui arrive à l'écran se dessine aussitôt, et avec elle celles du dessus : leur hauteur pousse ce qu'on regarde, une fois suffit.
+    // Celles du dessous, une seule par image pendant que la page glisse.
+    // Celle qu'une carte du dessus repousse plus bas garde son tour ; celle qui est déjà passée au-dessus le perd
+    const approche = new Map(); // carte → 0 à l'écran, 1 plus haut, 2 plus bas
+    let enA = 0;
+    const dessinerA = () => {
+      enA = 0;
+      let fait = false;
+      for (const [s, ou] of Array.from(approche).sort((a, b) => a[1] - b[1])) {
+        if (ou === 2 && fait && NEO.enDefil()) break;
+        approche.delete(s);
+        if (!s._sale || (!s._vu && s._passee)) continue;
+        rendreModule(s);
+        fait = true;
+      }
+      if (approche.size) enA = NEO.raf(dessinerA);
+    };
     obs =
       'IntersectionObserver' in window
         ? new IntersectionObserver(
-            (L) =>
+            (L) => {
               L.forEach((x) => {
-                if (x.isIntersecting) {
-                  const s = x.target;
-                  s._vu = true;
-                  if (s._sale) rendreModule(s);
-                } else x.target._vu = false;
-              }),
+                const s = x.target,
+                  r = x.boundingClientRect;
+                s._vu = x.isIntersecting;
+                s._passee = r.top < 0;
+                if (s._vu && s._sale) approche.set(s, r.top >= innerHeight ? 2 : r.bottom <= 0 ? 1 : 0);
+              });
+              if (enA) NEO.caf(enA);
+              dessinerA();
+            },
             {rootMargin: '500px 0px'}
           )
         : null;
@@ -351,6 +371,8 @@
       if (f) f();
     });
     addEventListener('keydown', touches);
+    addEventListener('pagehide', () => aGarder && garderPlaces());
+    document.addEventListener('visibilitychange', () => document.hidden && aGarder && garderPlaces());
     let der = -1;
     const surDefil = () => {
       const y = scrollY;
@@ -365,7 +387,9 @@
     addEventListener(
       'scroll',
       () => {
-        tDefil = performance.now();
+        if (retenu)
+          retenu = false; // c'est la page qui se remet en place, pas ton doigt
+        else tDefil = performance.now();
         surDefil();
       },
       {passive: true}
@@ -378,6 +402,36 @@
       history.replaceState({neo: {espace: NEO.espace}}, '');
     } catch (e) {}
   }
+  /* La place que chaque carte prenait la dernière fois, sur cet écran : elle est réservée avant que la carte soit prête.
+     Sans elle, une carte prête en retard pousse d'un coup celles du dessous, sous le doigt. Une carte qu'on a touchée (dépliée, filtrée) ne compte plus. */
+  const PLACES = 'neo-places';
+  let places = null,
+    aGarder = 0;
+  const place = (id) => {
+    if (!places || places.w !== innerWidth) {
+      const t = ls(PLACES);
+      places = t && t.w === innerWidth && t.h ? t : {w: innerWidth, h: {}};
+    }
+    return places.h[id] || 0;
+  };
+  const garderPlaces = () => {
+    clearTimeout(aGarder);
+    aGarder = 0;
+    if (places && B().tok()) ls(PLACES, places); // un appareil oublié n'a plus rien à retenir
+  };
+  const mesure =
+    'ResizeObserver' in window
+      ? new ResizeObserver((L) =>
+          L.forEach((x) => {
+            const s = x.target,
+              h = Math.round(x.contentRect.height);
+            if (!h || s._sale || s._attend || s._touchee || !s._o || Math.abs(place(s._o.id) - h) < 2) return;
+            places.h[s._o.id] = h;
+            clearTimeout(aGarder);
+            aGarder = setTimeout(() => NEO.auCalme(garderPlaces), 1500);
+          })
+        )
+      : null;
   function poserModules(espace) {
     const p = $('m-' + espace);
     if (!p) return;
@@ -390,9 +444,11 @@
         s.className = 'n-bloc' + (o.large ? ' n-large' : '');
         s._o = o;
         s._sale = true;
-        if (o.haut) s.style.minHeight = o.haut + 'px';
+        const h = place(o.id) || o.haut;
+        if (h) s.style.minHeight = h + 'px';
         if (obs) obs.observe(s);
         else s._vu = true;
+        if (mesure) mesure.observe(s);
       }
       const q = NEO.tiroirs ? NEO.tiroirs.poser(s, o) : s; // la carte, ou le tiroir qui la porte
       if (p.children[k] !== q) p.insertBefore(q, p.children[k] || null);
@@ -401,12 +457,16 @@
   function rendreModule(s) {
     if (!NEO.M || (s.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) return;
     s._sale = false;
+    const t0 = performance.now();
     try {
       const r = s._o.rendre(s, NEO.M, NEO.T);
       if (typeof r === 'string') s.innerHTML = r;
       s.classList.toggle('rien', !s.firstChild);
       if (s._t) s._t.classList.toggle('mb-vide', !s.firstChild);
       s.style.minHeight = '';
+      const att = s.firstElementChild && s.firstElementChild.classList.contains('n-attend');
+      if (att && place(s._o.id)) s.firstElementChild.style.minHeight = place(s._o.id) + 'px';
+      s._attend = att;
       if (s._o.apres) s._o.apres(s, NEO.M, NEO.T);
       if (s._o.cadran && !s._o.cadran.seul && NEO.epingles) NEO.epingles.coin(s, s._o);
       if (NEO.mots) NEO.mots.poser(s);
@@ -415,9 +475,33 @@
       s.innerHTML =
         '<div class="n-carte"><p class="n-note">Cette partie n\'a pas pu s\'afficher. Le reste de la page marche ; le détail est dans les dossiers.</p></div>';
     }
+    NEO.travail(s._o.id, t0);
   }
   const range = (s) => !!s._t && s._t.classList.contains('mb-plie'); // dans un tiroir fermé : dessinée quand il s'ouvrira
-  function salir(espace, id) {
+  /* Ce que tu regardes reste à sa place quand une partie déjà passée change de hauteur : les vieux iPhone ne le font pas d'eux-mêmes.
+     Jamais pendant que la page glisse : toucher au défilement à ce moment-là l'arrêterait net. */
+  let retenu = false,
+    enTenue = false;
+  function tenir(f) {
+    const p = !enTenue && scrollY > 60 && !ouvF && !ouvD && !NEO.occupe() && $('m-' + NEO.espace),
+      s = p && [].find.call(p.children, (x) => x.getBoundingClientRect().bottom > 90);
+    if (!s) return f();
+    const y = s.getBoundingClientRect().top;
+    enTenue = true;
+    try {
+      return f();
+    } finally {
+      enTenue = false;
+      const r = s.getBoundingClientRect(),
+        d = r.height ? r.top - y : 0;
+      if (Math.abs(d) > 1) {
+        retenu = true;
+        scrollBy(0, d);
+      }
+    }
+  }
+  const salir = (espace, id) => tenir(() => refaire(espace, id));
+  function refaire(espace, id) {
     document.querySelectorAll((espace ? '#m-' + espace + ' ' : '#neo ') + '.n-bloc').forEach((s) => {
       if (id && s.id !== 'b-' + id) return;
       s._sale = true;
@@ -543,6 +627,96 @@
   /* ---------- pendant que ton doigt fait défiler la page, les scènes gardent leur dernière image : le téléphone ne fait que glisser ---------- */
   let tDefil = -1e9;
   NEO.enDefil = () => performance.now() - tDefil < 160;
+
+  /* ---------- rien de lourd ne commence sous un doigt, ni pendant que la page glisse encore : un calcul de plus, et elle resterait collée ---------- */
+  let tGeste = -1e9,
+    doigts = 0;
+  ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'pointerdown', 'wheel'].forEach((t) =>
+    addEventListener(
+      t,
+      (ev) => {
+        tGeste = performance.now();
+        if (ev.touches) doigts = ev.touches.length;
+      },
+      {passive: true, capture: true}
+    )
+  );
+  // un travail un peu long laisse son nom et ses heures : la mesure de fluidité (neo/fluide.js) dit ainsi ce qui a bloqué la page
+  NEO.travaux = [];
+  NEO.travail = (nom, debut) => {
+    const fin = performance.now();
+    if (fin - debut < 8) return;
+    NEO.travaux.push([nom, debut, fin]);
+    if (NEO.travaux.length > 40) NEO.travaux.shift();
+  };
+  NEO.occupe = () => {
+    const t = performance.now();
+    return t - Math.max(tDefil, tGeste) < 320 || (doigts > 0 && t - tGeste < 3000); // un doigt posé sans bouger compte aussi, trois secondes au plus
+  };
+  // lance f tout de suite, ou dès que la main est libre ; `max` : au plus tard, en millisecondes. Rend de quoi l'annuler
+  NEO.auCalme = (f, max) => {
+    const fin = max ? performance.now() + max : Infinity;
+    let t = 0;
+    const essai = () => {
+      if (NEO.occupe() && performance.now() < fin) t = setTimeout(essai, 90);
+      else f();
+    };
+    essai();
+    return () => clearTimeout(t);
+  };
+  // un long travail coupé en étapes (un générateur) : chacune attend que la main soit libre, et la page garde une image entre deux.
+  // `encore` : faux dès que ce travail ne sert plus ; `yield 50` : attendre 50 ms avant la suite
+  NEO.parEtapes = (g, encore, nom) => {
+    const pas = () =>
+      NEO.auCalme(() => {
+        if (encore && !encore()) return;
+        const t0 = performance.now();
+        let r = null;
+        try {
+          r = g.next();
+        } catch (x) {
+          console.warn(x.message || x);
+          return;
+        }
+        NEO.travail(nom || 'étape', t0);
+        if (!r.done) NEO.raf(() => setTimeout(pas, r.value || 0));
+      });
+    pas();
+  };
+
+  /* ---------- deux doigts sur une scène ---------- */
+  // Un écouteur qui peut refuser le geste oblige le téléphone à attendre la page avant chaque défilement parti de la scène.
+  // Ici personne n'attend : le premier doigt fait défiler tout seul, et la scène se réserve le deuxième en changeant son `touch-action`.
+  NEO.pincer = (z, debut, bouge, fin) => {
+    const o = {passive: true};
+    let deux = false;
+    z.addEventListener(
+      'touchstart',
+      (ev) => {
+        const n = ev.touches.length;
+        if (n === 1) z.style.touchAction = 'none';
+        else if (n === 2) {
+          deux = true;
+          debut(ev);
+        }
+      },
+      o
+    );
+    z.addEventListener('touchmove', (ev) => deux && ev.touches.length === 2 && bouge(ev), o);
+    ['touchend', 'touchcancel'].forEach((t) =>
+      z.addEventListener(
+        t,
+        (ev) => {
+          if (!ev.touches.length) z.style.touchAction = '';
+          if (deux && ev.touches.length < 2) {
+            deux = false;
+            setTimeout(fin, 60); // le doigt qui reste ne compte pas comme un toucher
+          }
+        },
+        o
+      )
+    );
+  };
 
   /* ---------- un écran plein cadre fige tous les dessins qui tournent derrière lui ---------- */
   const rafVrai = window.requestAnimationFrame.bind(window),
@@ -876,7 +1050,9 @@
     }
   };
   function clics(e) {
-    const b = e.target.closest && e.target.closest('[data-act]');
+    const b = e.target.closest && e.target.closest('[data-act]'),
+      s = e.target.closest && e.target.closest('.n-bloc');
+    if (s) s._touchee = true;
     if (b && ACTES[b.dataset.act]) {
       e.preventDefault();
       ACTES[b.dataset.act](b, e);
@@ -894,7 +1070,8 @@
   }
 
   /* ---------- données ---------- */
-  function rendre(M, info) {
+  const rendre = (M, info) => tenir(() => montrer(M, info));
+  function montrer(M, info) {
     monter();
     NEO.M = M;
     NEO.info = info || {};
@@ -934,13 +1111,15 @@
     suiteEn = M;
     const pas = () => {
       if (suiteEn !== M || !L.length) return;
-      const f = L.shift();
+      const f = L.shift(),
+        t0 = performance.now();
       try {
         const r = f(M, NEO.T);
         if (typeof r === 'function') L.unshift(r); // un travail long rend sa suite
       } catch (e) {
         console.error(e);
       }
+      NEO.travail('calculs du départ', t0);
       att(pas);
     };
     rafVrai(() => setTimeout(pas, 30));
@@ -988,6 +1167,7 @@
     etatFrais,
     salir,
     dessiner: rendreModule,
+    tenir,
     entete,
     NOMV,
     raf: rafVrai,

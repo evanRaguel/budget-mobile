@@ -1291,23 +1291,13 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
         d: Math.max(24, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY))
       };
     };
-    z.addEventListener(
-      'touchstart',
+    NEO.pincer(
+      z,
       (ev) => {
-        if (ev.touches.length === 2) {
-          ev.preventDefault();
-          const p = deux(ev);
-          pince = {p, Z: S.Z, ox: S.ox, oy: S.oy};
-          d0 = null;
-        }
+        pince = {p: deux(ev), Z: S.Z, ox: S.ox, oy: S.oy};
+        d0 = null;
       },
-      {passive: false}
-    );
-    z.addEventListener(
-      'touchmove',
       (ev) => {
-        if (!pince || ev.touches.length !== 2) return;
-        ev.preventDefault();
         const p = deux(ev),
           Z = bor((pince.Z * p.d) / pince.p.d, 0.8, 9),
           cx = zone.x + zone.w / 2,
@@ -1322,18 +1312,11 @@ void main(){float g0=abs(s.w);float t=clamp(k*1.4-s.z*.4,0.,1.);t=t*t*(3.-2.*t);
         traitSale = true;
         reveiller();
       },
-      {passive: false}
-    );
-    const lache = (ev) => {
-      if (pince && ev.touches.length < 2) {
-        setTimeout(() => {
-          pince = null;
-        }, 60);
+      () => {
+        pince = null;
         if (S.Z < 1.08) dezoomer();
       }
-    };
-    z.addEventListener('touchend', lache);
-    z.addEventListener('touchcancel', lache);
+    );
     z.addEventListener('keydown', (ev) => {
       const L = allumees ? [...allumees].sort((a, b) => a - b) : null,
         n = L ? L.length : N,

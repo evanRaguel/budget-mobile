@@ -36,11 +36,12 @@
       '</button></div></div>';
     const cv = el.querySelector('canvas'),
       z = el.querySelector('.tv-vue'),
-      peindre = () => {
-        const l = z.clientWidth,
-          h = z.clientHeight;
-        if (l > 60 && h > 40 && cv.isConnected) NEO.traversee.vignette(cv, l, h);
-      };
+      peindre = () =>
+        NEO.auCalme(() => {
+          const l = z.clientWidth,
+            h = z.clientHeight;
+          if (l > 60 && h > 40 && cv.isConnected) NEO.traversee.vignette(cv, l, h);
+        });
     charger().then(
       () => {
         peindre();

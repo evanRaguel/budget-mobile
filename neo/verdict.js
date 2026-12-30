@@ -1301,7 +1301,9 @@
   function passer() {
     if (!NEO.M || NEO.M.D.sim || pret()) return;
     const avant = vu && vu.J ? vu.J.ko : 0,
+      t0 = performance.now(),
       J = juger();
+    NEO.travail('deuxième moteur', t0);
     NEO.salir('agent', 'juge');
     if ((J && J.ko) || avant || !J) {
       NEO.vigieOublier('moteurs');
@@ -1310,11 +1312,7 @@
     }
   }
   NEO.apres.push((M) => {
-    setTimeout(() => {
-      if (NEO.M !== M) return;
-      if (window.requestIdleCallback) window.requestIdleCallback(() => passer(), {timeout: 4000});
-      else passer();
-    }, 4500);
+    setTimeout(() => NEO.auCalme(() => NEO.M === M && passer()), 4500);
   });
   NEO.veilleur(
     'moteurs',

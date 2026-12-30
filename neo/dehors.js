@@ -378,7 +378,9 @@
             ? 'La part de ton revenu qui ne paie rien ' + (ecrit ? 'passe à ' + val + ' ' + le(m.depuis) : 'est de ' + val)
             : maj(dit(m.nom)) + ' : ' + val + (ecrit ? '' : " aujourd'hui")) +
           (av != null
-            ? ', contre ' + dit(X().ecrire(m, av)) + (ecrit ? ' jusque-là' : m.depuis ? ' avant ' + le(m.depuis) : ' avant')
+            ? ', contre ' +
+              dit(X().ecrire(m, av)) +
+              (ecrit ? ' jusque-là' : m.cours ? ' ' + le(m.avant.du) : m.depuis ? ' avant ' + le(m.depuis) : ' avant')
             : '') +
           '.',
         notes: [
@@ -488,7 +490,7 @@
           : '',
         i && i.t ? TX(i.t) : '',
         m.avant && m.depuis && m.depuis <= M().today && !/^prix-/.test(m.id)
-          ? 'Avant le ' + an(m.depuis) + ' : ' + dit(X().ecrire(m, m.avant.v)) + '.'
+          ? (m.cours ? 'Le ' + an(m.avant.du) : 'Avant le ' + an(m.depuis)) + ' : ' + dit(X().ecrire(m, m.avant.v)) + '.'
           : '',
         h && h.stable
           ? 'La suite : ' + TX(bas(h.t || ''))

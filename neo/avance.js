@@ -55,6 +55,7 @@
         console.error('avance ' + nom, x);
       }
       const d1 = performance.now() - t1;
+      NEO.travail(nom, t1);
       if (d1 > E.pire) {
         E.pire = d1;
         E.pireNom = nom;

@@ -406,7 +406,10 @@
     barre = document.createElement('div');
     barre.className = 'f-barre';
     barre.id = 'f-barre';
-    $('neo').appendChild(barre);
+    const fixe = document.createElement('div'); // le bloc fixe reste nu : la barre est peinte dedans, une seule fois
+    fixe.className = 'f-fixe';
+    fixe.appendChild(barre);
+    $('neo').appendChild(fixe);
     addEventListener('scroll', montrerBarre, {passive: true});
   }
   function montrerBarre() {

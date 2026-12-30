@@ -79,7 +79,7 @@
     if (B() && B().enAttente && B().enAttente())
       B()
         .renvoyer()
-        .then((k) => k && B().refresh()); // le réseau n'annonce pas toujours son retour
+        .then((k) => k && B().refaireAuCalme()); // le réseau n'annonce pas toujours son retour
     const A = NEO.M ? attente() : [],
       frais = A.some((x) => Date.now() - tps(x.at) < 15 * 6e4);
     clearTimeout(Z.minuteur);

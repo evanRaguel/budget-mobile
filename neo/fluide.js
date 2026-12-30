@@ -1,14 +1,15 @@
 'use strict';
 /* La fluidité, mesurée sur ton appareil à toi. Un essai sur une autre machine ne dit pas ce que ta main sent :
    pendant que tu fais défiler la page, on compte ses images. Une fois par jour, le résultat part dans tes réglages, dans ton dépôt privé,
-   et ton agent voit ce que ton téléphone voit. Rien d'autre que des durées, la taille de l'écran et le nom de l'appareil. */
+   et ton agent voit ce que ton téléphone voit. Quand une image tarde, la mesure retient quel calcul tournait à ce moment-là.
+   Rien d'autre que des durées, le nom de ces calculs, la taille de l'écran et le nom de l'appareil. */
 (function () {
   const NEO = window.NEO,
     B = () => window.BUDGET,
     CLE = 'neo-fluide',
     BORNES = [18, 26, 35, 51, 101]; // en millièmes de seconde : 60, 40, 30, 20 et 10 images par seconde
   const jour = () => (NEO.M && NEO.M.today) || new Date().toISOString().slice(0, 10),
-    neuf = (v) => ({j: jour(), v, n: 0, ms: 0, c: [0, 0, 0, 0, 0, 0], e: {}, o: []});
+    neuf = (v) => ({j: jour(), v, n: 0, ms: 0, c: [0, 0, 0, 0, 0, 0], e: {}, o: [], b: {}, p: 0});
   let D = null, // la journée en cours, gardée sur l'appareil
     version = 0,
     der = 0,
@@ -37,6 +38,22 @@
       envoyer();
     }, 1500);
   };
+  // une image en retard : ce que la page calculait pendant ce temps-là, et « autre » pour le reste (peindre, ranger, attendre)
+  function coupable(z, a, b) {
+    const O = (z.b = z.b || {});
+    let reste = b - a - 17; // la durée normale d'une image n'est pas du retard
+    const met = (nom, ms) => {
+      if (ms >= 1) O[nom] = Math.round((O[nom] || 0) + ms);
+    };
+    NEO.travaux.forEach(([nom, d, f]) => {
+      const ms = Math.min(f, b + 8) - Math.max(d, a - 8);
+      if (ms > 0) {
+        met(nom, ms);
+        reste -= ms;
+      }
+    });
+    met('autre', reste);
+  }
   function image(t) {
     if (der) {
       const d = t - der;
@@ -51,6 +68,8 @@
         z.c[k]++;
         e[0]++;
         e[1] += d;
+        if (d > (z.p || 0)) z.p = Math.round(d);
+        if (d >= BORNES[3]) coupable(z, der, t);
       }
     }
     der = t;
@@ -90,6 +109,12 @@
       // presque toutes les images à un trentième de seconde : c'est l'économie d'énergie de l'iPhone qui bride, pas la page
       bride: z.c[2] >= 0.75 * z.n,
       espaces: e,
+      pire_ms: z.p || 0,
+      // les cinq premiers noms, en millièmes de seconde perdues dans la journée
+      retards: Object.keys(z.b || {})
+        .sort((x, y) => z.b[y] - z.b[x])
+        .slice(0, 5)
+        .map((nom) => [nom, z.b[nom]]),
       ouverture_ms: z.o.length ? milieu(z.o) : null
     };
   }

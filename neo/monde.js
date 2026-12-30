@@ -1038,23 +1038,14 @@
     const ec = (ev) =>
         Math.max(20, Math.hypot(ev.touches[0].clientX - ev.touches[1].clientX, ev.touches[0].clientY - ev.touches[1].clientY)),
       mi = (ev) => [(ev.touches[0].clientX + ev.touches[1].clientX) / 2, (ev.touches[0].clientY + ev.touches[1].clientY) / 2];
-    z.addEventListener(
-      'touchstart',
+    NEO.pincer(
+      z,
       (ev) => {
-        if (ev.touches.length === 2) {
-          ev.preventDefault();
-          prendre();
-          pince = {d: ec(ev), z: I.z, m: mi(ev), lat: I.lat, lon: I.lon};
-          d0 = null;
-        }
+        prendre();
+        pince = {d: ec(ev), z: I.z, m: mi(ev), lat: I.lat, lon: I.lon};
+        d0 = null;
       },
-      {passive: false}
-    );
-    z.addEventListener(
-      'touchmove',
       (ev) => {
-        if (!pince || ev.touches.length !== 2) return;
-        ev.preventDefault();
         I.z = bor((pince.z * ec(ev)) / pince.d, 0.7, TROP);
         const m = mi(ev),
           k = 57.3 / (R0() * I.z);
@@ -1062,16 +1053,10 @@
         I.lat = bor(pince.lat + (m[1] - pince.m[1]) * k, -60, 70);
         reveiller();
       },
-      {passive: false}
-    );
-    ['touchend', 'touchcancel'].forEach((t) =>
-      z.addEventListener(t, (ev) => {
-        if (pince && ev.touches.length < 2)
-          setTimeout(() => {
-            pince = null;
-            lire();
-          }, 60);
-      })
+      () => {
+        pince = null;
+        lire();
+      }
     );
     z.addEventListener('keydown', (ev) => {
       if (ev.target !== z) return;

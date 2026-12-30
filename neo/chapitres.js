@@ -119,7 +119,7 @@
       repos = setTimeout(ranger, 5000);
       return;
     }
-    if (!NEO.M || document.hidden || (NEO.fige && NEO.fige())) {
+    if (!NEO.M || document.hidden || NEO.fige() || NEO.occupe()) {
       setTimeout(pousser, 700);
       return;
     }

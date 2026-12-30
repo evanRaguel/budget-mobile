@@ -86,7 +86,7 @@
         B: {a: prem.date, b: t, nom: 'depuis ton premier salaire'}
       });
     }
-    const K = NEO.carte && NEO.carte.D;
+    const K = NEO.carte && NEO.carte.lieux();
     if (K && K.zones.length > 1) {
       const [p, q] = K.zones.filter((z) => z.jours >= 20).slice(0, 2);
       if (p && q) {

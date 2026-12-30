@@ -286,12 +286,17 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         }
       }
     },
+    // changés sur un autre appareil : l'écran suit dès que la main est libre
     arrive() {
-      try {
-        this.surArrivee.forEach((f) => f());
-      } catch (e) {
-        console.error('réglages', e);
-      }
+      const f = () => {
+        try {
+          this.surArrivee.forEach((f) => f());
+        } catch (e) {
+          console.error('réglages', e);
+        }
+      };
+      if (window.NEO && window.NEO.auCalme && window.NEO.M) window.NEO.auCalme(f, 15000);
+      else f();
     },
     surArrivee: []
   };
@@ -3599,17 +3604,23 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     if (await REG.pull()) REG.arrive();
   }
   function run(M, v) {
-    B = window.BUDGET;
-    if (!B || !M) return;
+    if (!window.BUDGET || !M) return;
     if (!v) preparer(M);
-    CUR = M;
-    ETAPES().forEach((x) => {
-      if (v && x[0] && x[0] !== v) return;
-      etape(x[0] || v, x[1], M);
-      if (x[0]) DEJA.add(x[0]);
-    });
+    etapes(M, v).forEach((f) => f());
+  }
+  // une carte à la fois : la page préparée d'avance respire entre deux
+  function etapes(M, v) {
+    B = window.BUDGET;
+    return ETAPES()
+      .filter((x) => !v || !x[0] || x[0] === v)
+      .map((x) => () => {
+        CUR = M;
+        etape(x[0] || v, x[1], M);
+        if (x[0]) DEJA.add(x[0]);
+      });
   }
   run.avant = preparer;
+  run.etapes = etapes;
   PLUS.push(run);
   REG.surArrivee.push(() => {
     const L = AVEC_REGLAGES();

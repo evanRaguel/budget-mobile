@@ -317,7 +317,9 @@
     const pas = () => {
       if (moi !== tour) return;
       const t0 = performance.now();
-      while (L.length && performance.now() - t0 < 9) nommer(L.shift());
+      NEO.tenir(() => {
+        while (L.length && performance.now() - t0 < 9) nommer(L.shift());
+      });
       if (L.length) setTimeout(pas, 10);
     };
     pas();

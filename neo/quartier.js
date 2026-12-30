@@ -1534,6 +1534,13 @@
       dernier = 0;
       return;
     }
+    if (dernier && NEO.enDefil() && !E.doigt) {
+      // la page glisse : la scène garde sa dernière image, et reprend ensuite où elle en était
+      if (I.joue) I.joue += ms - dernier;
+      dernier = ms;
+      boucle = requestAnimationFrame(image);
+      return;
+    }
     const duree = dernier ? (ms - dernier) / 1000 : 0,
       dt = duree ? Math.min(duree > 0.25 ? 0.25 : 0.1, duree) : 0.016;
     dernier = ms;
@@ -1656,34 +1663,17 @@
     });
     const ec = (ev) =>
       Math.max(20, Math.hypot(ev.touches[0].clientX - ev.touches[1].clientX, ev.touches[0].clientY - ev.touches[1].clientY));
-    z.addEventListener(
-      'touchstart',
+    NEO.pincer(
+      z,
       (ev) => {
-        if (ev.touches.length === 2) {
-          ev.preventDefault();
-          pince = {d: ec(ev), z: I.zoom};
-          d0 = null;
-        }
+        pince = {d: ec(ev), z: I.zoom};
+        d0 = null;
       },
-      {passive: false}
-    );
-    z.addEventListener(
-      'touchmove',
       (ev) => {
-        if (!pince || ev.touches.length !== 2) return;
-        ev.preventDefault();
         I.zoom = bor((pince.z * ec(ev)) / pince.d, 0.7, 3.4);
         reveiller();
       },
-      {passive: false}
-    );
-    ['touchend', 'touchcancel'].forEach((t) =>
-      z.addEventListener(t, (ev) => {
-        if (pince && ev.touches.length < 2)
-          setTimeout(() => {
-            pince = null;
-          }, 60);
-      })
+      () => (pince = null)
     );
     z.addEventListener('keydown', (ev) => {
       const k = {ArrowLeft: ['az', 0.16], ArrowRight: ['az', -0.16], ArrowUp: ['el', 0.09], ArrowDown: ['el', -0.09]}[ev.key];

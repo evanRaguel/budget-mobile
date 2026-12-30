@@ -1201,37 +1201,20 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
         d: Math.max(24, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY))
       };
     };
-    z.addEventListener(
-      'touchstart',
+    NEO.pincer(
+      z,
       (ev) => {
-        if (ev.touches.length === 2) {
-          ev.preventDefault();
-          pince = deux(ev);
-          d0 = null;
-        }
+        pince = deux(ev);
+        d0 = null;
       },
-      {passive: false}
-    );
-    z.addEventListener(
-      'touchmove',
       (ev) => {
-        if (!pince || ev.touches.length !== 2) return;
-        ev.preventDefault();
         const p = deux(ev);
         approcher(p.d / pince.d);
         tourner(p.x - pince.x, p.y - pince.y);
         pince = p;
       },
-      {passive: false}
+      () => (pince = null)
     );
-    const lache = (ev) => {
-      if (pince && ev.touches.length < 2)
-        setTimeout(() => {
-          pince = null;
-        }, 60);
-    };
-    z.addEventListener('touchend', lache);
-    z.addEventListener('touchcancel', lache);
     z.addEventListener('keydown', (ev) => {
       const k = {ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40]}[ev.key];
       if (k) {
@@ -1527,7 +1510,8 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     if (!fonds) chargerFonds();
     if (neuf) monter(n);
     const chg = preparer();
-    if (neuf || chg) frise();
+    if (neuf || chg || S.frise) frise();
+    S.frise = false;
     mesurer();
     if (!S.cam) S.cam = Object.assign({}, D.globe, {lon: D.globe.lon - 24, d: 2.5});
     if (neuf && S.j == null) {
@@ -1601,6 +1585,12 @@ void main(){vec2 q=(gl_FragCoord.xy/D-C)/foc;vec3 v=normalize(f+r*q.x+u*q.y);flo
     S,
     K,
     get D() {
+      return D;
+    },
+    // tes endroits, pour une autre carte : calculés même si celle-ci n'a pas encore été dessinée
+    lieux() {
+      if (!NEO.sejours(NEO.M).length) return null;
+      if (preparer()) S.frise = true;
       return D;
     },
     aller,
