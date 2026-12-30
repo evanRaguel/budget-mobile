@@ -796,7 +796,9 @@
           P(R.prix) +
           " aujourd'hui : " +
           P(R.prix - R.free) +
-          ' de moins chaque mois.',
+          ' de moins chaque mois' +
+          (q && q.mois > 0 && q.mois < R.prix - R.free - 0.5 ? ', ' + P(q.mois) + ' si tu gardes ton numéro à côté' : '') +
+          '.',
         eur: q ? q.gain : (R.prix - R.free) * 12,
         j: j - 30,
         sur: q ? q.cert : 0.7,

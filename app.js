@@ -804,6 +804,7 @@
     });
     ops.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     nommerComptes(ops);
+    if (!D.sim && window.MARCHANDS && window.MARCHANDS.nommer) window.MARCHANDS.nommer(ops);
     M.ops = ops;
     M.months = Array.from(new Set(ops.map((o) => o.mois))).sort();
     if (M.months.indexOf(M.cur) < 0) M.months.push(M.cur);
@@ -5648,7 +5649,14 @@
     let f = '';
     if (debut != null)
       f += row('Ce que tu avais au 1er ' + MOISL[+M.cur.slice(5, 7) - 1], eur(debut), noteSoir(M, addDays(M.cur + '-01', -1), debut));
-    f += row('+ Salaire', '+' + eur(s.salaire), tot.note);
+    // une paye arrivée avant le 1er est déjà dans la ligne du dessus
+    f += row(
+      '+ Salaire',
+      '+' + eur(s.salaire),
+      debut != null && !s.salaire && tot.avance.length
+        ? 'ta paye est arrivée en avance, le ' + fj(tot.avance[0].o.date) + ' : elle est déjà dans la ligne du dessus'
+        : tot.note
+    );
     if (s.aides)
       f += row(
         '+ Aides reçues',
@@ -6486,7 +6494,7 @@
       (dep3 > sal3 ? 'warn' : '') +
       '" style="margin-top:10px">Ces 3 derniers mois : ' +
       eur0(dep3) +
-      ' de dépenses par mois pour ' +
+      ' de vie courante par mois, projets et dettes à part, pour ' +
       eur0(sal3) +
       ' de salaire. ' +
       (dep3 > sal3
@@ -6503,7 +6511,7 @@
             '/mois) est couvert par des aides et tes autres comptes (' +
             eur0(aid3) +
             '/mois). En juin, une fois parti avec un loyer, ce coussin ne sera plus là.'
-        : 'Ton salaire couvre tes dépenses.') +
+        : 'Ton salaire la couvre.') +
       (P3.dit ? ' ' + P3.dit : '') +
       '</div>';
     $('sources').innerHTML = h;
@@ -6813,9 +6821,7 @@
             eur0(fixe + sum(aVenir, (x) => x.montant)) +
             ' par mois.'
           : '') +
-        (levier && levier.mois > 0
-          ? " Le plus gros levier : ton forfait, jusqu'à " + eur0(levier.mois) + ' de moins par mois (écran Gagner).'
-          : '')
+        (levier && levier.mois > 0 ? ' Le plus gros levier : ton forfait, ' + eur0(levier.mois) + ' de moins par mois (écran Gagner).' : '')
     });
     // 6. Claude
     const cl = M.rec.find((r) => /claude/i.test(r.cat));
@@ -8021,7 +8027,9 @@
     $('bilanslist').innerHTML =
       B.map((b, i) =>
         det(
-          '<b>' +
+          '<b' +
+            (b.id ? ' id="bil-' + esc(b.id) + '"' : '') +
+            '>' +
             esc(b.titre || 'Bilan') +
             '</b><span class="sub">' +
             fjj(String(b.date).slice(0, 10)) +

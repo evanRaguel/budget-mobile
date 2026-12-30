@@ -262,7 +262,7 @@
       ? B().plural(muettes.size, 'source ne répond', 'sources ne répondent') +
         ' plus. ' +
         (sans
-          ? B().plural(sans, 'chiffre reste', 'chiffres restent') + ' sur sa dernière valeur.'
+          ? B().plural(sans, 'chiffre reste sur sa dernière valeur.', 'chiffres restent sur leur dernière valeur.')
           : "Aucun chiffre perdu : d'autres ont pris le relais.")
       : 'Toutes les sources répondent.';
     const ligne = (e) => {

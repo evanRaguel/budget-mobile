@@ -1038,7 +1038,7 @@ a.btn{display:inline-flex;align-items:center;min-height:44px;padding:6px 16px;bo
       '</b></td></tr></tbody></table></div>';
     h += B.row('Salaire reçu ce mois-là', B.eur0(sNow.salaire) + ' / ' + B.eur0(sLy.salaire), "cette année / l'an dernier");
     const up = cats
-      .filter((c) => (now[c] || 0) - (per[c] || 0) > 15)
+      .filter((c) => now[c] > 0 && now[c] - (per[c] || 0) > 15) // un ami qui t'a moins remboursé n'est pas une dépense en hausse
       .sort((a, b) => (now[b] || 0) - (per[b] || 0) - ((now[a] || 0) - (per[a] || 0)))[0];
     if (up)
       h +=

@@ -126,22 +126,32 @@
     [/^REGLT SINISTRE/, "Remboursement d'assurance"]
   ];
   const PETITS = new Set(['DE', 'DU', 'DES', 'LA', 'LE', 'LES', 'ET', 'A', 'AU', 'AUX', 'D', 'L', 'EN', 'SUR']);
-  const joli = (s) =>
-    s
-      .toLowerCase()
+  const beau = (w, i) => {
+    const m = w.toLowerCase();
+    return i && PETITS.has(w) ? m : m.replace(/^./, (c) => c.toUpperCase()).replace(/(['-])(\w)/g, (x, a, b) => a + b.toUpperCase());
+  };
+  // un libellé déjà écrit en clair garde ses mots tels quels : « Épicerie du marché », pas « Epicerie Du Marche » ; un relevé en capitales est remis en forme
+  const joli = (s, clair) => {
+    const A = {};
+    (clair ? clair.match(/[A-Za-zÀ-ÖØ-öø-ÿ]+/g) || [] : []).forEach((w) => (A[nu(w)] = A[nu(w)] || []).push(w));
+    const mot = (x) => (A[x].length > 1 ? A[x].shift() : A[x][0]); // « L'Étoile de l'Est » : chaque mot dans l'ordre où il est écrit
+    return s
       .split(' ')
-      .map((w, i) =>
-        i && PETITS.has(w.toUpperCase())
-          ? w
-          : w.replace(/^./, (c) => c.toUpperCase()).replace(/(['-])(\w)/g, (m, a, b) => a + b.toUpperCase())
-      )
-      .join(' ');
+      .map((w, i) => {
+        const L = w.toUpperCase().match(/[A-Z]+/g) || [];
+        return L.length && L.every((x) => A[x]) ? w.toUpperCase().replace(/[A-Z]+/g, mot) : beau(w.toUpperCase(), i);
+      })
+      .join(' ')
+      .replace(/^./, (c) => c.toUpperCase());
+  };
+  let ECRITS = {}; // l'enseigne écrite en clair une fois l'est partout : la même ligne de relevé en capitales prend ce nom
 
   const CACHE = new Map();
   function lire(libelle) {
     const k = String(libelle == null ? '' : libelle);
     let r = CACHE.get(k);
     if (r) return r;
+    const clair = /[a-zà-ÿ]{3}/.test(k) ? k : '';
     let t = nu(k)
         .replace(/[«»“”"]+/g, ' ')
         .replace(/\s+/g, ' ')
@@ -284,14 +294,18 @@
           .replace(/ \d{2,4}$/, '')
           .replace(/^(PHCIE|PHIE)\b/, 'PHARMACIE')
           .replace(/^(BOULANG|BOUL)\b/, 'BOULANGERIE')
-          .trim() || brut
+          .trim() || brut,
+        clair
       );
+    const cle = nu(nom)
+      .replace(/[^A-Z0-9]+/g, ' ')
+      .trim();
     r = {
       type,
-      marchand: nom,
-      cle: nu(nom)
-        .replace(/[^A-Z0-9]+/g, ' ')
-        .trim(),
+      get marchand() {
+        return ECRITS[cle] || nom;
+      },
+      cle,
       ville: ville ? ville.nom : null,
       zone: ville ? ville.zone : null,
       lat: ville ? ville.lat : null,
@@ -301,6 +315,16 @@
     };
     CACHE.set(k, r);
     return r;
+  }
+
+  // à chaque lecture de tes comptes, avant tout calcul : ainsi un nom ne change jamais au milieu d'un total rangé par enseigne
+  function nommer(ops) {
+    const E = (ECRITS = {});
+    const L = ops.filter((o) => /[a-zà-ÿ]{3}/.test(o.libelle || '')).map((o) => lire(o.libelle)),
+      noms = L.map((r) => r.marchand);
+    L.forEach((r, i) => {
+      if (!E[r.cle]) E[r.cle] = noms[i];
+    });
   }
 
   /* ---------- catégorie apprise ---------- */
@@ -500,6 +524,6 @@
     return NOMS.concat(LOCAUX).some(([, n]) => !COMMUNS.test(n) && debute(t, n)) || VILLES.some((v) => debute(t, v.nom));
   }
   const debute = (t, n) => n.length > 2 && t.indexOf(n) === 0 && !/[A-Za-zÀ-ÿ]/.test(t.charAt(n.length));
-  const api = {lire, sansVille, propre, apprendre, ajouter, classer, evaluer, configurer, villes: () => VILLES, nu, joli};
+  const api = {lire, nommer, sansVille, propre, apprendre, ajouter, classer, evaluer, configurer, villes: () => VILLES, nu, joli};
   return api;
 });

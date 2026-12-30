@@ -13279,3 +13279,97 @@ html.n-noir body {
 .d-veux button {
   width: 100%;
 }
+
+/* ---- le passage à l'année suivante : la carte du 31 décembre au 7 janvier, et le bouquet derrière la ville (neo/nouvelan.js) ---- */
+#na-ciel {
+  transition: opacity 0.3s;
+}
+.na-ville {
+  position: relative;
+  height: 236px;
+  border-radius: 18px;
+  overflow: hidden;
+  touch-action: pan-y;
+  cursor: pointer;
+}
+.na-ville canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.na-ville .na-feu {
+  height: calc(100% - 30px);
+}
+.na-ville:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.na-dit {
+  min-height: 2.7em;
+  margin: 14px 0 0;
+  font-size: 17px;
+  line-height: 1.35;
+}
+.na-k {
+  margin-top: 10px;
+}
+.na-k > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 14px;
+  padding: 11px 0;
+  border-top: 1px solid var(--trait);
+}
+.na-k b {
+  font-size: 17px;
+  font-weight: 600;
+}
+.na-k strong {
+  font: 700 24px/1.1 var(--titre);
+  white-space: nowrap;
+}
+.na-k small {
+  grid-column: 1 / span 2;
+  color: var(--doux);
+  font-size: 15px;
+}
+.na-carte > .n-note {
+  margin-top: 4px;
+}
+.na-carte .d-bt {
+  flex: 1 1 auto;
+  justify-content: center;
+  padding: 0 12px;
+  text-align: center;
+}
+@media (min-width: 900px) {
+  .na-ville {
+    height: 300px;
+  }
+  .na-dit {
+    min-height: 0;
+  }
+  .na-carte .d-bt {
+    flex: 0 0 auto;
+    padding: 0 20px;
+  }
+  .na-k {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 16px;
+  }
+  .na-k > div {
+    padding: 14px 18px;
+    border: 0;
+    border-radius: 18px;
+    background: var(--verre2);
+  }
+  .na-carte > .n-note {
+    margin-top: 10px;
+  }
+}
