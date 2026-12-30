@@ -4,6 +4,7 @@ un chiffre n'est « sûr » que si deux organismes différents donnent le même 
 n'est comptée qu'après trois lectures justes, trois jours différents.
 Le robot du matin (GitHub Actions du dépôt privé) lit déjà la plupart de ces pages et écrit capteurs/mesures.json. Avec --robot,
 ce fichier compte comme sur la page : on ne relit que ce qu'il n'a pas pu lire, ce dont il doute, et les jours de rendez-vous.
+L'indice des prix de l'Insee, que le robot range à côté (capteurs/prix.json), donne aussi la hausse des prix, mois par mois.
     python3 -I dehors.py dues  <data.json> [--robot capteurs/mesures.json] [--jour AAAA-MM-JJ] [--max 8]
         → JSON : les pages à relire, mesure par mesure, et celles pour lesquelles il faut chercher une nouvelle source
     python3 -I dehors.py noter <data.json> <lectures.json> <dossier> [--robot capteurs/mesures.json] [--jour AAAA-MM-JJ]
@@ -11,17 +12,21 @@ ce fichier compte comme sur la page : on ne relit que ce qu'il n'a pas pu lire, 
                          {"id":"gazole","u":"https://nouvelle…","nom":"Nom du site","v":2.11}] ; [] si rien n'était à lire : ce que le robot
                          a vu changer est noté quand même
         → <dossier>/mesures/<id>.json et <dossier>/fil/<id>.json : les champs à fusionner dans la base ; un résumé s'affiche"""
-import datetime, json, os, re, sys
+import calendar, datetime, json, math, os, re, sys
 
 JOUR = re.compile(r'^\d{4}-\d{2}-\d{2}')
 ESSAIS, EVTS = 3, 14
 VIE_ROBOT = 3  # une lecture du robot vaut trois jours : il relit tout chaque matin
+MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
 
 
 def j10(s): return str(s)[:10] if JOUR.match(str(s or '')) else None
 def date(s): return datetime.date.fromisoformat(str(s)[:10])
 def ecart(a, b): return (date(b) - date(a)).days
 def plus(a, n): return (date(a) + datetime.timedelta(days=n)).isoformat()
+def local(s):  # le jour en Guadeloupe d'une lecture datée à l'heure de Londres (« …Z ») ; sans heure, c'est déjà un jour. La copie de jourLu()
+    if not re.match(r'^\d{4}-\d\d-\d\dT\d\d:\d\d[\d:.]*Z$', str(s or '')): return j10(s)
+    return (datetime.datetime.fromisoformat(s[:16]) - datetime.timedelta(hours=4)).date().isoformat()
 def nombre(v): return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float('inf')
 def objet(x, d):
     if isinstance(x, str) and x[:1] in '[{':
@@ -43,6 +48,21 @@ def annuaire():
 ANNUAIRE = annuaire()
 
 
+def articles():  # « l'Insee », « la Banque de France » : la même liste que la page
+    try: t = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'moteur', 'mesures.js'), encoding='utf-8').read()
+    except Exception: return {}
+    m = re.search(r'const ARTICLE = \{(.*?)\n\s*\};', t, re.S)
+    return {a or b or c: x or y for a, b, c, x, y in re.findall(r"""(?:'([^'\n]+)'|"([^"\n]+)"|([A-Za-zÀ-ÿ]+)): (?:'([^'\n]*)'|"([^"\n]*)")""", m.group(1) if m else '')}
+
+
+ARTICLE = articles()
+
+
+def le_nom(n):  # MESURES.leNom, mot pour mot
+    a = ARTICLE.get(n) or ('le ' if n.startswith('Crédit ') else 'la ' if re.match(r'M[A-Z]{3,5}$', n) else '')
+    return a + (n[0].lower() + n[1:] if re.match(r'Gouvernement|Ministère|Préfecture|Fédération|Les ', n) else n)
+
+
 def organisme(u):
     m = re.match(r'^https?://([^/?#]+)', str(u or ''), re.I)
     d = re.sub(r'^www\.', '', m.group(1).lower()) if m else str(u or '').lower()
@@ -58,7 +78,7 @@ def juger(L, tol=0.005, auj=None, vie=None, bornes=None, avant=None):
         y = dict(x); y['k'] = k; v = x.get('v')
         age = ecart(x['le'], auj) if auj and x.get('le') else 0
         n = x['vie'] if x.get('vie') is not None else vie
-        y['etat'] = ('essai' if x.get('etat') == 'essai' and v is not None else 'panne' if x.get('etat') == 'panne' or not nombre(v) else 'impossible' if bornes and (v < bornes[0] or v > bornes[1])
+        y['etat'] = ('essai' if x.get('etat') == 'essai' and v is not None else 'retard' if x.get('etat') == 'retard' else 'panne' if x.get('etat') == 'panne' or not nombre(v) else 'impossible' if bornes and (v < bornes[0] or v > bornes[1])
                      else 'vieille' if n is not None and age > n else 'ok')
         R.append(y)
     U = {}
@@ -91,10 +111,12 @@ def juger(L, tol=0.005, auj=None, vie=None, bornes=None, avant=None):
     return {'verdict': verdict, 'v': g['v'], 'accord': [x['org'] for x in g['L']], 'contre': [x['org'] for q in G if q is not g for x in q['L'] if jl(x) >= debut], 'vivantes': len(U), 'lectures': R}
 
 
+def histoire(d): return sorted(({'du': j10(x.get('du')), 'v': x.get('v')} for x in objet(d.get('histoire'), []) or [] if j10(x.get('du')) and nombre(x.get('v'))), key=lambda x: x['du'])
+
+
 def verdict(d, auj):
     L = [dict(x, org=organisme(x.get('u'))[0]) for x in objet(d.get('lectures'), [])]
-    H = objet(d.get('histoire'), []) or []
-    H = sorted(({'du': j10(x.get('du')), 'v': x.get('v')} for x in H if j10(x.get('du')) and nombre(x.get('v'))), key=lambda x: x['du'])
+    H = histoire(d)
     J = juger(L, d['tolerance'] if d.get('tolerance') is not None else 0.005, auj, 45 if d.get('vie') is None else d['vie'], objet(d.get('bornes'), None), {'v': H[-1]['v'], 'le': H[-1]['du']} if H else None)
     J['officiel'] = J['verdict'] == 'seule' and any(x.get('officiel') for x in L if x['org'] in J['accord'])
     J['H'] = H
@@ -105,19 +127,57 @@ def verdict(d, auj):
 def robot(f):  # {id: {sources, a_verifier…}, '': le jour de son passage} ; un fichier absent ou abîmé ne bloque rien
     try: R = json.load(open(f, encoding='utf-8'))
     except Exception: return {}
-    return {'': j10(R.get('jour')), **{x['id']: x for x in R.get('mesures') or [] if isinstance(x, dict) and x.get('id')}}
+    try: prix = json.load(open(os.path.join(os.path.dirname(os.path.abspath(f)), 'prix.json'), encoding='utf-8'))
+    except Exception: prix = None
+    return {'': j10(R.get('jour')), '#prix': prix, **{x['id']: x for x in R.get('mesures') or [] if isinstance(x, dict) and x.get('id')}}
 
 
-def avec(d, r):  # le chiffre tel que la page le voit : les lectures de l'agent, puis celles du robot
+# l'indice des prix : la copie exacte de indice() (moteur/mesures.js). Un chiffre par mois, et toute son histoire
+SOUS = {'énergie': '4007', 'alimentation': '4000', 'services': '4009', 'tabac': '4034'}
+
+
+def indice(prix, serie):
+    Z = ((prix or {}).get('zones') or {}).get(serie) if serie else None
+    S = (Z or {}).get('series') or {}
+    T = (S.get('00') or {}).get('v')
+    if not T: return None
+    def un(V, k): return math.floor((V[k] / V[k - 12] - 1) * 1000 + .5) / 10 if V and 12 <= k < len(V) and V[k] and V[k - 12] else None
+    H = [{'du': Z['mois'][k] + '-01', 'v': un(T, k)} for k in range(len(T)) if un(T, k) is not None]
+    if not H: return None
+    k = Z['mois'].index(H[-1]['du'][:7])
+    def mots(t):  # « énergie +19,0 % » suit l'indice
+        def un_mot(m):
+            v = un((S.get(SOUS[m.group(1).lower()]) or {}).get('v'), k)
+            return m.group(0) if v is None else m.group(1) + m.group(2) + ('−' if v < 0 else '+') + ('%.1f' % abs(v)).replace('.', ',') + m.group(3)
+        return re.sub(r'(énergie|alimentation|services|tabac)(\s)[+−-]\d+(?:,\d+)?(\s?%)', un_mot, str(t or ''), flags=re.I)
+    return {'H': H, 'v': H[-1]['v'], 'du': H[-1]['du'], 'maj': j10(Z.get('maj')), 'lu': prix.get('lu_le'), 'u': prix.get('adresse') or 'https://www.insee.fr/', 'mots': mots}
+
+
+def du_robot(rob, d):  # ce que le robot sait de ce chiffre ; l'indice, lu chez l'Insee, en est la lecture officielle
+    r, I = (rob or {}).get(d['id']), indice((rob or {}).get('#prix'), (objet(d.get('param'), {}) or {}).get('serie'))
+    return dict(r or {}, indice=I) if I else r
+
+
+def avec(d, r):  # le chiffre tel que la page le voit : l'indice, les lectures de l'agent, puis celles du robot
     if not r: return d
+    I, H = r.get('indice'), histoire(d)
     N = [{'u': s.get('u'), 'v': None if s.get('etat') == 'panne' else s.get('v'), 'le': s.get('le'), 'etat': s.get('etat'), 'publie': s.get('publie'),
           'officiel': s.get('officiel'), 'par': 'robot', 'vie': VIE_ROBOT} for s in r.get('sources') or [] if s.get('u') and s.get('le')]
-    return dict(d, lectures=(objet(d.get('lectures'), []) or []) + N)
+    L = [dict(x) for x in objet(d.get('lectures'), []) or []] + N
+    if not I: return dict(d, lectures=L)
+    # une page écrite avant l'indice parle d'un mois plus ancien : elle ne le confirme pas, et ne le contredit pas
+    for x in L:
+        if ancienne(x, I): x['etat'] = 'retard'
+    return dict(d, lectures=[{'u': I['u'], 'v': I['v'], 'le': local(I['lu']), 'publie': I['maj'], 'officiel': True, 'par': 'robot'}] + L, histoire=[x for x in H if x['du'] < I['H'][0]['du']] + I['H'])
+
+
+def ancienne(x, I): return bool(I and I['maj'] and x.get('v') is not None and not x.get('etat') and (j10(x.get('publie')) or local(x.get('le')) or I['maj']) < I['maj'])
 
 
 def couvert(d, r, auj):  # le robot suffit : depuis hier, deux organismes d'accord, ou celui qui fixe le chiffre
     if not r or r.get('a_verifier'): return False
     J = verdict(avec(d, r), auj)
+    if r.get('indice') and J['verdict'] in ('sur', 'seule') and ecart(local(r['indice']['lu']), auj) <= 1: return True
     A = [s for s in r.get('sources') or [] if not s.get('etat') and nombre(s.get('v')) and ecart(s['le'], auj) <= 1 and organisme(s['u'])[0] in J['accord']]
     return J['verdict'] in ('sur', 'seule') and (len({organisme(s['u'])[0] for s in A}) >= 2 or any(s.get('officiel') for s in A))
 
@@ -147,7 +207,7 @@ def dues(D, auj, maxi=8, rob=None):
     R, seuls = [], []
     rob = rob or {}
     for d in D.get('mesures') or []:
-        r = rob.get(d['id'])
+        r = du_robot(rob, d)
         J, L = verdict(avec(d, r), auj), objet(d.get('lectures'), [])
         q, but, quand = [], '', relire(d, auj)
         doute, suffit = str((r or {}).get('a_verifier') or ''), couvert(d, r, auj)
@@ -177,13 +237,28 @@ def dues(D, auj, maxi=8, rob=None):
             **({'robot': {'passe_le': rob[''], 'aujourd_hui': rob[''] == auj, 'lus_par_lui': seuls}} if rob else {})}
 
 
+# ---------- le bon jour : les copies exactes de leJour() et suivant() (moteur/mesures.js) ----------
+def plus_mois(d, n):  # un 31 tombe le dernier jour des mois courts
+    k = int(d[:4]) * 12 + int(d[5:7]) - 1 + n; a, m = k // 12, k % 12 + 1
+    return '%d-%02d-%02d' % (a, m, min(int(d[8:10]), calendar.monthrange(a, m)[1]))
+
+
+def le_jour(p, vu, dernier):  # un prix qui devait changer le 1er et qu'on lit le 2 vaut depuis le 1er : le rendez-vous donne la date
+    r, n = j10((p or {}).get('le')), int((p or {}).get('tous') or 0)
+    if not r or not vu: return vu
+    return next((d for d in [r] + ([plus_mois(r, -n)] if n else []) if d > dernier and (-5 if n == 1 else -25) <= ecart(d, vu) <= 10), vu)
+
+
+def suivant(p, auj, lu, depuis):  # le rendez-vous est passé et le chiffre relu : le suivant (tous les N mois, « tous »), ou plus aucun
+    r = j10((p or {}).get('le'))
+    if not (r and ((depuis and r <= depuis) or (r < auj and lu and r <= lu))): return p
+    n, q, k = int(p.get('tous') or 0), r, 0
+    if n <= 0: return None
+    while q <= auj or (depuis and q <= depuis): k += 1; q = plus_mois(r, k * n)
+    return {'le': q, 'tous': p['tous'], **({'t': p['ensuite'], 'ensuite': p['ensuite']} if p.get('ensuite') else {})}
+
+
 # ---------- noter ce qui a été lu ----------
-def suivant(p, auj):  # le prochain rendez-vous d'un chiffre qui change à date fixe : tous les N mois (« tous »)
-    n = p.get('tous')
-    if not n: return None
-    a, m, q = int(p['le'][:4]), int(p['le'][5:7]), p['le']
-    while q <= auj: m += int(n); a, m = a + (m - 1) // 12, (m - 1) % 12 + 1; q = '%04d-%02d-%s' % (a, m, p['le'][8:10])
-    return {'le': q, 'tous': n, **({'t': p['ensuite'], 'ensuite': p['ensuite']} if p.get('ensuite') else {})}
 
 
 def fr(v, d, dec=None): return ('%.*f' % (int(d.get('dec', 2) if dec is None else dec), v)).replace('.', ',')
@@ -222,12 +297,14 @@ def annonce(d, av, v):  # (titre, effet, thèmes), ou None quand le changement n
     return None
 
 
-def nouvelle(d, av, v, auj, src):
+def nouvelle(d, av, v, auj, src, mois=None):  # mois : les deux mois comparés, pour un chiffre qui sort une fois par mois
     A = annonce(d, av, v)
     if not A or not src: return None
     dite = lambda u: {'n': organisme(u)[1], 'u': u, 'd': auj}
     piste = objet(d.get('param'), {}).get('piste') if d.get('offre') or d['id'] in ('free-150', 'apple-music') else None
-    return {'id': auj + '-' + d['id'], 'date': auj, 'titre': A[0], 'resume': 'De %s à %s, lu chez %s.' % (ecrire(av, d), ecrire(v, d), ' et '.join(organisme(u)[1] for u in src[:2])),
+    lieu = 'chez ' + ' et '.join(le_nom(organisme(u)[1]) for u in src[:2])
+    de, a = (' en ' + MOIS[int(x[5:7]) - 1] for x in mois) if mois else ('', '')
+    return {'id': auj + '-' + d['id'], 'date': auj, 'titre': A[0], 'resume': 'De %s%s à %s%s, lu %s.' % (ecrire(av, d), de, ecrire(v, d), a, lieu),
             'source': dite(src[0]), 'autres': [dite(u) for u in src[1:3]], 'themes': A[2], 'effet': A[1], 'mesure': d['id'], 'verifie_le': auj, 'par': 'agent', **({'piste': piste} if piste else {})}
 
 
@@ -251,13 +328,14 @@ def lire_page(d, L, E, x, auj):  # une page ouverte par l'agent : sa lecture est
         l.update({'u': x['u'], 'v': v, 'le': auj, 'par': 'agent', **publie})
 
 
-def juger_essais(d, L, E, J, auj, tol):  # un essai se juge sur la valeur des autres ; un mois de silence, et la source quitte la liste
+def juger_essais(d, L, E, J, auj, tol, I=None):  # un essai se juge sur la valeur des autres ; un mois de silence, et la source quitte la liste
     neuf = lambda t, u, m: E.append({'le': auj, 'type': t, 'u': u, 't': m})
     for l in list(L):
         nom = organisme(l['u'])[1]
         if l.get('panne_depuis') and ecart(l['panne_depuis'], auj) >= 30 and J['vivantes'] >= 2:
             L.remove(l); neuf('ecartee', l['u'], '%s ne répond plus depuis un mois. D\'autres donnent ce chiffre.' % nom); continue
         if l.get('etat') != 'essai' or str(l.get('le', ''))[:10] != auj or J['v'] is None: continue
+        if ancienne(dict(l, etat=None), I): continue  # elle parle encore du mois d'avant : ni juste ni fausse
         if J['verdict'] != 'gardee' and abs(l['v'] - J['v']) > tol + 1e-9:
             L.remove(l); neuf('ecartee', l['u'], '%s donne %s, les autres %s : je ne la garde pas.' % (nom, ecrire(l['v'], d), ecrire(J['v'], d))); continue
         l['essais'] = sorted(set((l.get('essais') or []) + [auj]))
@@ -270,19 +348,36 @@ def noter(D, lus, auj, rob=None):
     for x in lus:
         if x.get('id') not in M or not re.match(r'^https://[^\s@]+$', str(x.get('u') or '')): dit.append('ignoré : %s %s' % (x.get('id'), str(x.get('u'))[:80])); continue
         par.setdefault(x['id'], []).append(x)
-    for i in rob: i in M and par.setdefault(i, [])  # rien lu par l'agent : le robot a peut-être vu changer ce chiffre
-    for i, X in par.items():
-        d, r = json.loads(json.dumps(M[i])), rob.get(i)
+    for i, d in M.items(): du_robot(rob, d) and par.setdefault(i, [])  # rien lu par l'agent : le robot a peut-être vu changer ce chiffre
+    def un(i, X):
+        d = json.loads(json.dumps(M[i])); r = du_robot(rob, d); I = (r or {}).get('indice')
         L, E = [dict(x) for x in objet(d.get('lectures'), [])], [dict(e) for e in objet(d.get('evenements'), []) or []]
         av, tol, nl, ne = verdict(d, auj), d['tolerance'] if d.get('tolerance') is not None else 0.005, json.dumps(L), len(E)
         for x in X: lire_page(d, L, E, x, auj)
         d['lectures'] = L
-        if X: juger_essais(d, L, E, verdict(avec(d, r), auj), auj, tol)
-        V = avec(d, r); J = verdict(V, auj); H = J['H']; anc = H[-1]['v'] if H else av['v']; sur = J['verdict'] == 'sur' or J['officiel']; neuve = False
-        if sur and anc is not None and abs(J['v'] - anc) > tol + 1e-9:
-            A = [x for x in V['lectures'] if organisme(x['u'])[0] in J['accord'] and x.get('etat') != 'essai' and x.get('v') is not None and abs(x['v'] - J['v']) <= tol + 1e-9]
-            du = min([j10(x['publie']) for x in A if j10(x.get('publie')) and j10(x['publie']) <= auj and (not H or j10(x['publie']) > H[-1]['du'])] or [auj])
-            src = list({organisme(x['u'])[0]: x['u'] for x in sorted(A, key=lambda x: not x.get('officiel'))[::-1]}.values())[::-1]  # une page par organisme, l'officielle d'abord
+        if X: juger_essais(d, L, E, verdict(avec(d, r), auj), auj, tol, I)
+        V = avec(d, r); J = verdict(V, auj); H = J['H']; anc = H[-1]['v'] if H else av['v']; sur = J['verdict'] == 'sur' or J['officiel']; neuve = False; champs = {'maj': auj}
+        A = [x for x in V['lectures'] if organisme(x['u'])[0] in J['accord'] and x.get('etat') not in ('essai', 'retard') and x.get('v') is not None and abs(x['v'] - J['v']) <= tol + 1e-9]
+        src = list({organisme(x['u'])[0]: x['u'] for x in sorted(A, key=lambda x: not x.get('officiel'))[::-1]}.values())[::-1]  # une page par organisme, l'officielle d'abord
+        if I:  # un chiffre par mois : l'indice donne le mois et toute l'histoire ; deux organismes plus rapides que lui donnent déjà le mois d'après
+            tot = sur and J['v'] is not None and abs(J['v'] - I['v']) > tol + 1e-9
+            du, v0, h0 = plus_mois(I['du'], 1) if tot else I['du'], J['v'] if tot else I['v'], histoire(M[i])
+            d['histoire'] = h0 if h0 and h0[-1]['du'] > du and not sur else (H + ([{'du': du, 'v': v0}] if tot else []))[-24:]  # un doute n'efface pas le mois déjà noté
+            neuve = d['histoire'] != h0
+            mot = {'detail': re.sub(r',[^,]*$', '', str(d.get('detail') or '')) + ', %s %s' % (MOIS[int(du[5:7]) - 1], du[:4]), 'explique': I['mots'](d.get('explique')),
+                   'histoire_source': {'n': 'Insee, indice des prix à la consommation', 'u': I['u']}}
+            champs.update({k: x for k, x in mot.items() if x and x != objet(d.get(k), None)})
+            if h0 and du > h0[-1]['du']:
+                n = nouvelle(d, h0[-1]['v'], v0, auj, src, (h0[-1]['du'], du)) if abs(v0 - h0[-1]['v']) > tol + 1e-9 else None
+                if n: fil[n.pop('id')] = n
+                dit.append('%s : %s en %s, %s en %s%s' % (d.get('nom'), ecrire(h0[-1]['v'], d), MOIS[int(h0[-1]['du'][5:7]) - 1], ecrire(v0, d), MOIS[int(du[5:7]) - 1], '' if X else ' (vu par le robot)'))
+        elif sur and anc is not None and abs(J['v'] - anc) > tol + 1e-9:
+            # le jour écrit sur la page, celui où le robot l'a vu changer, sinon celui de la lecture ; un rendez-vous tout proche donne la vraie date
+            z, vu = H[-1]['du'] if H else '', []
+            for x in A:
+                p, e = j10(x.get('publie')), [j10(y['le']) for y in (r or {}).get('evenements') or [] if y.get('type') == 'change' and y.get('u') == x['u'] and str(y.get('le')) > z]
+                vu.append(p if p and z < p <= auj else e[-1] if e else local(x.get('le')) or auj)
+            du = le_jour(objet(d.get('prochain'), None), min(vu or [auj]), z)
             # jamais d'histoire jusqu'ici : elle commence le jour où l'ancienne valeur a été lue
             vus = sorted(j10(x['le']) for x in objet(M[i].get('lectures'), []) if j10(x.get('le')) and nombre(x.get('v')) and abs(x['v'] - anc) <= tol + 1e-9 and j10(x['le']) < du)
             H = H or [{'du': y, 'v': anc} for y in vus[:1]]
@@ -292,15 +387,18 @@ def noter(D, lus, auj, rob=None):
             dit.append('%s : %s → %s%s' % (d.get('nom'), ecrire(anc, d), ecrire(J['v'], d), '' if X else ' (vu par le robot)'))
         if chercher(d, J, auj) and not any(e['le'][:10] == auj and e['type'] == 'cherche' for e in E):
             E.append({'le': auj, 'type': 'cherche', 'u': (L or [{'u': ''}])[0]['u'], 't': 'Il me reste %d organisme pour ce chiffre. Je cherche une autre source.' % J['vivantes']})
-        champs = {'maj': auj}
         if X or json.dumps(L) != nl or len(E) != ne: champs.update({'lectures': L, 'evenements': E[-EVTS:]})
         if neuve: champs['histoire'] = d['histoire']
-        # le rendez-vous est passé : on affiche le suivant, dès que la page a été relue ou que le robot a tranché
-        p = objet(d.get('prochain'), None)
-        if p and j10(p.get('le')) and p['le'] <= auj and (neuve or any(str(x.get('le', ''))[:10] == auj for x in L) or ecart(p['le'], auj) >= 3 and couvert(d, r, auj)): champs['prochain'] = suivant(p, auj)
-        if len(champs) == 1: continue  # rien de neuf : la base ne bouge pas
+        # le rendez-vous est passé et le chiffre relu, par l'agent ou par le robot : on affiche le suivant
+        p, h1 = objet(d.get('prochain'), None), histoire(d)
+        q = suivant(p, auj, max((local(x['le']) for x in V['lectures'] if x.get('le') and x.get('v') is not None), default=None), h1[-1]['du'] if h1 else None)
+        if q != p: champs['prochain'] = q
+        if len(champs) == 1: return  # rien de neuf : la base ne bouge pas
         sortie[i] = champs
         if X: dit.append('%s : %s, %d organisme(s) d\'accord' % (d.get('nom'), {'sur': 'confirmé', 'seule': 'source officielle' if J['officiel'] else 'une seule source', 'desaccord': 'EN DÉSACCORD', 'gardee': 'PLUS PERSONNE, valeur gardée'}[J['verdict']], len(J['accord'])))
+    for i, X in par.items():
+        try: un(i, X)
+        except Exception as e: dit.append('LAISSÉ TEL QUEL : %s (%s : %s)' % (i, type(e).__name__, str(e)[:120]))  # un chiffre abîmé n'arrête pas les autres
     return sortie, fil, dit
 
 

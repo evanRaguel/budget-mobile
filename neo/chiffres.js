@@ -13,6 +13,7 @@
   let TOUT = false;
   const COURT = 8;
   const an = (d) => (d.slice(0, 4) === NEO.M.today.slice(0, 4) ? B().fj(d) : B().fj(d) + ' ' + d.slice(0, 4));
+  const enMois = (d) => 'en ' + B().fml(d.slice(0, 7)); // « en novembre 2026 » : un chiffre de l'Insee est celui d'un mois
   const theme = () => (NEO.monde ? NEO.monde.etat.theme : '');
   function mesures() {
     const t = theme(),
@@ -25,7 +26,7 @@
     // points {x, y, v, du, au} ; o.futur ajoute la valeur attendue
     o = o || {};
     const K = m.histoire.slice(),
-      auj = jours(NEO.M.today),
+      auj = jours(m.mois ? B().nextM(m.mois) + '-01' : NEO.M.today), // un chiffre du mois s'arrête avec son mois
       P = o.futur && m.prochain && m.prochain.v != null && m.prochain.le ? m.prochain : null;
     if (!K.length) return null;
     const t0 = Math.min(jours(K[0].du), auj - 30),
@@ -87,11 +88,11 @@
     if (m.offre || m.fin) return m.fin ? "jusqu'au " + B().fj(m.fin) : 'sans date de fin';
     if (!m.evol || !m.depuis) return m.detail;
     if (m.cours) return X().ecrireEcart(m, m.evol) + ' depuis le ' + B().fj(m.avant.du);
-    return m.id === 'prix-france' || m.id === 'prix-guadeloupe'
+    return m.mois
       ? m.detail
       : X().ecrireEcart(m, m.evol) +
           (m.depuis > NEO.M.today ? ' le ' : ' depuis le ') +
-          (m.depuis > NEO.M.today ? an(m.depuis) : B().fj(m.depuis));
+          (m.depuis > NEO.M.today || B().diffDays(m.depuis, NEO.M.today) > 183 ? an(m.depuis) : B().fj(m.depuis));
   }
   function tuile(m) {
     const p = X().impact(NEO.M, m),
@@ -206,12 +207,13 @@
   function verdict(m, n) {
     const c = n.accord.length,
       e = F && F.coupees.length,
-      noms = n.accord.map((x) => x.nom).join(', ');
+      noms = n.accord.map((x) => X().leNom(x.nom)).join(', '),
+      un = c ? X().leNom(n.accord[0].nom) : '';
     if (n.verdict === 'sur')
       return (e ? 'Toujours confirmé : ' : '') + B().plural(c, 'organisme donne', 'organismes donnent') + ' le même chiffre.';
     if (n.verdict === 'seule')
       return n.badge === 'officielle'
-        ? n.accord[0].nom + ' est la source officielle : son chiffre fait foi.'
+        ? un[0].toUpperCase() + un.slice(1) + ' est la source officielle : son chiffre fait foi.'
         : (e ? 'Il ne reste que ' : 'Une seule source : ') +
             noms +
             '. ' +
@@ -224,6 +226,7 @@
   function sources() {
     const m = F.m,
       n = X().sans(NEO.M, m, F.coupees),
+      Q = X().parOrganisme(n.lectures),
       V = X().VERDICTS[n.badge],
       D = {
         ok: '',
@@ -242,41 +245,39 @@
       '</b>' +
       dit(verdict(m, n)) +
       '</p><ul class="ms-src">' +
-      n.lectures
-        .map((x) => {
-          const l = x.lieu && X().LIEUX[x.lieu],
-            ok = !F.coupees.includes(x.org);
-          return (
-            '<li class="' +
-            (x.role || x.etat) +
-            '"><button type="button" role="switch" aria-checked="' +
-            ok +
-            '" data-act="ms-couper" data-org="' +
-            B().esc(x.org) +
-            '"><span><b>' +
-            dit(x.nom) +
-            '</b><small>' +
-            dit(
-              (l && l[2] !== 'France' ? l[2] + ', ' : '') +
-                (x.par === 'robot' ? 'lu par ton robot le ' : 'lu le ') +
-                B().fj(String(x.le).slice(0, 10)) +
-                (x.depuisPanne
-                  ? ', ne répond plus'
-                  : x.etat === 'retard'
-                    ? ', ' + x.pourquoi
-                    : x.role === 'avant'
-                      ? ', avant le changement'
-                      : '') +
-                (x.officiel ? ', officiel' : '')
-            ) +
-            '</small></span><em>' +
-            dit(D[x.etat] || (x.v == null ? 'muette' : X().ecrire(m, x.v))) +
-            '</em><i class="ms-inter"></i></button></li>'
-          );
-        })
-        .join('') +
+      Q.map((x) => {
+        const l = x.lieu && X().LIEUX[x.lieu],
+          ok = !F.coupees.includes(x.org);
+        return (
+          '<li class="' +
+          (x.role || x.etat) +
+          '"><button type="button" role="switch" aria-checked="' +
+          ok +
+          '" data-act="ms-couper" data-org="' +
+          B().esc(x.org) +
+          '"><span><b>' +
+          dit(x.nom) +
+          '</b><small>' +
+          dit(
+            (l && l[2] !== 'France' ? l[2] + ', ' : '') +
+              (x.par === 'robot' ? 'lu par ton robot le ' : 'lu le ') +
+              B().fj(String(x.le).slice(0, 10)) +
+              (x.depuisPanne
+                ? ', ne répond plus'
+                : x.etat === 'retard'
+                  ? ', ' + x.pourquoi
+                  : x.role === 'avant'
+                    ? ', avant le changement'
+                    : '') +
+              (x.officiel ? ', officiel' : '')
+          ) +
+          '</small></span><em>' +
+          dit(D[x.etat] || (x.v == null ? 'muette' : X().ecrire(m, x.v))) +
+          '</em><i class="ms-inter"></i></button></li>'
+        );
+      }).join('') +
       '</ul>' +
-      (n.lectures.length > 1 ? '<p class="n-note">Coupe une source pour voir ce qui se passerait si elle se taisait.</p>' : '')
+      (Q.length > 1 ? '<p class="n-note">Coupe une source pour voir ce qui se passerait si elle se taisait.</p>' : '')
     );
   }
   function curseur(p) {
@@ -412,11 +413,13 @@
     const t = s.prevu
       ? (m.prochain.sens ? m.prochain.sens + ' ' : '') + X().ecrire(m, s.v) + ' attendu le ' + an(s.du)
       : X().ecrire(m, s.v) +
-        (m.cours
-          ? ' le ' + an(s.du)
-          : s.au
-            ? ' du ' + an(s.du) + ' au ' + an(B().addDays(s.au, -1))
-            : (s.du > NEO.M.today ? ' à partir du ' : ' depuis le ') + an(s.du));
+        (m.mois
+          ? ' ' + enMois(s.du)
+          : m.cours
+            ? ' le ' + an(s.du)
+            : s.au
+              ? ' du ' + an(s.du) + ' au ' + an(B().addDays(s.au, -1))
+              : (s.du > NEO.M.today ? ' à partir du ' : ' depuis le ') + an(s.du));
     z.innerHTML = '<b>' + dit(t.replace(/^./, (c) => c.toUpperCase())) + '</b>';
     pl.setAttribute('aria-valuenow', F.k + 1);
     pl.setAttribute('aria-valuetext', t);
@@ -524,7 +527,7 @@
         '</p><p class="ms-dit">' +
         dit(
           m.detail.replace(/^./, (c) => c.toUpperCase()) +
-            (m.depuis && !m.offre && !m.cours && m.histoire.length > 1
+            (m.depuis && !m.offre && !m.cours && !m.mois && m.histoire.length > 1
               ? ', ' + (m.depuis > NEO.M.today ? 'à partir du ' : 'depuis le ') + an(m.depuis)
               : '') +
             '.'
@@ -586,18 +589,37 @@
         (u
           ? "<h3>Où je m'en sers</h3><p>" +
             dit(u) +
-            (ec ? ' ' + dit('Ce calcul utilise encore ' + X().ecrire(m, ec.utilise) + ' : il sera corrigé au prochain passage.') : '') +
+            (ec
+              ? ' ' +
+                dit(
+                  'Ce calcul utilise encore ' +
+                    X().ecrire(m, ec.utilise) +
+                    (ec.ecrit
+                      ? ' : ce chiffre est écrit dans ta page, il attend sa prochaine version.'
+                      : ' : il sera corrigé au prochain passage.')
+                )
+              : '') +
             '</p>'
           : '') +
         '<p class="n-note">Prochaine lecture : ' +
-        dit(m.relire <= NEO.M.today ? 'au prochain passage' : 'le ' + an(m.relire)) +
+        dit(
+          m.relire <= NEO.M.today
+            ? 'au prochain passage'
+            : m.robot && m.relire === B().addDays(NEO.M.today, 1)
+              ? 'demain matin'
+              : 'le ' + an(m.relire)
+        ) +
         '.</p>' +
         '<div class="d-boutons">' +
         m.accord
           .slice(0, 1)
           .map(
             (x) =>
-              '<a class="d-bt" href="' + B().esc(x.u) + '" target="_blank" rel="noopener"><span>Ouvrir chez ' + dit(x.nom) + '</span></a>'
+              '<a class="d-bt" href="' +
+              B().esc(x.u) +
+              '" target="_blank" rel="noopener"><span>Ouvrir chez ' +
+              dit(X().leNom(x.nom)) +
+              '</span></a>'
           )
           .join('') +
         '</div>',

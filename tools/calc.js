@@ -25,7 +25,8 @@
               (widget/budget-widget.js, fonction ajuste). La page pose à côté son propre résumé (widget.json) dès qu'Evan y change quelque
               chose : ne pas y toucher, le widget l'ignore dès que data.json est refait.
    À côté de data.json (dépôt privé), capteurs/ (ce que le robot du matin a lu) et reglages.json (ce qu'Evan a coché ou écarté) sont pris
-   en compte tout seuls, comme sur la page. --capteurs <dossier> : les prendre ailleurs.
+   en compte tout seuls, comme sur la page, avec reperes.json (les noms des commerçants). Données exportées ailleurs (/tmp/data.json) :
+   ces fichiers sont pris dans le clone du dépôt privé, ~/bd. --capteurs <dossier> : prendre les lectures du robot ailleurs.
    Le dossier du site contient index.html et app.js ; data.json est écrit par tools/build.py … - - <email> --plain data.json
    (le fichier du dépôt privé budget-data). Aucune clé, aucun chiffrement : data.json est donné à app.js comme s'il
    venait du dépôt privé (API GitHub simulée en mémoire, aucun appel réseau).
@@ -51,10 +52,12 @@ if (ie >= 0 && !(envoisDir && fs.existsSync(envoisDir) && fs.statSync(envoisDir)
 
 // ce que la page lit en plus de data.json dans le dépôt privé ; un fichier absent ou abîmé ne bloque rien
 const voisin = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
-const ic = rest.indexOf('--capteurs'), capteursDir = ic >= 0 ? String(rest[ic + 1] || '') : path.join(path.dirname(path.resolve(plainf)), 'capteurs');
-const capteur = (nom) => voisin(path.join(capteursDir, nom + '.json')), reglages = voisin(path.join(path.dirname(path.resolve(plainf)), 'reglages.json'));
+// d'abord à côté de data.json, sinon dans ~/bd : sans eux, un bilan écrit depuis /tmp/data.json nommait les commerçants autrement que la page
+const COTE = [path.dirname(path.resolve(plainf)), path.join(require('os').homedir(), 'bd')], aCote = (nom) => COTE.map((d) => voisin(path.join(d, nom))).find((x) => x) || null;
+const ic = rest.indexOf('--capteurs'), capteursDir = ic >= 0 ? String(rest[ic + 1] || '') : COTE.map((d) => path.join(d, 'capteurs')).find((d) => fs.existsSync(d)) || path.join(COTE[0], 'capteurs');
+const capteur = (nom) => voisin(path.join(capteursDir, nom + '.json')), reglages = aCote('reglages.json');
 // les noms d'enseignes et de villes rangés à côté de data.json : les mêmes que sur la page, dans tous les modes
-const reperes = voisin(path.join(path.dirname(path.resolve(plainf)), 'reperes.json'));
+const reperes = aCote('reperes.json');
 
 const html = fs.readFileSync(path.join(site, 'index.html'), 'utf8').replace(/<script src="[^"]+"( defer)?><\/script>/g, '');
 const donnees = fs.readFileSync(plainf, 'utf8');
@@ -276,7 +279,8 @@ const r2 = (x) => Math.round(x * 100) / 100;
       frais_bancaires: Y.frais, solde_debut: Y.debutSolde, solde_fin: Y.finSolde, compte_juste: C ? Math.abs(C.ecart) < 0.005 : null, ecart: C ? C.ecart : null,
       operations_de_depense: Y.nbOps, jours_sans_depense: Y.joursSans, jours: Y.nbJours,
       pire_mois: pr(Y.pire), meilleur_mois: pr(Y.mieux), plus_grosse_depense: Y.grosse ? {date: Y.grosse.date, libelle: Y.grosse.libelle, montant: Y.grosse.montant} : null,
-      par_categorie: Y.cat.map((x) => ({categorie: x.c, montant: x.v, annee_d_avant: x.p})), commercants: Y.top.map((x) => ({nom: x.nom, fois: x.n, montant: x.v}))};
+      par_categorie: Y.cat.map((x) => ({categorie: x.c, montant: x.v, annee_d_avant: x.p})), commercants: Y.top.map((x) => ({nom: x.nom, fois: x.n, montant: x.v})),
+      note_commercants: 'Liste « Où va le plus d\'argent » de sa page : des commerçants et des personnes. Un virement à un proche n\'est pas un achat.'};
   }
   if (moisB) {
     const B = w.BUDGET, S = M.stat[moisB];
@@ -296,10 +300,15 @@ const r2 = (x) => Math.round(x * 100) / 100;
       let audit = null;
       if (hm.has(moisB)) audit = {source: 'historique (relevé de la banque)', solde_fin: M.finMois[moisB]};
       else {
-        const T = (M.D.transactions || []).filter((t) => String(t.date_banque || t.date).slice(0, 10) <= fin);
-        const so = (M.D.soldes || []).filter((x) => String(x.date).slice(0, 7) === moisB).sort((a, b) => String(a.date).localeCompare(String(b.date)));
-        const A = B.auditSolde({historique: M.D.historique, transactions: T}, {soldes: so}, hm);
-        audit = A ? {solde_calcule_fin_de_mois: A.calcule, solde_banque: A.banque, date_banque: A.date, source: A.source, ecart: A.ecart, explique: A.explique,
+        // le mois comme la page le voyait au matin du 1er : le mail de cette nuit-là donne le solde du dernier soir, c'est lui la vraie fin du mois
+        const demain = new Date(d.getTime() + 864e5).toISOString().slice(0, 10), soir = B.banqueLe ? B.banqueLe(M, fin) : null, nuit = soir && !soir.releve ? soir.le : '';
+        const X = JSON.parse(JSON.stringify(M.D)), jour = (x) => String(x).slice(0, 10);
+        delete X.lues; // les lignes que la page a lues dans son solde restent telles quelles : la fin du mois doit être celle qu'elle affiche. Seuls les paiements en route se recherchent, à cette date
+        X.today_override = M.today < demain ? M.today : demain;
+        X.transactions = (X.transactions || []).filter((t) => jour(t.date_banque || t.date) <= fin);
+        X.soldes = (X.soldes || []).filter((x) => jour(x.date) <= fin || jour(x.date) === nuit);
+        const N = X.soldes.some((x) => jour(x.date) >= moisB) ? B.rejouer(X, 1) : null, A = N && N.audit;
+        audit = A ? {solde_calcule_fin_de_mois: A.calcule, solde_banque: A.banque, date_banque: A.date, solde_du_soir_du: nuit && A.date === nuit ? fin : undefined, source: A.source, ecart: A.ecart, explique: A.explique, sans_detail: r2(B.sum(N.lues.reste.filter((o) => o.mois === moisB && o.montant < 0), (o) => -o.montant)) || undefined,
           pas_encore_debitees_a_cette_date: (A.attente || []).map((t) => ({date: t.date_banque || t.date, libelle: t.libelle, montant: t.montant}))} : {erreur: 'aucun solde de la banque connu pour ce mois'};
       }
       const P = B.payesPour ? B.payesPour(M, [moisB]) : {hors: [], avance: []}, paye = (x) => ({date: x.o.date, montant: x.o.montant, paye_du_mois: x.mois});
@@ -322,6 +331,7 @@ const r2 = (x) => Math.round(x * 100) / 100;
   if (titres) out.titres = presse(M);
   if (trier) out.trier = ranger(M);
   const juge = deuxMoteurs(M); if (juge) out.deux_moteurs = juge;
+  if (!reperes) out.a_savoir = "reperes.json introuvable : les noms des commerçants peuvent différer de ceux de sa page. Clone le dépôt privé dans ~/bd, puis relance.";
   if (erreurs.length) out.erreurs_page = erreurs;
   console.log(JSON.stringify(out, null, 1));
   process.exit(0);

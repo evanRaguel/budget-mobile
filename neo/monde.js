@@ -1182,9 +1182,11 @@
         sous:
           x.role === 'contre'
             ? 'pas comme les autres'
-            : m.badge === 'sur'
-              ? 'confirmé par ' + (m.accord.length - 1) + ' autre' + (m.accord.length > 2 ? 's' : '')
-              : 'seule à le donner',
+            : x.etat === 'retard' && x.pourquoi
+              ? dit(x.pourquoi)
+              : m.badge === 'sur'
+                ? 'confirmé par ' + (m.accord.length - 1) + ' autre' + (m.accord.length > 2 ? 's' : '')
+                : 'seule à le donner',
         act: 'ms-ouvrir',
         data: ' data-id="' + B().esc(m.id) + '"'
       });

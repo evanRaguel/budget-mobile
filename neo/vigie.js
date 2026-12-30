@@ -1693,7 +1693,7 @@
     (c) => {
       const T = mesures(c);
       if (!T.length) return VIDE;
-      const L = T.filter((m) => m.avant && m.depuis <= c.M.today && c.j(m.depuis) >= -10 && m.verdict !== 'desaccord')
+      const L = T.filter((m) => m.avant && !m.mois && m.depuis <= c.M.today && c.j(m.depuis) >= -10 && m.verdict !== 'desaccord')
           .map((m) => ({m, v: passage(c, m, m.avant.v)}))
           .filter((x) => x.v != null)
           .sort((x, y) => Math.abs(y.v) - Math.abs(x.v)),

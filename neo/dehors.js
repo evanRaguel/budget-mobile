@@ -270,7 +270,7 @@
     lep: [4, 'Et si le LEP passait à 4 % ?'],
     'syntec-23': [2100, 'Et si ce minimum passait à 2 100 € ?']
   };
-  const quiDit = (m) => 'Lu chez ' + liste(m.accord.map((x) => x.nom)) + (m.lu ? ', le ' + B().fj(X().jourLu(m.lu)) : '') + '.',
+  const quiDit = (m) => 'Lu chez ' + liste(m.accord.map((x) => X().leNom(x.nom))) + (m.lu ? ', le ' + B().fj(X().jourLu(m.lu)) : '') + '.',
     liste = (L) => {
       const U = [...new Set(L)].map((x) => dit(x));
       return U.length > 1 ? U.slice(0, -1).join(', ') + ' et ' + U[U.length - 1] : U[0] || '';
@@ -326,11 +326,12 @@
               : "une seule source pour l'instant, je cherche la deuxième."),
         html:
           '<div class="n-liste">' +
-          m.lectures
+          X()
+            .parOrganisme(m.lectures)
             .map((x) =>
               NEO.ligne(dit(x.nom), x.v == null ? 'muette' : dit(X().ecrire(m, x.v)), {
                 puce: m.accord.includes(x) ? V[1] : x.v == null || x.depuisPanne ? '#ff8d78' : '#b4b0c6',
-                sous: x.le ? 'lu ' + le(X().jourLu(x.le)) : '',
+                sous: (x.le ? 'lu ' + le(X().jourLu(x.le)) : '') + (x.etat === 'retard' && x.v != null ? ', ' + x.pourquoi : ''),
                 act: 'ms-ouvrir',
                 data: ' data-id="' + e(m.id) + '"'
               })
@@ -356,7 +357,7 @@
     }
     if (c.avenir) {
       const jr = M().today,
-        p = m.prochain && m.prochain.le && m.prochain.le > jr ? m.prochain : null,
+        p = m.prochain && m.prochain.le && m.prochain.le >= jr ? m.prochain : null,
         ecrit = m.depuis && m.depuis > jr, // le changement est déjà publié, il attend sa date
         av = m.avant && m.avant.v != null && m.avant.v !== m.v && !/^prix-/.test(m.id) ? m.avant.v : null;
       return Object.assign(base, {
@@ -380,7 +381,15 @@
           (av != null
             ? ', contre ' +
               dit(X().ecrire(m, av)) +
-              (ecrit ? ' jusque-là' : m.cours ? ' ' + le(m.avant.du) : m.depuis ? ' avant ' + le(m.depuis) : ' avant')
+              (ecrit
+                ? ' jusque-là'
+                : m.cours
+                  ? ' ' + le(m.avant.du)
+                  : m.depuis === jr
+                    ? " jusqu'à hier"
+                    : m.depuis
+                      ? ' avant ' + le(m.depuis)
+                      : ' avant')
             : '') +
           '.',
         notes: [
@@ -409,16 +418,42 @@
     }
     if (c.litres) {
       // tes litres : ce que tu as payé, au prix du litre ce jour-là (le même plafond dans toutes les stations)
-      const du = m.depuis || M().today.slice(0, 8) + '01',
-        d0 = m.avant && m.avant.v > 0 ? b.prevM(du.slice(0, 7)) + '-01' : du,
+      // chaque plein est compté au prix de son jour : toute l'histoire des prix sert, pas seulement les deux derniers
+      const auj = M().today,
+        HP = m.histoire.length ? m.histoire : [{du: auj.slice(0, 8) + '01', v: m.v}],
+        k0 = HP.length - 1,
+        d0 = HP[0].du,
         pe = (c.per || [])[0] || null,
-        dv = pe && pe.a > d0 ? pe.a : d0,
-        fv = pe && pe.b < M().today ? pe.b : M().today,
+        dv = pe ? (pe.a > d0 ? pe.a : d0) : HP[Math.max(0, k0 - 1)].du,
+        fv = pe && pe.b < auj ? pe.b : auj,
+        marche = (j) => {
+          let k = 0;
+          HP.forEach((x, i) => {
+            if (x.du <= j) k = i;
+          });
+          return k;
+        },
         L = C.filtrer(cadre({m: 'depense', ents: C.entites(' essence ', M(), false).E.slice(0, 1)}), null).filter(
           (y) => y.v < 0 && y.k === 'depense' && y.date >= dv && y.date <= fv
         ),
-        quand = fv < dv ? '' : fv < M().today ? ' du ' + b.fj(dv) + ' au ' + b.fj(fv) : ' depuis le ' + b.fj(dv),
-        nb = L.reduce((a, y) => a - y.v / (y.date >= du ? m.v : m.avant.v), 0),
+        quand = fv < dv ? '' : fv < auj ? ' ' + b.duAu(dv, fv) : ' depuis le ' + b.fj(dv),
+        prixDit = [...new Set(L.map((y) => marche(y.date)))]
+          .sort((x, y) => y - x)
+          .map((k) => {
+            // « tel prix en décembre », « tel autre depuis le 1er février » : d'où vient chaque litre
+            const du = HP[k].du,
+              au = k < k0 ? b.addDays(HP[k + 1].du, -1) : null,
+              mois = au && du.slice(8) === '01' && au === b.addDays(b.nextM(du.slice(0, 7)) + '-01', -1);
+            return (
+              dit(X().ecrire(m, HP[k].v)) +
+              (!au
+                ? ' depuis le ' + b.fj(du)
+                : mois
+                  ? ' en ' + (b.diffDays(du, auj) > 300 ? b.fml(du.slice(0, 7)) : b.MOISL[+du.slice(5, 7) - 1])
+                  : ' ' + b.duAu(du, au))
+            );
+          }),
+        nb = L.reduce((a, y) => a - y.v / HP[marche(y.date)].v, 0),
         tot = b.r2(L.reduce((a, y) => a - y.v, 0)),
         lo = nb.toLocaleString('fr-FR', {maximumFractionDigits: nb < 10 ? 1 : 0});
       return Object.assign(base, {
@@ -431,14 +466,7 @@
               ? 'Environ <b>' + lo + ' litres</b>' + quand + ', pour ' + P(tot) + ' en ' + b.plural(L.length, 'fois', 'fois') + '.'
               : 'Aucun plein vu' + quand + '.',
         notes: [
-          !L.length
-            ? ''
-            : 'Compté au prix maximum du gazole, le même dans toute la Guadeloupe : ' +
-              dit(X().ecrire(m)) +
-              ' depuis le ' +
-              b.fj(du) +
-              (L.some((y) => y.date < du) ? ', ' + dit(X().ecrire(m, m.avant.v)) + ' avant' : '') +
-              '.',
+          !L.length ? '' : 'Compté au prix maximum du gazole, le même dans toute la Guadeloupe : ' + b.etListe(prixDit, 4) + '.',
           'Ta banque ne donne pas les litres : seulement la somme.'
         ],
         ops: L,
@@ -489,8 +517,11 @@
           ? "C'est un plafond, le même partout en Guadeloupe : aucune station ne peut vendre plus cher. Le prix de chaque station, je ne l'ai pas."
           : '',
         i && i.t ? TX(i.t) : '',
-        m.avant && m.depuis && m.depuis <= M().today && !/^prix-/.test(m.id)
-          ? (m.cours ? 'Le ' + an(m.avant.du) : 'Avant le ' + an(m.depuis)) + ' : ' + dit(X().ecrire(m, m.avant.v)) + '.'
+        m.avant && m.depuis && m.depuis <= M().today
+          ? (m.mois ? 'En ' + b.fml(m.avant.du.slice(0, 7)) : m.cours ? 'Le ' + an(m.avant.du) : 'Avant le ' + an(m.depuis)) +
+            ' : ' +
+            dit(X().ecrire(m, m.avant.v)) +
+            '.'
           : '',
         h && h.stable
           ? 'La suite : ' + TX(bas(h.t || ''))

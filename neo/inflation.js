@@ -221,7 +221,7 @@
   // l'Insee publie la France un mois avant la Guadeloupe : la carte compare le même mois pour tous, et dit où en est le plus récent
   function depuis() {
     const m = window.MESURES ? window.MESURES.liste(NEO.M, window.MESURES.robotLu()).find((x) => x.id === 'prix-france') : null,
-      quand = m && m.detail ? String(m.detail).split(', ').pop() : '',
+      quand = m && m.mois ? B().fml(m.mois) : '',
       ici = B().fml(D.fin);
     if (!m || m.v == null || !/^[a-zéû]+ \d{4}$/.test(quand) || quand === ici) return '';
     return (

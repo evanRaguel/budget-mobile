@@ -27,14 +27,28 @@
     neutre: ['Sans effet', '#9db6c6', 0.6]
   };
   /* ---------- ce que chaque nouvelle change pour toi ---------- */
-  // un chiffre vient de changer : l'ancien contre le nouveau, avec le calcul de son curseur
-  const change = (id, pour) => (M) => {
+  // une nouvelle parle du changement de SA date : le prix qui bouge encore en janvier ne réécrit pas ce que décembre a changé.
+  // Je prends la marche la plus proche, de douze jours avant la nouvelle à un mois et demi après (une hausse s'annonce avant d'arriver)
+  function marche(m, f, apres) {
+    const H = (m && m.histoire) || [];
+    let r = null;
+    for (let k = 1; k < H.length; k++) {
+      const n = B().diffDays(String(f.date).slice(0, 10), H[k].du);
+      if (n >= -12 && n <= (apres || 45) && (!r || Math.abs(n) < Math.abs(r.n))) r = {n, v: H[k].v, de: H[k - 1].v};
+    }
+    return r;
+  }
+  // le cours connu ce jour-là
+  const cours = (m, d) => (m && m.histoire.filter((x) => x.du <= d).pop()) || null;
+  // l'ancien chiffre contre le nouveau, avec le calcul de son curseur
+  const change = (id, pour) => (M, f) => {
     const m = X().trouver(M, id),
-      i = m && m.avant && X().impact(M, m),
+      p = marche(m, f),
+      i = p && X().impact(M, m),
       c = i && i.curseur;
     if (!c) return null;
-    const neuf = c.f(m.v),
-      v = neuf.v - c.f(m.avant.v).v;
+    const neuf = c.f(p.v),
+      v = neuf.v - c.f(p.de).v;
     return v ? {v, per: neuf.per, pour: pour || ''} : null;
   };
   const MILLE = 'pour 1' + NB + '000 € laissés un an';
@@ -42,11 +56,12 @@
     smic: change('smic'),
     'livret-a': change('livret-a', MILLE),
     lep: change('lep', MILLE),
-    'claude-max'(M) {
-      // le prix est en dollars : l'écart se paie en euros, au cours du jour
-      const m = X().trouver(M, 'claude-max'),
-        d = X().trouver(M, 'dollar');
-      return m && m.avant && d && d.v ? {v: (m.avant.v - m.v) / d.v, per: 'mois'} : null;
+    'claude-max'(M, f) {
+      // le prix est en dollars : l'écart se paie en euros, au cours de ce jour-là
+      const p = marche(X().trouver(M, 'claude-max'), f),
+        d = p && X().trouver(M, 'dollar'),
+        c = d && (cours(d, String(f.date).slice(0, 10)) || d);
+      return c && c.v ? {v: (p.de - p.v) / c.v, per: 'mois'} : null;
     },
     'csg-master'(M) {
       // la CSG-CRDS (9,7 % sur 98,25 % du brut) sur la part aujourd'hui épargnée, dans le contrat qui suivra
@@ -59,35 +74,46 @@
       if (!r || !r.brut) return null;
       return {v: Math.min(r.brut, s.v / 2) * 0.9825 * 0.097, per: 'mois'};
     },
-    livrets(M) {
+    livrets(M, f) {
+      // avant la date, le taux attendu ; après, le vrai
       const l = X().trouver(M, 'livret-a'),
+        q = marche(l, f, 75),
         p = l && l.prochain;
-      return p && p.v != null ? {v: (p.v - l.v) * 10, per: 'an', pour: MILLE} : null;
+      return q ? {v: (q.v - q.de) * 10, per: 'an', pour: MILLE} : p && p.v != null ? {v: (p.v - l.v) * 10, per: 'an', pour: MILLE} : null;
     },
-    gazole(M) {
-      const g = X().trouver(M, 'gazole'),
+    gazole(M, f) {
+      const p = marche(X().trouver(M, 'gazole'), f),
         h = X().moisHabituel(M, 'Essence');
-      return g && g.avant && h ? {v: (h / g.v) * (g.avant.v - g.v), per: 'mois'} : null;
+      return p && h ? {v: (h / p.v) * (p.de - p.v), per: 'mois'} : null;
     },
-    inflation(M) {
+    inflation(M, f) {
+      // l'Insee publie un mois vers la fin du suivant : je prends celui que la nouvelle pouvait connaître, pas le dernier sorti
       const m = X().trouver(M, 'prix-guadeloupe'),
         L = M.months
           .filter((x) => x < M.cur)
           .slice(-6)
           .map((x) => (M.stat[x] || {}).dep || 0),
-        h = L.length ? B().median(L) : 0;
-      return m && h ? {v: -(h - h / (1 + m.v / 100)), per: 'mois'} : null;
+        h = L.length ? B().median(L) : 0,
+        d = String(f.date).slice(0, 10),
+        q = m && m.mois && m.histoire.filter((x) => B().nextM(x.du.slice(0, 7)) + '-21' <= d).pop(),
+        t = q || m;
+      return t && h ? {v: -(h - h / (1 + t.v / 100)), per: 'mois'} : null;
     },
     dollar(M, f) {
-      const d = X().trouver(M, 'dollar');
-      if (!d) return null;
-      const a = d.histoire.filter((x) => x.du <= B().addDays(f.date, -85)).pop(),
-        n = +(d.param.dollars || 0);
-      return a && n ? {v: n / a.v - n / d.v, per: 'mois'} : null;
+      // le cours du jour de la nouvelle contre celui de trois mois plus tôt
+      const m = X().trouver(M, 'dollar'),
+        d = String(f.date).slice(0, 10),
+        a = m && cours(m, B().addDays(d, -85)),
+        z = m && cours(m, d),
+        n = m && +(m.param.dollars || 0);
+      return a && z && n ? {v: n / a.v - n / z.v, per: 'mois'} : null;
     },
-    assurance(M) {
-      const e = (M.D.enveloppes || []).find((x) => x.type === 'fixe' && /assurance auto/i.test(x.categorie));
-      return e ? {v: -B().n(e.budget) * 0.03, v2: -B().n(e.budget) * 0.06, per: 'mois'} : null;
+    assurance(M, f) {
+      // la hausse écrite dans le titre, « entre 3 et 6 % de plus » : une autre nouvelle d'assurance n'annonce pas de hausse, donc pas de montant
+      const e = (M.D.enveloppes || []).find((x) => x.type === 'fixe' && /assurance auto/i.test(x.categorie)),
+        q = /(\d+(?:,\d+)?)(?:\s*%)?\s*(?:et|à)\s*(\d+(?:,\d+)?)\s*% de plus/.exec(f.titre || ''),
+        k = (t) => (-B().n(e.budget) * parseFloat(t.replace(',', '.'))) / 100;
+      return e && q ? {v: k(q[1]), v2: k(q[2]), per: 'mois'} : null;
     }
   };
   function effet(M, f) {

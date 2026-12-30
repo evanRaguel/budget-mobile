@@ -20,6 +20,65 @@
     return x == null ? d : x;
   };
 
+  /* ---------- le bon jour ---------- */
+  // le même jour, n mois plus tard ; un 31 tombe le dernier jour des mois courts
+  const plusMois = (d, n) => {
+    const k = +d.slice(0, 4) * 12 + +d.slice(5, 7) - 1 + n,
+      a = Math.floor(k / 12),
+      m = (k % 12) + 1,
+      deux = (x) => String(x).padStart(2, '0');
+    return a + '-' + deux(m) + '-' + deux(Math.min(+d.slice(8, 10), new Date(Date.UTC(a, m, 0)).getUTCDate()));
+  };
+  // un prix qui devait changer le 1er et que je lis le 2 vaut depuis le 1er : le rendez-vous donne la date, la lecture ne fait que la confirmer.
+  // vu : le jour où le changement a été écrit ou vu pour la première fois ; loin de tout rendez-vous, c'est ce jour-là qui compte
+  function leJour(p, vu, dernier) {
+    const r = p && jour(p.le),
+      n = (p && +p.tous) || 0;
+    if (!r || !vu) return vu;
+    const x = (n ? [r, plusMois(r, -n)] : [r]).find((d) => {
+      const k = B().diffDays(d, vu);
+      return d > dernier && k <= 10 && k >= (n === 1 ? -5 : -25);
+    });
+    return x || vu;
+  }
+  // le rendez-vous est passé et le chiffre relu : le suivant s'affiche tout de suite. lu : le dernier jour de lecture ; depuis : le jour du dernier changement
+  function suivant(p, auj, lu, depuis) {
+    const r = p && jour(p.le),
+      fait = r && ((depuis && r <= depuis) || (r < auj && lu && r <= lu));
+    if (!fait) return p;
+    if (!(+p.tous > 0)) return null;
+    let q = r;
+    for (let k = 1; q <= auj || (depuis && q <= depuis); k++) q = plusMois(r, k * p.tous);
+    return p.ensuite ? {le: q, tous: p.tous, t: p.ensuite, ensuite: p.ensuite} : {le: q, tous: p.tous};
+  }
+
+  /* ---------- l'indice des prix : un chiffre par mois, et toute son histoire ---------- */
+  // les hausses citées en mots suivent l'indice, poste par poste
+  const SOUS = {'énergie': '4007', 'alimentation': '4000', 'services': '4009', 'tabac': '4034'};
+  function indice(serie) {
+    const z = serie && prixLu(),
+      Z = z && z.zones && z.zones[serie],
+      T = Z && Z.series && Z.series['00'];
+    if (!T) return null;
+    const un = (V, k) => (V && V[k] && V[k - 12] ? Math.round((V[k] / V[k - 12] - 1) * 1000) / 10 : null),
+      H = T.v.map((x, k) => ({du: Z.mois[k] + '-01', v: un(T.v, k)})).filter((x) => x.v != null);
+    if (!H.length) return null;
+    const k = Z.mois.indexOf(H[H.length - 1].du.slice(0, 7));
+    return {
+      H,
+      v: H[H.length - 1].v,
+      mois: Z.mois[k],
+      maj: jour(Z.maj),
+      lu: z.lu_le,
+      u: z.adresse || 'https://www.insee.fr/',
+      mots: (t) =>
+        String(t || '').replace(/(énergie|alimentation|services|tabac)(\s)[+−-]\d+(?:,\d+)?(\s?%)/gi, (tout, nom, e, pc) => {
+          const v = un((Z.series[SOUS[nom.toLowerCase()]] || {}).v, k);
+          return v == null ? tout : nom + e + (v < 0 ? '−' : '+') + Math.abs(v).toFixed(1).replace('.', ',') + pc;
+        })
+    };
+  }
+
   /* ---------- l'annuaire : qui parle, et d'où ---------- */
   const LIEUX = {
     // siège lu dans les mentions légales de chaque site ; « France » quand la ville n'est pas certaine
@@ -320,6 +379,35 @@
     CLE = cle;
     return LISTE;
   }
+  // l'agent et le robot lisent souvent la même page : une seule ligne par organisme, sa lecture la plus fraîche, celle qui compte
+  function parOrganisme(L) {
+    const R = new Map(),
+      compte = (x) => +(/^(ok|coupee)$/.test(x.etat) && x.v != null);
+    L.forEach((x) => {
+      const a = R.get(x.org);
+      if (!a || compte(x) > compte(a) || (compte(x) === compte(a) && String(x.le || '') > String(a.le || ''))) R.set(x.org, x);
+    });
+    return [...R.values()];
+  }
+  // leur nom dans une phrase : « chez l'Insee », « la Banque de France »
+  const ARTICLE = {
+    Insee: "l'",
+    Urssaf: "l'",
+    Arcep: "l'",
+    'Assemblée nationale': "l'",
+    'Banque centrale européenne': 'la ',
+    'Banque de France': 'la ',
+    "Banque d'Italie": 'la ',
+    'Préfecture de Guadeloupe': 'la ',
+    'Fédération Syntec': 'la ',
+    'Réserve fédérale de Saint-Louis': 'la ',
+    Gouvernement: 'le ',
+    'Ministère du Travail': 'le ',
+    "Ministère de l'Économie": 'le '
+  };
+  // les banques « Crédit … » et les mutuelles d'assurance au nom fait de capitales
+  const article = (n) => ARTICLE[n] || (/^Crédit /.test(n) ? 'le ' : /^M[A-Z]{3,5}$/.test(n) ? 'la ' : '');
+  const leNom = (n) => article(n) + (/^(Gouvernement|Ministère|Préfecture|Fédération|Les )/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
   // ce que l'agent a noté, puis ce que le robot a vu depuis : chaque fait une seule fois
   const suite = (A, R) =>
     A.concat(
@@ -347,27 +435,7 @@
         };
       });
     const P = lire(d.param, {}) || {},
-      z = P.serie && prixLu(),
-      Z = z && z.zones && z.zones[P.serie],
-      T0 = Z && Z.series && Z.series['00'];
-    if (T0 && T0.v.length > 12) {
-      const k = T0.v.length - 1,
-        u = z.adresse || 'https://www.insee.fr/',
-        a = T0.v[k - 12];
-      if (a && T0.v[k])
-        L.push({
-          org: 'insee.fr',
-          nom: 'Insee',
-          lieu: 'montrouge',
-          u,
-          v: Math.round((T0.v[k] / a - 1) * 1000) / 10,
-          le: z.lu_le,
-          publie: jour(Z.maj),
-          par: 'robot',
-          officiel: true,
-          note: "calculé sur l'indice " + B().deM(Z.mois[k])
-        });
-    }
+      I = indice(P.serie);
     if (r)
       (r.sources || [])
         .filter((s) => /^https?:\/\//.test((s && s.u) || ''))
@@ -389,10 +457,30 @@
             vie: 3
           });
         });
-    const H = (lire(d.histoire, []) || [])
-        .map((x) => ({du: jour(x.du), v: +x.v}))
+    if (I) {
+      // une page écrite avant l'indice parle d'un mois plus ancien : elle ne le confirme pas, et ne le contredit pas
+      L.forEach((x) => {
+        if (I.maj && x.v != null && !x.etat && String(x.publie || jourLu(x.le) || I.maj) < I.maj)
+          Object.assign(x, {etat: 'retard', pourquoi: 'donne un mois plus ancien'});
+      });
+      L.unshift({
+        org: 'insee.fr',
+        nom: 'Insee',
+        lieu: 'montrouge',
+        u: I.u,
+        v: I.v,
+        le: I.lu,
+        publie: I.maj,
+        par: 'robot',
+        officiel: true,
+        note: "calculé sur l'indice " + b.deM(I.mois)
+      });
+    }
+    const HD = (lire(d.histoire, []) || [])
+        .map((x) => ({du: jour(x.du), v: x.v == null ? NaN : +x.v}))
         .filter((x) => x.du && isFinite(x.v))
         .sort((a, c) => a.du.localeCompare(c.du)),
+      H = I ? HD.filter((x) => x.du < I.H[0].du).concat(I.H) : HD,
       bornes = lire(d.bornes, null);
     const J = juger(L, {
       tol: d.tolerance,
@@ -417,38 +505,58 @@
         bornes,
         vie: d.vie == null ? 45 : d.vie,
         fin: jour(d.fin),
-        prochain: lire(d.prochain, null),
-        explique: d.explique || '',
+        rdv: lire(d.prochain, null),
+        explique: I ? I.mots(d.explique) : d.explique || '',
         rythme: +d.rythme || 30,
         guet: (lire(d.guet, []) || []).map(jour).filter(Boolean).sort(),
         evenements: suite(lire(d.evenements, []) || [], r && r.evenements),
-        histSource: lire(d.histoire_source, null),
+        histSource: I ? {n: 'Insee, indice des prix à la consommation', u: I.u} : lire(d.histoire_source, null),
         offre: !!d.offre,
         D: d,
         R: r || null
       },
       J
     );
-    // un cours change tous les jours : la page n'en connaît que quelques jours, elle ne dit jamais « du 11 au 18 »
-    m.cours = m.rythme <= 5 && !m.offre && H.length > 1;
-    if (m.cours && m.v != null) {
-      const x = m.accord.find((y) => y.v === m.v) || m.accord[0],
-        z = H[H.length - 1],
-        j = (x && (x.publie || jourLu(x.le))) || z.du;
-      m.detail = 'cours du ' + b.fj(j);
-      if (j > z.du && m.v !== z.v) H.push({du: j, v: m.v});
-    } else if (m.v != null && H.length && Math.abs(H[H.length - 1].v - m.v) > m.tol + 1e-9)
-      H.push({du: jour(d.depuis) && jour(d.depuis) > H[H.length - 1].du ? jour(d.depuis) : jour(m.le) || M.today, v: m.v});
-    m.badge = m.verdict === 'seule' && L.some((x) => x.officiel && x.org === m.accord[0].org) ? 'officielle' : m.verdict;
     m.lu =
       L.filter((x) => x.le && x.v != null)
         .map((x) => String(x.le))
         .sort()
         .pop() || null;
-    m.relire = relire(m, M.today);
+    // un cours change tous les jours : la page n'en connaît que quelques jours, elle ne dit jamais « du 11 au 18 »
+    m.cours = m.rythme <= 5 && !m.offre && H.length > 1;
+    if (I) {
+      // un chiffre par mois. Deux organismes en donnent déjà un autre, lu après l'indice : c'est la première estimation du mois d'après
+      const tot = m.v != null && Math.abs(m.v - I.v) > m.tol + 1e-9;
+      m.mois = tot ? b.nextM(I.mois) : I.mois;
+      if (tot) H.push({du: m.mois + '-01', v: m.v});
+      m.detail = m.detail.replace(/,[^,]*$/, '') + ', ' + b.fml(m.mois);
+    } else if (m.cours && m.v != null) {
+      const x = m.accord.find((y) => y.v === m.v) || m.accord[0],
+        z = H[H.length - 1],
+        j = (x && (x.publie || jourLu(x.le))) || z.du;
+      m.detail = 'cours du ' + b.fj(j);
+      if (j > z.du && m.v !== z.v) H.push({du: j, v: m.v});
+    } else if (m.v != null && H.length && Math.abs(H[H.length - 1].v - m.v) > m.tol + 1e-9) {
+      // le chiffre vient de changer : le jour écrit sur la page, celui où le robot l'a vu changer, sinon celui de la lecture
+      const z = H[H.length - 1].du,
+        vu = m.accord.map((x) => {
+          const e = m.evenements.filter((y) => y.type === 'change' && y.u === x.u && String(y.le) > z).pop();
+          return x.publie && x.publie > z && x.publie <= M.today ? x.publie : (e && jour(e.le)) || jourLu(x.le) || M.today;
+        });
+      H.push({du: jour(d.depuis) && jour(d.depuis) > z ? jour(d.depuis) : leJour(m.rdv, vu.sort()[0] || M.today, z), v: m.v});
+    }
+    m.badge = m.verdict === 'seule' && L.some((x) => x.officiel && x.org === m.accord[0].org) ? 'officielle' : m.verdict;
     m.histoire = H;
     const k = H.length - 1;
     m.depuis = k >= 0 ? H[k].du : jour(d.depuis);
+    m.prochain = suivant(m.rdv, M.today, jourLu(m.lu), m.depuis);
+    // le robot relit chaque matin ce qu'il sait lire : la prochaine lecture est la sienne, pas celle de l'agent
+    m.robot =
+      L.filter((x) => x.par === 'robot' && x.v != null && x.le && !/^(panne|essai)$/.test(x.etat || ''))
+        .map((x) => jourLu(x.le))
+        .sort()
+        .pop() || null;
+    m.relire = m.robot && b.diffDays(m.robot, M.today) <= 1 ? (m.robot === M.today ? b.addDays(M.today, 1) : M.today) : relire(m, M.today);
     m.avant = k >= 1 ? H[k - 1] : null;
     m.evol = m.avant ? +(m.v - m.avant.v).toFixed(Math.max(2, m.dec)) : null;
     m.evolPc = m.avant && m.avant.v ? (m.v / m.avant.v - 1) * 100 : null;
@@ -459,8 +567,10 @@
     if (!m.lu) return auj;
     const l = jourLu(m.lu),
       a = B().addDays(l, m.rythme),
+      q = m.rdv || m.prochain, // le rendez-vous tel que l'agent l'a écrit : passé et pas encore relu, il compte toujours
+      p = q && jour(q.le),
       g = m.guet
-        .concat(m.prochain && jour(m.prochain.le) ? [jour(m.prochain.le)] : [])
+        .concat(p ? [p] : [])
         .filter((x) => x > l)
         .sort()[0];
     return g && g < a ? g : a;
@@ -844,16 +954,18 @@
       p = paye(M),
       E = A().ECO || {},
       S = A().SYNTEC || {},
-      add = (id, utilise, ou) => {
+      // ecrit : ce chiffre est écrit dans le programme, l'agent ne peut pas le changer (les autres viennent des données)
+      add = (id, utilise, ou, ecrit) => {
         const m = L.find((x) => x.id === id);
-        if (m && utilise != null && m.verdict === 'sur' && Math.abs(m.v - utilise) > m.tol + 1e-9) R.push({m, utilise, ou});
+        if (m && utilise != null && m.verdict === 'sur' && Math.abs(m.v - utilise) > m.tol + 1e-9) R.push({m, utilise, ou, ecrit: !!ecrit});
       };
     add('smic', p && p.smicUtilise, 'ta paye prévue');
-    add('livret-a', E.livretA0 != null ? E.livretA0 * 100 : E.livretA != null ? E.livretA * 100 : null, 'ta trajectoire avec un livret');
-    add('lep', E.lep0 != null ? E.lep0 * 100 : E.lep != null ? E.lep * 100 : null, 'ta trajectoire avec un livret');
+    // le taux dont le calcul se sert vraiment (appliquer() l'a déjà remplacé), pas celui écrit au départ dans le programme
+    add('livret-a', E.livretA != null ? E.livretA * 100 : null, 'ta trajectoire avec un livret');
+    add('lep', E.lep != null ? E.lep * 100 : null, 'ta trajectoire avec un livret');
     const e = (S.etam || []).find((x) => /2\.3/.test(x[0]));
-    add('syntec-23', e && e[1], 'le minimum Syntec');
-    add('bareme', E.bareme && E.bareme[0][0], "ton impôt après l'embauche");
+    add('syntec-23', e && e[1], 'le minimum Syntec', 1);
+    add('bareme', E.bareme && E.bareme[0][0], "ton impôt après l'embauche", 1);
     return R;
   }
   function appliquer(M, E) {
@@ -867,6 +979,17 @@
       const m = liste(M, robotLu()).find((x) => x.id === id);
       E[k] = m && m.verdict === 'sur' ? B().r2(m.v * 1000) / 100000 : E[k + '0'];
     }
+    // la source affichée sous la trajectoire suit le taux : son jour, et une page qui donne les deux livrets s'il y en a une
+    const S = A().SRC,
+      a = trouver(M, 'livret-a'),
+      l = trouver(M, 'lep');
+    if (!S || !S.livrets) return;
+    S.livrets0 = S.livrets0 || S.livrets;
+    S.livrets = S.livrets0;
+    if (!a || a.verdict !== 'sur' || !a.depuis) return;
+    const nom = 'Taux des livrets au ' + B().fj(a.depuis) + ' ' + a.depuis.slice(0, 4),
+      x = a.accord.find((y) => l && l.accord.some((z) => z.u === y.u)) || a.accord.find((y) => y.officiel) || a.accord[0];
+    if (x && nom !== S.livrets0[0]) S.livrets = [nom, B().esc(x.u)];
   }
 
   const USAGES = {
@@ -1101,9 +1224,14 @@
     evenements,
     sante,
     relire,
+    leJour,
+    suivant,
+    indice,
     ANNUAIRE,
     VERDICTS,
     organisme,
+    leNom,
+    parOrganisme,
     domaine,
     juger,
     liste,

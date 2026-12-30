@@ -2,7 +2,7 @@
    Une nouvelle version s'installe en entier derrière (tous les fichiers ou aucun), puis remplace l'ancienne d'un coup : jamais deux versions mélangées.
    Seuls les fichiers qui ont changé sont téléchargés, et chacun est vérifié par son empreinte avant d'être gardé.
    Tes chiffres ne passent pas par ici : la page les lit elle-même dans ton dépôt privé. */
-const V = 52,
+const V = 53,
   C = 'budget-v' + V;
 // chaque fichier et le début de son SHA-256, écrits par tools/empreintes.py avant chaque mise en ligne
 const BASE = {
@@ -23,8 +23,8 @@ const BASE = {
   'moteur/prevoir.js': '167951bb73e6',
   'moteur/pistes.js': '239bad466593',
   'moteur/appels.js': '7823069632f8',
-  'moteur/mesures.js': '647a6ce4d55e',
-  'moteur/fil.js': 'cd99bd9c813c',
+  'moteur/mesures.js': '73a87659f725',
+  'moteur/fil.js': '485b7eaa73d3',
   'neo/neo.css': '1d1d373d930d',
   'neo/recits.css': '35002bc2f07f',
   'neo/gestes.css': 'd3fc3fed4f90',
@@ -41,7 +41,7 @@ const BASE = {
   'neo/cerveau.js': '739f6c806fb1',
   'neo/graphes.js': '1012a1715a44',
   'neo/demander.js': '20d40bc34821',
-  'neo/vigie.js': 'd4033d69a565',
+  'neo/vigie.js': '72b75441b1d2',
   'neo/phrase.js': '4d76e6b0a8e6',
   'neo/tri.js': '85b796f0da87',
   'neo/papier.js': '51760aeb2011',
@@ -64,7 +64,7 @@ const BASE = {
   'neo/orbite.js': '115e91318c01',
   'neo/duel.js': 'd6f1ca43184b',
   'neo/paye.js': '7ffaaf425783',
-  'neo/inflation.js': 'bb359271f1f6',
+  'neo/inflation.js': '431f34306ea9',
   'neo/meteo.js': '7c49f8bf0df1',
   'neo/achat.js': '0c633911d878',
   'neo/prix.js': '068b2a34158b',
@@ -95,10 +95,10 @@ const BASE = {
   'neo/fluide.js': '3bef72a42f36',
   'neo/depart.js': '307e0c6de619',
   'neo/globe.js': '2eeab8d373f7',
-  'neo/monde.js': 'ab20ca66f0c6',
-  'neo/chiffres.js': '77c795e57529',
+  'neo/monde.js': 'b8a01d8ffa3a',
+  'neo/chiffres.js': 'e7ceed46d480',
   'neo/fil.js': '8c4cd8c8f6fe',
-  'neo/dehors.js': '4fe34d15f69d',
+  'neo/dehors.js': '438a2aa3d7e6',
   'neo/contrats.js': 'f9f2308f1374',
   'neo/fiche.js': 'ebb127443ce8',
   'neo/allure.js': '68df032fef5a',
