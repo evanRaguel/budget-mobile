@@ -215,6 +215,18 @@
         const nom = document.createElement('span');
         nom.className = 'do-nom';
         while (h.firstChild) nom.appendChild(h.firstChild);
+        // le « ? » reste collé au dernier mot du titre : jamais seul sur sa ligne
+        const q = nom.querySelector('.whyb'),
+          t = q && q.previousSibling,
+          m = t && t.nodeType === 3 && /\S+\s*$/.exec(t.data);
+        if (m) {
+          const colle = document.createElement('span');
+          colle.className = 'do-colle';
+          t.data = t.data.slice(0, m.index);
+          colle.textContent = m[0];
+          q.parentNode.insertBefore(colle, q);
+          colle.appendChild(q);
+        }
         h.appendChild(nom);
         b = document.createElement('button');
         b.type = 'button';

@@ -21,10 +21,10 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
 .l4{padding:9px 2px;border-bottom:1px solid var(--line)}
 .l4 .hd{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .l4 .hd b{font-variant-numeric:tabular-nums;white-space:nowrap}
-.l4 .sb{font-size:13px;color:var(--mut);margin-top:2px;line-height:1.45}
+.l4 .sb{font-size:14px;color:var(--mut);margin-top:2px;line-height:1.45}
 .l4 .tx{white-space:pre-wrap;font-size:14px;line-height:1.5;margin-top:6px}
 .chips4{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-.chips4 button{min-height:34px;padding:4px 12px;border-radius:999px;font-size:13px;background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+.chips4 button{min-height:44px;padding:4px 12px;border-radius:999px;font-size:14px;background:var(--soft);color:var(--ink);border:1px solid var(--line)}
 .chips4 button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
 .mt8{margin-top:8px}
 .ok4{color:var(--g)}
@@ -51,10 +51,7 @@ html.perime #h-solde,html.perime .top h1{opacity:.55}
       'https://www.banque-france.fr/fr/a-votre-service/particuliers/connaitre-pratiques-bancaires-assurance/compte-frais/le-plafonnement-des-frais-bancaires-et-loffre-clientele-fragile'
     ]
   };
-  const src4 = (L) =>
-    '<p class="note">Sources : ' +
-    L.map((k) => '<a href="' + SRC4[k][1] + '" target="_blank" rel="noopener">' + SRC4[k][0] + '</a>').join(' · ') +
-    '</p>';
+  const src4 = (L) => B.sources(L.map((k) => SRC4[k]));
   const sansAccent = (s) =>
     String(s || '')
       .normalize('NFD')

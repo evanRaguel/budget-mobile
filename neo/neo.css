@@ -2151,9 +2151,9 @@ button.n-ligne:active {
 }
 .do-som button {
   flex: none;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 14px;
-  border-radius: 20px;
+  border-radius: 22px;
   background: var(--soft);
   color: var(--ink);
   font: 600 15px var(--texte);
@@ -2195,12 +2195,13 @@ button.n-ligne:active {
 .classique .card {
   border-radius: 20px;
 }
-.classique .note,
-.classique .sub,
-.classique .mini,
-.classique .legend,
-.classique .foot {
-  font-size: 14px;
+/* un lien dans une phrase : le même bleu partout, jamais la couleur par défaut du navigateur */
+.classique a {
+  color: #8fceff;
+}
+/* une adresse longue se coupe au bord de sa carte */
+.classique main {
+  overflow-wrap: break-word;
 }
 :root .pill.warn,
 :root .msg.warn {
@@ -2375,6 +2376,9 @@ button.n-ligne:active {
   min-width: 0;
   flex: 1 1 auto;
 }
+.do-colle {
+  white-space: nowrap;
+}
 .classique select {
   -webkit-appearance: none;
   appearance: none;
@@ -2477,11 +2481,11 @@ button.n-ligne:active {
   color: var(--mut);
 }
 .classique input[type="file"]::file-selector-button {
-  min-height: 42px;
+  min-height: 44px;
   margin-right: 12px;
   padding: 0 16px;
   border: 0;
-  border-radius: 21px;
+  border-radius: 22px;
   background: var(--g);
   color: #03231f;
   font: 650 15px var(--texte);
@@ -2836,6 +2840,37 @@ a.d-bt {
 }
 .d-bt[disabled] {
   opacity: 0.5;
+}
+/* d'où vient un chiffre : les sources côte à côte si elles tiennent, une par ligne sinon, chacune assez haute pour le doigt */
+.d-src {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 20px;
+  margin: 12px 0 4px;
+  line-height: 1.35;
+}
+.d-src span {
+  flex: 1 0 100%;
+  color: var(--mut);
+  font-size: 14px;
+}
+.d-src.une {
+  align-items: center;
+  column-gap: 10px;
+  margin: 4px 0 0;
+}
+.d-src.une span {
+  flex: none;
+}
+.d-src a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 0;
+  color: #ffe2a6;
+  font-weight: 600;
+  font-size: 15px;
+  text-underline-offset: 3px;
 }
 /* une réponse en étapes : « ma carte est volée », « comment lire cette page » */
 .et-pas {

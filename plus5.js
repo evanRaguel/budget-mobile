@@ -19,12 +19,13 @@
   const CSS5 = `
 .st5 li{margin:7px 0;line-height:1.5}
 .st5 b{font-weight:650}
-.st5 code,.kw5{background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px}
+.st5 code,.kw5{background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:14px}
+.st5 .lnk{display:inline-flex;align-items:center;min-height:44px;padding:0 8px}
 .st5 a{color:#1f6fd1;font-weight:600}
 @media(prefers-color-scheme:dark){.st5 a{color:#8bbcff}}
 .ok5{color:var(--g)}
 .ko5{color:var(--bad,#d64545)}
-.code5{width:100%;min-height:90px;font:12px ui-monospace,Menlo,monospace;margin-top:8px}
+.code5{width:100%;min-height:90px;font:16px ui-monospace,Menlo,monospace;margin-top:8px}
 `;
   function styles5() {
     if ($('plus5-css')) return;

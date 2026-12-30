@@ -3621,6 +3621,22 @@
   }
   const colorPct = (p) => (p > 1 ? 'var(--bad)' : p >= 0.85 ? 'var(--warn)' : 'var(--g)');
   const pill = (t, c) => '<span class="pill ' + (c || '') + '">' + esc(t) + '</span>';
+  // d'où vient un chiffre. L : [[nom, adresse]] ; chaque lien est assez haut pour le doigt, et au-delà de trois ils attendent dans un tiroir
+  const sources = (L, fin) => {
+    const liens = L.map((x) => '<a href="' + esc(x[1]) + '" target="_blank" rel="noopener noreferrer">' + esc(x[0]) + '</a>').join('');
+    return !L.length
+      ? ''
+      : L.length > 3
+        ? det('Les ' + L.length + ' sources', '', '<div class="d-src">' + liens + '</div>')
+        : '<div class="d-src' +
+          (L.length > 1 ? '' : ' une') +
+          '"><span>Source' +
+          (L.length > 1 ? 's' : '') +
+          (fin || '') +
+          '</span>' +
+          liens +
+          '</div>';
+  };
   const row = (l, r, sub, cls) =>
     '<div class="row ' +
     (cls || '') +
@@ -7496,7 +7512,7 @@
         .map((r) => {
           const rest = r.salaire - r.fixe - r.ech - r.det;
           return (
-            '<tr><td>' +
+            '<tr><td style="white-space:nowrap">' +
             fm(r.m) +
             '</td><td>' +
             eur0(r.salaire) +
@@ -7794,13 +7810,15 @@
               ? pill('info', 'mut')
               : r === 1
                 ? pill(q.plusTard || 'plus tard', 'mut')
-                : v.impact_type === 'gain'
-                  ? pill(im ? '+' + eur0(im) + '/mois possible' : '+' + eur0(n(v.impact_unique)) + ' en une fois')
-                  : v.impact_type === 'economie'
-                    ? pill(im ? eur0(im) + '/mois évitables' : eur0(n(v.impact_unique)) + ' évitables en une fois')
-                    : v.impact_type === 'attention'
-                      ? pill('attention', 'warn')
-                      : pill('info', 'mut');
+                : v.impact_type === 'gain' && !im && !n(v.impact_unique)
+                  ? pill('gain inconnu', 'mut')
+                  : v.impact_type === 'gain'
+                    ? pill(im ? '+' + eur0(im) + '/mois possible' : '+' + eur0(n(v.impact_unique)) + ' en une fois')
+                    : v.impact_type === 'economie'
+                      ? pill(im ? eur0(im) + '/mois évitables' : eur0(n(v.impact_unique)) + ' évitables en une fois')
+                      : v.impact_type === 'attention'
+                        ? pill('attention', 'warn')
+                        : pill('info', 'mut');
           const inner =
             '<p style="margin:0 0 8px">' +
             esc(v.resume) +
@@ -7812,15 +7830,7 @@
                 (v.quand ? ' <span class="mini">(' + esc(/^\d{4}-\d{2}$/.test(v.quand) ? fml(v.quand) : v.quand) + ')</span>' : '') +
                 '</p>'
               : '') +
-            (v.lien
-              ? '<p class="mini" style="margin:8px 0 0">Source : <a href="' +
-                esc(v.lien) +
-                '" target="_blank" rel="noopener noreferrer">' +
-                esc(v.source || v.lien) +
-                '</a>, le ' +
-                fj(v.date) +
-                '</p>'
-              : '');
+            (v.lien ? sources([[v.source || v.lien, v.lien]], ', le ' + fj(v.date)) : '');
           return (
             titre +
             det(
@@ -8374,6 +8384,7 @@
     gauge,
     colorPct,
     pill,
+    sources,
     row,
     det,
     opLine,

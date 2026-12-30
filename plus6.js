@@ -692,7 +692,7 @@
           B.esc(p.id) +
           '" value="' +
           (p.total != null ? p.total : '') +
-          '" placeholder="total" style="width:92px;text-align:right;padding:8px" aria-label="Montant total : ' +
+          '" placeholder="total" style="width:92px;min-height:44px;text-align:right;padding:8px" aria-label="Montant total : ' +
           B.esc(p.nom) +
           '"> <b style="display:inline-block;min-width:64px">' +
           (partDe(D, p) == null ? '?' : B.eur0(partDe(D, p))) +

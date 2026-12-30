@@ -74,7 +74,7 @@ h3,
 }
 .top small {
   opacity: 0.9;
-  font-size: 13px;
+  font-size: 14px;
 }
 .top h1 {
   font-size: 44px;
@@ -168,7 +168,7 @@ main {
 }
 .note {
   color: var(--mut);
-  font-size: 13px;
+  font-size: 14px;
   margin: 0 0 10px;
 }
 .kpis {
@@ -191,7 +191,8 @@ main {
 .kpi span {
   display: block;
   color: var(--mut);
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 1.4;
 }
 .kpi .num {
   font-size: 24px;
@@ -201,7 +202,8 @@ main {
 }
 .kpi small {
   color: var(--mut);
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 1.4;
   display: block;
 }
 .big {
@@ -229,7 +231,7 @@ main {
 }
 .gauge small {
   color: var(--mut);
-  font-size: 13px;
+  font-size: 14px;
 }
 .row {
   display: flex;
@@ -263,7 +265,7 @@ main {
 }
 .sub {
   color: var(--mut);
-  font-size: 13px;
+  font-size: 14px;
   display: block;
   font-weight: 400;
 }
@@ -298,13 +300,15 @@ main {
 }
 .pill {
   display: inline-block;
-  font-size: 12px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 10px;
+  padding: 2px 9px;
+  border-radius: 12px;
   background: var(--mist);
   color: var(--g);
-  white-space: nowrap;
+  flex: none;
+  max-width: 100%; /* une étiquette longue passe à la ligne au lieu de recouvrir la somme d'à côté */
 }
 .pill.warn {
   background: #fff3df;
@@ -363,7 +367,7 @@ main {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 12px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mut);
   margin-top: 6px;
 }
@@ -385,7 +389,7 @@ main {
   pointer-events: none;
   background: var(--ink);
   color: var(--bg);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
   padding: 7px 9px;
   border-radius: 8px;
@@ -444,12 +448,12 @@ button.ghost,
   margin: 6px 0 10px;
 }
 .chips button {
-  min-height: 36px;
+  min-height: 44px;
   padding: 6px 12px;
   font-size: 14px;
   background: var(--soft);
   color: var(--ink);
-  border-radius: 18px;
+  border-radius: 22px;
 }
 .chips button.on {
   background: var(--ink);
@@ -624,7 +628,7 @@ details > .in {
 }
 .foot {
   color: var(--mut);
-  font-size: 13px;
+  font-size: 14px;
   text-align: center;
   padding: 16px;
   grid-column: 1/-1;
@@ -650,7 +654,7 @@ details > .in {
   font-variant-numeric: tabular-nums;
 }
 .day {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--mut);
   padding: 12px 0 2px;
@@ -716,7 +720,8 @@ details > .in {
   text-align: right;
   color: var(--mut);
   font-weight: 600;
-  font-size: 12px;
+  font-size: 14px;
+  line-height: 1.3;
   padding: 6px 4px;
   border-bottom: 1px solid var(--line);
 }
@@ -731,6 +736,7 @@ details > .in {
   vertical-align: middle;
 }
 .hab-b.hab-b {
+  position: relative;
   display: block;
   min-height: 0;
   padding: 0;
@@ -740,6 +746,15 @@ details > .in {
   font: inherit;
   text-align: left;
   text-decoration: none;
+}
+/* le nom du poste se touche sur toute la hauteur de sa ligne */
+.hab-b::before {
+  content: "";
+  position: absolute;
+  top: -12px;
+  right: -4px;
+  bottom: -12px;
+  left: -4px;
 }
 .tbl .hab-b + .sub {
   white-space: nowrap;
@@ -756,6 +771,17 @@ details > .in {
   }
   .tbl td svg {
     width: 40px;
+  }
+}
+/* un téléphone étroit garde la dernière colonne à l'écran */
+@media (max-width: 380px) {
+  .tbl th,
+  .tbl td {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+  .tbl td b {
+    letter-spacing: -0.02em;
   }
 }
 .tbl tr.sel td {
@@ -804,7 +830,7 @@ details > .in {
   font-weight: 500;
 }
 .mini {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--mut);
 }
 .quote {
@@ -870,8 +896,8 @@ details > .in {
 }
 .bub small {
   display: block;
-  opacity: 0.7;
-  font-size: 12px;
+  opacity: 0.8;
+  font-size: 14px;
   margin-top: 4px;
   font-style: normal;
 }
@@ -888,8 +914,8 @@ details > .in {
   margin: 8px 0;
 }
 .catbtn {
-  min-height: 36px;
-  font-size: 14px;
+  min-height: 44px;
+  font-size: 15px;
   margin-top: 6px;
 }
 .simg {
@@ -913,6 +939,7 @@ details > .in {
   margin-bottom: 2px;
 }
 .sl label b {
+  flex: none;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -921,7 +948,7 @@ input[type="range"] {
   border: 0;
   background: none;
   accent-color: var(--g);
-  height: 34px;
+  height: 44px;
 }
 .row .dot {
   display: inline-block;

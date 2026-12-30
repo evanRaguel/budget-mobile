@@ -8,7 +8,7 @@
 
   /* ================= styles des modules ================= */
   const CSS = `
-.whyb{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;min-height:22px;padding:0;margin-left:6px;border-radius:50%;font:700 13px Inter,system-ui,sans-serif;background:var(--soft);color:var(--mut);vertical-align:3px;cursor:pointer;border:0}
+.whyb{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;min-height:22px;padding:0;margin-left:6px;border-radius:50%;font:700 14px Inter,system-ui,sans-serif;background:var(--soft);color:var(--mut);vertical-align:3px;cursor:pointer;border:0}
 .top .whyb{background:rgba(255,255,255,.22);color:#fff}
 .sheet{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
 .sheet>.in{background:var(--card);color:var(--ink);width:100%;max-width:640px;max-height:84vh;overflow:auto;border-radius:16px 16px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
@@ -17,51 +17,53 @@
 .sheet p{margin:8px 0}
 .calnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 10px}
 .calnav b{font-size:16px}
-.calnav button{min-height:40px;padding:6px 14px}
+.calnav button{min-width:48px;padding:6px 14px}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.cal .h{font-size:12px;color:var(--mut);text-align:center;font-weight:600;padding-bottom:2px}
-.cal button{all:unset;box-sizing:border-box;min-height:62px;border:1px solid var(--line);border-radius:8px;padding:4px 5px;font-size:12px;line-height:1.25;cursor:pointer;display:flex;flex-direction:column;gap:1px;overflow:hidden;color:var(--ink)}
-.cal button b{font-size:13px}
+.cal .h{font-size:14px;color:var(--mut);text-align:center;font-weight:600;padding-bottom:2px}
+.cal button{all:unset;box-sizing:border-box;min-height:66px;border:1px solid var(--line);border-radius:8px;padding:4px 5px;font-size:14px;line-height:1.25;cursor:pointer;display:flex;flex-direction:column;gap:1px;overflow:hidden;color:var(--ink)}
+.cal button b{font-size:15px}
 .cal button.today{box-shadow:inset 0 0 0 2px var(--ink)}
 .cal button.sel{box-shadow:inset 0 0 0 2px var(--g)}
 .cal button.vide{visibility:hidden}
 .cal button.fut{border-style:dashed}
-.cal i{font-style:normal;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal i{font-family:var(--titre);font-stretch:78%;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cal .gain{color:var(--g);font-weight:600}.cal .prev{color:var(--warn);font-weight:600}.cal .zero{color:var(--mut)}
-@media(max-width:420px){.cal button{min-height:54px;padding:3px}.cal i{font-size:11px}}
+@media(max-width:420px){.cal{gap:3px;margin:0 -6px}.cal button{padding:3px 1px 3px 4px}}
 .histo{display:flex;align-items:flex-end;gap:2px;height:110px;margin:12px 0 2px;position:relative}
 .histo i{flex:1;border-radius:3px 3px 0 0;min-height:1px}
 .histo u{position:absolute;top:-4px;bottom:0;width:2px;background:var(--ink);opacity:.6}
-.histax{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);position:relative}
+.histax{display:flex;justify-content:space-between;font-size:14px;color:var(--mut);position:relative}
 .mbar{display:grid;grid-template-columns:150px 1fr auto;gap:10px;align-items:center;padding:6px 0;font-size:14px}
 .mbar .bar{margin:0}
 @media(max-width:480px){.mbar{grid-template-columns:110px 1fr auto}}
 .frm{display:grid;grid-template-columns:1fr 120px auto;gap:8px;margin-top:8px}
 @media(max-width:480px){.frm{grid-template-columns:1fr 100px}.frm button{grid-column:1/-1}}
 .lnk{all:unset;color:var(--c1);cursor:pointer;font-weight:600}
-html.gros body{font-size:18px}html.gros .top h1{font-size:56px}html.gros .top p{font-size:19px}html.gros .kpi .num{font-size:30px}html.gros .big{font-size:44px}html.gros .row .r{font-size:18px}html.gros .note,html.gros .sub,html.gros .kpi small,html.gros .kpi span{font-size:15px}html.gros .card h2{font-size:23px}
+html.gros body{font-size:18px}html.gros .top h1{font-size:56px}html.gros .top p{font-size:19px}html.gros .kpi .num{font-size:30px}html.gros .big{font-size:44px}html.gros .row .r{font-size:18px}html.gros .note,html.gros .sub,html.gros .kpi small,html.gros .kpi span{font-size:16px}html.gros .card h2{font-size:23px}
 html.th-sombre{color-scheme:dark;--bg:#07130d;--ink:#eef3f0;--mut:#9aa8a0;--line:#1f2d26;--card:#0d1c15;--soft:#12241b;--mist:#0f2a1d;--grid:#1a2a22}
 html.th-sombre .pill.warn,html.th-sombre .msg.warn{background:#3a2a08}html.th-sombre .pill.bad,html.th-sombre .msg.bad{background:#3a1210}
 .m12 .r{display:grid;grid-template-columns:minmax(58px,1fr) auto auto minmax(74px,auto);gap:2px 12px;align-items:baseline;padding:9px 6px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+@media(max-width:350px){.m12 .r{grid-template-columns:minmax(44px,1fr) auto auto auto;gap:2px 8px;padding:9px 2px}}
 .m12 .r>span,.m12 .r>b{text-align:right;white-space:nowrap}
 .m12 .r>span.m{text-align:left;font-weight:600}
-.m12 .r.hd{font-size:12px;color:var(--mut);padding-top:0}
+.m12 .r.hd{font-size:14px;color:var(--mut);padding-top:0}
 .m12 .r.hd>span:first-child{text-align:left;font-weight:400}
 .m12 .r.bas{background:rgba(224,70,70,.07)}
-.m12 .ev{grid-column:1/-1;font-size:13px;color:var(--mut);margin-top:3px;line-height:1.45}
+.m12 .ev{grid-column:1/-1;font-size:14px;color:var(--mut);margin-top:3px;line-height:1.45}
 .m12 .ev div::before{content:"• "}
+.m12 .d-src{grid-column:1/-1}.m12 .d-src button{margin:0 auto 0 0}
 .lieux .li{padding:10px 8px;border-bottom:1px solid var(--line)}
 .lieux .li.best{background:var(--mist);border-radius:10px}
 .lieux .hd{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:16px}
-.lieux .dt{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;color:var(--mut);margin-top:4px}
+.lieux .dt{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px;color:var(--mut);margin-top:4px}
 .lieux .dt b{color:var(--ink);font-weight:600}
 pre.lettre{white-space:pre-wrap;font:14px/1.5 Inter,system-ui,sans-serif;background:var(--soft);border-radius:10px;padding:12px;margin:8px 0;overflow-wrap:anywhere}
-a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;border-radius:999px;background:var(--soft);color:var(--ink);text-decoration:none;font-weight:600}
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:6px 16px;border-radius:999px;background:var(--soft);color:var(--ink);text-decoration:none;font-weight:600}
 .dmg{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin-top:6px}
 .dmg .f{display:flex;flex-direction:column;gap:4px;min-width:0}
 .dmg .f.full{grid-column:1/-1}
-.dmg label{font-size:13px;font-weight:600}
-.dmg small{font-size:12px;color:var(--mut)}
+.dmg label{font-size:14px;font-weight:600}
+.dmg small{font-size:14px;color:var(--mut)}
 .dmg input,.dmg select{width:100%;box-sizing:border-box}
 @media(prefers-color-scheme:dark){html.th-clair{color-scheme:light;--bg:#fff;--ink:#0b0b10;--mut:#5b6170;--line:#e6e8ec;--card:#fff;--soft:#f4f6f8;--mist:#eafaf2;--grid:#eceef1}html.th-clair .pill.warn,html.th-clair .msg.warn{background:#fff3df}html.th-clair .pill.bad,html.th-clair .msg.bad{background:#fde8e6}}
 `;
@@ -349,7 +351,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       B.esc(title) +
       '"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><h2>' +
       B.esc(title) +
-      '</h2><button type="button" class="ghost" data-close style="min-height:36px;padding:6px 12px;flex:none">Fermer</button></div>' +
+      '</h2><button type="button" class="ghost" data-close style="padding:6px 14px;flex:none">Fermer</button></div>' +
       body +
       '</div>';
     s.hidden = false;
@@ -655,6 +657,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       let inner = '<b>' + k + '</b>',
         style = '',
         cls = [];
+      const dit = [B.fjj(d)]; // le jour lu à voix haute : sa date, puis ses sommes
       if (passe) {
         const o = sortie(d),
           e = entree(d);
@@ -663,16 +666,26 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         if (!maxJ || o > maxJ.v) maxJ = {d, v: o};
         if (o > 0.005) {
           inner += '<i>−' + kc(o) + '</i>';
+          dit.push(B.eur0(o) + ' sortis');
           style = 'background:rgba(224,70,70,' + (0.08 + 0.42 * Math.min(o / p90, 1)).toFixed(2) + ')';
         } else if (d < M.today && d >= debutDonnees(M)) inner += '<i class="zero">' + (su ? '0' : '?') + '</i>';
-        if (e > 0.005) inner += '<i class="gain">+' + kc(e) + '</i>';
+        if (e > 0.005) {
+          inner += '<i class="gain">+' + kc(e) + '</i>';
+          dit.push(B.eur0(e) + ' reçus');
+        }
       } else {
         cls.push('fut');
         const L = futD[d] || [],
           t = B.sum(L, (x) => x.montant);
         prevu += t;
-        if (t) inner += '<i class="prev">−' + kc(t) + '</i>';
-        if (payD[d]) inner += '<i class="gain">paye</i>';
+        if (t) {
+          inner += '<i class="prev">−' + kc(t) + '</i>';
+          dit.push(B.eur0(t) + ' prévus');
+        }
+        if (payD[d]) {
+          inner += '<i class="gain">paye</i>';
+          dit.push('ta paye');
+        }
       }
       if (d === M.today) cls.push('today');
       if (d === CALSEL) cls.push('sel');
@@ -684,7 +697,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         '"' +
         (style ? ' style="' + style + '"' : '') +
         ' aria-label="' +
-        B.fjj(d) +
+        dit.join(', ') +
         '">' +
         inner +
         '</button>';
@@ -1870,7 +1883,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
                 B.eur0(p.gain) +
                 '</span></span><button type="button" class="ghost" data-df="' +
                 i +
-                '" style="min-height:36px;padding:6px 12px">Je le prends</button></div>'
+                '">Je le prends</button></div>'
             ).join('')
           : '<p class="note">Pas assez d\'historique pour te proposer un défi chiffré.</p>');
       el.dataset.p = JSON.stringify(P);
@@ -2503,10 +2516,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   };
   const pc = (x) => (Math.round(x * 1000) < 0 ? '−' : '') + String(Math.abs(Math.round(x * 1000)) / 10).replace('.', ',') + ' %';
   const deMois = (m) => (/^[aeiou]/.test(B.fml(m)) ? "d'" : 'de ') + B.fml(m);
-  const sources = (L) =>
-    '<p class="note">Sources : ' +
-    L.map((k) => '<a href="' + SRC[k][1] + '" target="_blank" rel="noopener">' + SRC[k][0] + '</a>').join(' · ') +
-    '</p>';
+  const sources = (L) => B.sources(L.map((k) => SRC[k]));
   // impôt annuel d'une personne seule (1 part) sur un salaire net annuel avant impôt
   function impotAn(netAn, dom) {
     const R = Math.max(0, netAn - Math.min(Math.max(netAn * 0.1, 509), 14426));
@@ -2982,6 +2992,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       .filter((p) => /faire|encours|plustard/.test(p.statut))
       .map((p) => ({
         id: p.vid,
+        piste: p.id,
         titre: p.titre,
         action: p.action,
         lien: p.lien,
@@ -3004,6 +3015,21 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       ok = L.filter((x) => !x.inconnu && !x.plusTard),
       inc = L.filter((x) => x.inconnu && !x.plusTard),
       tard = L.filter((x) => x.plusTard);
+    // sous chaque piste : sa fiche (étapes, message prêt, conditions), puis d'où vient l'information
+    const pied = (x) =>
+      '<div class="d-src une"><button type="button" class="n-lien" data-act="fp-fiche" data-id="' +
+      B.esc(x.piste) +
+      '" aria-label="Ouvrir la fiche : ' +
+      B.esc(x.titre) +
+      '">Ouvrir la fiche</button>' +
+      (x.lien
+        ? '<span>Source</span><a href="' +
+          B.esc(x.lien) +
+          '" target="_blank" rel="noopener noreferrer">' +
+          B.esc(window.MESURES ? window.MESURES.organisme(x.lien).nom : 'le site') +
+          '</a>'
+        : '') +
+      '</div>';
     const tot = B.sum(ok, (x) => x.attendu),
       urg = ok.filter((x) => x.limite && B.diffDays(M.today, x.limite) <= 31);
     let h =
@@ -3038,8 +3064,9 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
         (x.limite ? " · <b>jusqu'au " + B.fj(x.limite) + '</b>' : '') +
         '</div>' +
         (x.action ? '<div>' + B.esc(x.action) + '</div>' : '') +
-        (x.lien ? '<div><a href="' + B.esc(x.lien) + '" target="_blank" rel="noopener">Source</a></div>' : '') +
-        '</div></div>';
+        '</div>' +
+        pied(x) +
+        '</div>';
     });
     h += '</div>';
     if (tard.length)
@@ -3059,7 +3086,9 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
               (window.NEO && window.NEO.tresor ? window.NEO.tresor.chances(x.cert) : Math.round(x.cert * 10) + ' sur 10') +
               '</div><div>' +
               B.esc(x.action || x.plusTard) +
-              '</div></div></div>'
+              '</div></div>' +
+              pied(x) +
+              '</div>'
           )
           .join('') +
         '</div>';
@@ -3073,7 +3102,9 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
               B.esc(x.titre) +
               '</span><div class="ev"><div>' +
               B.esc(x.action) +
-              '</div></div></div>'
+              '</div></div>' +
+              pied(x) +
+              '</div>'
           )
           .join('') +
         '</div>';
@@ -3096,6 +3127,8 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
   }
   // la part du salaire minimum écrite dans ton contrat ; à défaut, celle de la branche pour une licence en 1re année
   const tauxPaye = (M) => ((window.MESURES && window.MESURES.paye && window.MESURES.paye(M)) || {}).taux || 0.55;
+  // un sujet, une seule lettre : celle d'une piste remplace le modèle, avant l'envoi comme après
+  const dansUnePiste = (M, id) => !!window.PISTES && window.PISTES.liste(M).some((p) => p.lettres.some((l) => l.id === id));
   function lettres(M) {
     const pf = M.profil,
       c = pf.contrat || {},
@@ -3107,7 +3140,8 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       fin = c.fin ? jour(c.fin) : '';
     const ex = SYNTEC.etam[1],
       tx = tauxPaye(M),
-      exMin = B.r2(ex[1] * tx);
+      exMin = B.r2(ex[1] * tx),
+      mut = !dansUnePiste(M, 'rh-mutuelle');
     return [
       {
         id: 'syntec',
@@ -3134,7 +3168,10 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
       {
         id: 'avantages',
         titre:
-          'RH : participation, primes, carburant, ' + (pf.carte_resto ? '' : 'titres-restaurant, ') + 'mutuelle, heures supplémentaires',
+          'RH : participation, primes, carburant, ' +
+          (pf.carte_resto ? '' : 'titres-restaurant, ') +
+          (mut ? 'mutuelle, ' : '') +
+          'heures supplémentaires',
         objet: 'Questions sur les avantages des salariés et des apprentis',
         corps:
           'Bonjour,\n\nPourriez-vous me dire si ces dispositifs existent' +
@@ -3146,9 +3183,11 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
             'une prise en charge des frais de carburant pour les trajets entre mon domicile et le travail, que je fais en voiture',
             pf.carte_resto ? '' : 'des titres-restaurant ou une prime de panier',
             'la prime de vacances prévue par la convention Syntec, et le mois où elle est versée',
-            pf.mutuelle
-              ? "la complémentaire santé (mutuelle) : ma fiche de paie montre que l'entreprise la paie. Pourriez-vous m'envoyer ma carte et m'expliquer comment me faire rembourser"
-              : "la complémentaire santé (mutuelle) d'entreprise : je ne vois aucune cotisation de mutuelle sur ma fiche de paie. Suis-je couvert, ou une dispense a-t-elle été enregistrée pour moi ? Si je peux y adhérer, quel serait le montant de ma part",
+            !mut
+              ? ''
+              : pf.mutuelle
+                ? "la complémentaire santé (mutuelle) : ma fiche de paie montre que l'entreprise la paie. Pourriez-vous m'envoyer ma carte et m'expliquer comment me faire rembourser"
+                : "la complémentaire santé (mutuelle) d'entreprise : je ne vois aucune cotisation de mutuelle sur ma fiche de paie. Suis-je couvert, ou une dispense a-t-elle été enregistrée pour moi ? Si je peux y adhérer, quel serait le montant de ma part",
             'des heures supplémentaires : sont-elles possibles dans mon équipe, et comment sont-elles payées',
             'une prime de cooptation si je recommande une personne qui est ensuite embauchée'
           ]
@@ -3156,7 +3195,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
             .map((x, i, L) => i + 1 + '. ' + x + (i < L.length - 1 ? ' ;' : '.'))
             .join('\n') +
           "\n\nMerci d'avance.\n\n[Ton prénom et ton nom]",
-        src: ['particip', 'carbu', 'mutuelle', 'mutuelleDisp', 'hsup']
+        src: ['particip', 'carbu'].concat(mut ? ['mutuelle', 'mutuelleDisp'] : [], 'hsup')
       }
     ];
   }
@@ -3182,7 +3221,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
     // une seule lettre sur le salaire : celle de ta fiche, plus complète, remplace le modèle
     const LF = lettresFiches(M),
       L = lettres(M)
-        .filter((x) => !(x.id === 'syntec' && LF.some((y) => y.id === 'rh-paye')))
+        .filter((x) => !(x.id === 'syntec' && dansUnePiste(M, 'rh-paye')))
         .concat(LF);
     let h =
       '<h2>Tes lettres prêtes' +
@@ -3204,13 +3243,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
           '&body=' +
           encodeURIComponent(x.corps) +
           '">Ouvrir dans Mail</a></div>' +
-          (x.src
-            ? sources(x.src)
-            : (x.liens || []).length
-              ? '<p class="mini">Sources : ' +
-                x.liens.map((l) => '<a href="' + B.esc(l.u) + '" target="_blank" rel="noopener">' + B.esc(l.n) + '</a>').join(' · ') +
-                '</p>'
-              : '')
+          (x.src ? sources(x.src) : B.sources((x.liens || []).map((l) => [l.n, l.u])))
       );
     });
     el.innerHTML = h;
@@ -3264,11 +3297,7 @@ a.btn{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;bo
               x.tel.replace(/(\d\d)(?=\d)/g, '$1 ').trim() +
               '</a></div>'
             : '') +
-          (x.liens.length
-            ? '<p class="mini">Sources : ' +
-              x.liens.map((l) => '<a href="' + B.esc(l[1]) + '" target="_blank" rel="noopener">' + B.esc(l[0]) + '</a>').join(' · ') +
-              '</p>'
-            : '')
+          B.sources(x.liens)
       );
     });
     el.innerHTML = h;
