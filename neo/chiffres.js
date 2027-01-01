@@ -208,18 +208,25 @@
     const c = n.accord.length,
       e = F && F.coupees.length,
       noms = n.accord.map((x) => X().leNom(x.nom)).join(', '),
+      relire = !e && n.rdvPasse && n.lectures.some((x) => x.rdv || x.vieux), // les autres ont été lues avant le jour du changement
       un = c ? X().leNom(n.accord[0].nom) : '';
+    if (n.badge === 'attend')
+      return e
+        ? "Il ne reste que des lectures d'avant le " + an(n.rdvPasse) + ' : ce chiffre a pu changer depuis.'
+        : 'Il a pu changer le ' + an(n.rdvPasse) + ", et je ne l'ai pas encore relu. Voici le dernier chiffre lu.";
     if (n.verdict === 'sur')
       return (e ? 'Toujours confirmé : ' : '') + B().plural(c, 'organisme donne', 'organismes donnent') + ' le même chiffre.';
     if (n.verdict === 'seule')
       return n.badge === 'officielle'
         ? un[0].toUpperCase() + un.slice(1) + ' est la source officielle : son chiffre fait foi.'
-        : (e ? 'Il ne reste que ' : 'Une seule source : ') +
+        : (e ? 'Il ne reste que ' : 'Une seule source' + (relire ? ' depuis le ' + an(n.rdvPasse) : '') + ' : ') +
             noms +
             '. ' +
             (e
               ? "J'afficherais le même chiffre en disant qu'il n'est plus confirmé, et j'en chercherais un autre."
-              : "J'en cherche une deuxième.");
+              : relire
+                ? 'Je relis les autres pour en avoir une deuxième.'
+                : "J'en cherche une deuxième.");
     if (n.verdict === 'desaccord') return 'Les sources ne disent pas la même chose : je garde ' + X().ecrire(m, n.v) + ' et je relis.';
     return 'Plus personne ne répond : je garde ' + X().ecrire(m, n.v) + ', avec sa date, et je cherche un remplaçant.';
   }
@@ -267,7 +274,7 @@
                 : x.etat === 'retard'
                   ? ', ' + x.pourquoi
                   : x.role === 'avant'
-                    ? ', avant le changement'
+                    ? ', ' + X().depassee(x)
                     : '') +
               (x.officiel ? ', officiel' : '')
           ) +
@@ -492,7 +499,7 @@
     }
   }
   const EVN = {
-    panne: ['Ne répond plus', '#ff8d78'],
+    panne: ["N'a pas répondu", '#ff8d78'],
     remplacee: ['Remplacée', '#46f0d2'],
     adoptee: ['Nouvelle source', '#46f0d2'],
     retour: ['De retour', '#b2ec7b'],
@@ -535,7 +542,11 @@
         '</p><p class="ms-badge" style="--p:' +
         V[1] +
         '"><i></i>' +
-        dit(m.badge === 'sur' ? 'Confirmé par ' + n + ' organismes' : V[0]) +
+        dit(
+          m.badge === 'sur'
+            ? 'Confirmé par ' + n + ' organismes'
+            : V[0] + (m.badge === 'attend' ? ' : il a pu changer le ' + an(m.rdvPasse) : '')
+        ) +
         '</p>' +
         (p
           ? '<section class="ms-toi"><h3>Pour toi</h3><p>' +

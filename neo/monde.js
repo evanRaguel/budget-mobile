@@ -1172,6 +1172,20 @@
 
   /* ---------- les fiches ---------- */
   const ICT = {mesure: '#46f0d2', fil: '#ffd36a', piste: '#b2ec7b', fiche: '#b2ec7b', calcul: '#8fceff', prix: '#46f0d2', meteo: '#8fceff'};
+  // pourquoi le chiffre lu chez cette source ne compte pas, ou qui d'autre le donne
+  const DE_COTE = {
+    essai: "à l'essai, ne compte pas encore",
+    vieille: 'lu il y a trop longtemps pour compter',
+    impossible: 'chiffre impossible, écarté'
+  };
+  function compte(m, x) {
+    if (x.role === 'contre') return 'pas comme les autres';
+    if (x.role === 'avant' || /^(retard|panne)$/.test(x.etat)) return dit((x.pourquoi || 'ne répond plus').replace(/^avant/, 'lu avant'));
+    if (DE_COTE[x.etat]) return DE_COTE[x.etat];
+    if (m.badge === 'attend') return 'à relire : il a pu changer';
+    const n = m.accord.length - 1;
+    return n < 1 ? 'seule à le donner' : (m.badge === 'sur' ? 'confirmé par ' : 'comme ') + n + ' autre' + (n > 1 ? 's' : '');
+  }
   function rang(x) {
     // ce qu'une source t'apprend, et où ça mène
     const M = NEO.M,
@@ -1179,14 +1193,7 @@
     if (m)
       return NEO.ligne(dit(m.nom), dit(x.etat === 'retard' ? 'en retard' : x.v == null ? 'muette' : X().ecrire(m, x.v)), {
         puce: x.role === 'contre' ? '#ff8d78' : ICT.mesure,
-        sous:
-          x.role === 'contre'
-            ? 'pas comme les autres'
-            : x.etat === 'retard' && x.pourquoi
-              ? dit(x.pourquoi)
-              : m.badge === 'sur'
-                ? 'confirmé par ' + (m.accord.length - 1) + ' autre' + (m.accord.length > 2 ? 's' : '')
-                : 'seule à le donner',
+        sous: compte(m, x),
         act: 'ms-ouvrir',
         data: ' data-id="' + B().esc(m.id) + '"'
       });
@@ -1300,9 +1307,10 @@
       titre: 'Comment je vérifie',
       id: 'mo-verif',
       html:
-        "<ol class=\"mo-regles\"><li><b>Deux organismes.</b> Un chiffre n'est confirmé que si deux organismes différents donnent le même. Deux pages du même site comptent pour une.</li><li><b>Une lecture vieillit.</b> Passé son délai, elle ne compte plus et je la relis.</li><li><b>Une source se tait.</b> Les autres prennent sa place. S'il n'en reste aucune, je garde la dernière valeur, avec sa date.</li><li><b>Un chiffre impossible.</b> Un SMIC à 189 € est une erreur de lecture : il est écarté.</li></ol>" +
+        "<ol class=\"mo-regles\"><li><b>Deux organismes.</b> Un chiffre n'est confirmé que si deux organismes différents donnent le même. Deux pages du même site comptent pour une.</li><li><b>Une lecture vieillit.</b> Passé son délai, elle ne compte plus et je la relis.</li><li><b>Une source se tait.</b> Les autres prennent sa place. S'il n'en reste aucune, je garde la dernière valeur, avec sa date.</li><li><b>Un chiffre impossible.</b> Un SMIC à 189 € est une erreur de lecture : il est écarté.</li><li><b>Un chiffre fixé à date.</b> Le gazole change le 1er du mois. Dès que j'ai lu le nouveau prix, les lectures d'avant ne comptent plus.</li></ol>" +
         n('desaccord', 'En désaccord') +
         n('gardee', 'Dernière valeur gardée') +
+        n('attend', 'À relire, le jour où ils ont pu changer vient de passer') +
         n('seule', 'Une seule source') +
         n('officielle', 'Donnés par leur source officielle') +
         n('sur', 'Confirmés par deux organismes ou plus')

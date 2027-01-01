@@ -2,7 +2,7 @@
    Une nouvelle version s'installe en entier derrière (tous les fichiers ou aucun), puis remplace l'ancienne d'un coup : jamais deux versions mélangées.
    Seuls les fichiers qui ont changé sont téléchargés, et chacun est vérifié par son empreinte avant d'être gardé.
    Tes chiffres ne passent pas par ici : la page les lit elle-même dans ton dépôt privé. */
-const V = 64,
+const V = 65,
   C = 'budget-v' + V,
   LOIN = 52; // avant celle-ci, la page n'avait ni ce dessin ni cette fluidité
 // chaque fichier et le début de son SHA-256, écrits par tools/empreintes.py avant chaque mise en ligne
@@ -24,7 +24,7 @@ const BASE = {
   'moteur/prevoir.js': '167951bb73e6',
   'moteur/pistes.js': 'a9ceb168febd',
   'moteur/appels.js': '40a435eed353',
-  'moteur/mesures.js': 'adf0999df6ce',
+  'moteur/mesures.js': 'ca2e86b00917',
   'moteur/fil.js': '485b7eaa73d3',
   'neo/neo.css': '73fcd5fc8145',
   'neo/recits.css': '35002bc2f07f',
@@ -98,10 +98,10 @@ const BASE = {
   'neo/nouvelan.js': '0839f619ffce',
   'neo/reprise.js': '83994fdec36f',
   'neo/globe.js': '2eeab8d373f7',
-  'neo/monde.js': 'b8a01d8ffa3a',
-  'neo/chiffres.js': 'e7ceed46d480',
+  'neo/monde.js': '8b252a1c7290',
+  'neo/chiffres.js': 'bfb40e2e455f',
   'neo/fil.js': 'ad1d156dec4a',
-  'neo/dehors.js': '438a2aa3d7e6',
+  'neo/dehors.js': '649766c10434',
   'neo/contrats.js': 'f9f2308f1374',
   'neo/fiche.js': '9e144f709aa0',
   'neo/allure.js': '68df032fef5a',

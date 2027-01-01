@@ -51,6 +51,26 @@
     for (let k = 1; q <= auj || (depuis && q <= depuis); k++) q = plusMois(r, k * p.tous);
     return p.ensuite ? {le: q, tous: p.tous, t: p.ensuite, ensuite: p.ensuite} : {le: q, tous: p.tous};
   }
+  // le dernier rendez-vous passé, ce jour où le chiffre a pu changer, et son âge en jours. ancien : sa valeur d'avant ; note : la nouvelle, si elle est notée ;
+  // tot : combien de jours avant une page peut déjà l'annoncer ; frais : le temps que les pages en retard se mettent à jour.
+  // « stable » : on sait d'avance qu'il ne bougera pas ce jour-là
+  function rendezVous(p, H, auj) {
+    const r = p && !p.stable && jour(p.le),
+      n = (p && +p.tous) || 0;
+    if (!r) return null;
+    let k = 0;
+    if (n > 0) {
+      while (plusMois(r, k * n) > auj) k--;
+      while (plusMois(r, (k + 1) * n) <= auj) k++;
+    }
+    const le = plusMois(r, k * n),
+      age = B().diffDays(le, auj);
+    if (age < 0) return null;
+    const a = H.filter((x) => x.du < le).pop(),
+      z = H[H.length - 1],
+      note = z && z.du >= le ? z.v : null;
+    return {le, age, tot: n === 1 ? 5 : 25, note, ancien: a ? a.v : null, frais: !!a && a.v !== note && age <= (note == null ? 10 : 60)};
+  }
 
   /* ---------- l'indice des prix : un chiffre par mois, et toute son histoire ---------- */
   // les hausses citées en mots suivent l'indice, poste par poste
@@ -271,7 +291,8 @@
   };
 
   /* ---------- le verdict ---------- */
-  // L : [{org, v, le, etat}] (« essai » : une source trouvée par le chasseur, lue mais pas encore comptée) ; o : {tol, auj, vie (jours), coupees (organismes à ignorer), avant (dernière valeur sûre)}
+  // L : [{org, v, le, etat}] (« essai » : une source trouvée par le chasseur, lue mais pas encore comptée) ; o : {tol, auj, vie (jours), coupees (organismes à ignorer), avant (dernière valeur sûre),
+  // rdv (le dernier rendez-vous passé, voir rendezVous)}
   function juger(L, o) {
     o = o || {};
     const tol = o.tol == null ? 0.005 : o.tol,
@@ -298,8 +319,21 @@
                   : 'ok';
       return y;
     });
+    // un chiffre fixé à date. Dès que quelqu'un l'a relu, ou que le changement est noté, ce qui a été lu avant ce jour-là ne dit plus rien,
+    // ni pour ni contre, sauf si c'était déjà le nouveau chiffre. L'ancien chiffre relu sur une page écrite bien avant date d'avant, lui aussi
+    const D = o.rdv || null,
+      pres = (v, w) => w != null && Math.abs(v - w) <= tol + 1e-9,
+      tot = D && b.addDays(D.le, -D.tot),
+      lu = (x) => (jourLu(x.le) || '') >= D.le,
+      depuis = (x) => lu(x) && !(x.publie && x.publie < tot && (D.ancien == null || pres(x.v, D.ancien))),
+      relu = !!D && R.some((x) => x.etat === 'ok' && depuis(x)),
+      passe = !!D && (relu || D.note != null);
+    if (passe)
+      R.forEach((x) => {
+        if (x.etat === 'ok' && !depuis(x) && !pres(x.v, D.note)) Object.assign(x, {role: 'avant', rdv: D.le});
+      });
     const U = new Map();
-    R.filter((x) => x.etat === 'ok').forEach((x) => {
+    R.filter((x) => x.etat === 'ok' && !x.rdv).forEach((x) => {
       const a = U.get(x.org);
       if (!a || String(x.le) > String(a.le)) U.set(x.org, x);
     }); // un organisme ne compte qu'une fois : sa lecture la plus fraîche
@@ -311,6 +345,16 @@
         if (g) g.L.push(x);
         else G.push({v: x.v, L: [x]});
       });
+    // ces jours-là, une page pas encore à jour montre le chiffre d'avant. Elle cède devant le nouveau dès qu'il est noté, donné par deux organismes,
+    // daté, ou à égalité. Plus nombreuses que lui, ces pages ne le font pas taire pour autant : je doute
+    const z = passe && D.frais ? G.find((g) => pres(g.v, D.ancien)) : null,
+      date = (g) => g.L.some((x) => x.publie && x.publie >= tot),
+      cede = !!z && G.some((g) => g !== z && (pres(g.v, D.note) || g.L.length >= Math.min(2, z.L.length) || (date(g) && !date(z)))),
+      doute = !!z && !cede && G.length > 1;
+    if (cede) {
+      z.L.forEach((x) => Object.assign(x, {role: 'avant', vieux: true}));
+      G.splice(G.indexOf(z), 1);
+    }
     // une lecture plus vieille que l'apparition du nouveau chiffre, vu chez deux organismes, ne compte pas contre lui
     const jl = (x) => String(x.le || '').slice(0, 10);
     G.forEach((g) => {
@@ -323,7 +367,14 @@
       });
     });
     G.sort((a, c) => c.n - a.n || String(c.L[0].le).localeCompare(String(a.L[0].le)) || a.L[0].k - c.L[0].k);
-    const out = {lectures: R, vivantes: U.size, accord: [], contre: []};
+    // attend : le rendez-vous est passé et personne n'a relu ce chiffre. Dix jours après, des pages relues qui n'ont pas bougé suffisent
+    const out = {
+      lectures: R,
+      vivantes: G.reduce((a, g) => a + g.L.length, 0),
+      accord: [],
+      contre: [],
+      attend: !!D && !passe && G.length > 0 && !(D.age > 10 && R.some((x) => x.etat === 'ok' && lu(x)))
+    };
     if (!G.length) {
       const g =
         o.avant ||
@@ -333,9 +384,17 @@
       return Object.assign(out, {verdict: 'gardee', v: g ? g.v : null, le: g ? g.le : null});
     }
     let g = G[0],
-      verdict = g.n >= 2 ? (G.length > 1 && G[1].n === g.n ? 'desaccord' : 'sur') : G.length > 1 ? 'desaccord' : 'seule';
+      verdict = doute
+        ? 'desaccord'
+        : g.n >= 2
+          ? G.length > 1 && G[1].n === g.n
+            ? 'desaccord'
+            : 'sur'
+          : G.length > 1
+            ? 'desaccord'
+            : 'seule';
     if (verdict === 'desaccord' && o.avant) {
-      const m = G.find((q) => q.n === G[0].n && Math.abs(q.v - o.avant.v) <= tol + 1e-9);
+      const m = G.find((q) => (doute || q.n === G[0].n) && pres(q.v, o.avant.v));
       if (m) g = m;
     }
     // quand un chiffre vient de changer, ceux qui l'ont lu avant ne sont pas contre lui : leur lecture date
@@ -357,10 +416,13 @@
       contre: C.filter((x) => x.role === 'contre')
     });
   }
+  // pourquoi une lecture ne compte plus : faite avant le jour où le chiffre a pu changer, ou page pas encore à jour
+  const depassee = (x) => (x.vieux ? "affiche encore l'ancien chiffre" : x.rdv ? 'avant le ' + B().fj(x.rdv) : 'avant le changement');
   const VERDICTS = {
     sur: ['Confirmé', '#46f0d2'],
     officielle: ['Source officielle', '#8fceff'],
     seule: ['Une seule source', '#ffd36a'],
+    attend: ['À relire', '#ffd36a'],
     desaccord: ['En désaccord', '#ff8d78'],
     gardee: ['Valeur gardée', '#ff8d78']
   };
@@ -385,7 +447,7 @@
   // l'agent et le robot lisent souvent la même page : une seule ligne par organisme, sa lecture la plus fraîche, celle qui compte
   function parOrganisme(L) {
     const R = new Map(),
-      compte = (x) => +(/^(ok|coupee)$/.test(x.etat) && x.v != null);
+      compte = (x) => (/^(ok|coupee)$/.test(x.etat) && x.v != null ? (x.role === 'avant' ? 1 : 2) : 0);
     L.forEach((x) => {
       const a = R.get(x.org);
       if (!a || compte(x) > compte(a) || (compte(x) === compte(a) && String(x.le || '') > String(a.le || ''))) R.set(x.org, x);
@@ -484,14 +546,18 @@
         .filter((x) => x.du && isFinite(x.v))
         .sort((a, c) => a.du.localeCompare(c.du)),
       H = I ? HD.filter((x) => x.du < I.H[0].du).concat(I.H) : HD,
-      bornes = lire(d.bornes, null);
+      bornes = lire(d.bornes, null),
+      p = lire(d.prochain, null),
+      z = H.length ? H[H.length - 1] : null,
+      rdv = rendezVous(p, H, M.today);
     const J = juger(L, {
       tol: d.tolerance,
       auj: M.today,
       vie: d.vie == null ? 45 : d.vie,
       bornes,
       coupees,
-      avant: H.length ? {v: H[H.length - 1].v, le: H[H.length - 1].du} : null
+      avant: z ? {v: z.v, le: z.du} : null,
+      rdv
     });
     const m = Object.assign(
       {
@@ -508,7 +574,8 @@
         bornes,
         vie: d.vie == null ? 45 : d.vie,
         fin: jour(d.fin),
-        rdv: lire(d.prochain, null),
+        rdv: p,
+        rdvPasse: rdv && rdv.le,
         explique: I ? I.mots(d.explique) : d.explique || '',
         rythme: +d.rythme || 30,
         guet: (lire(d.guet, []) || []).map(jour).filter(Boolean).sort(),
@@ -548,11 +615,17 @@
         });
       H.push({du: jour(d.depuis) && jour(d.depuis) > z ? jour(d.depuis) : leJour(m.rdv, vu.sort()[0] || M.today, z), v: m.v});
     }
-    m.badge = m.verdict === 'seule' && L.some((x) => x.officiel && x.org === m.accord[0].org) ? 'officielle' : m.verdict;
+    m.badge = m.attend
+      ? 'attend'
+      : m.verdict === 'seule' && L.some((x) => x.officiel && x.org === m.accord[0].org)
+        ? 'officielle'
+        : m.verdict;
+    // ce qu'un calcul peut prendre : le chiffre confirmé, ou donné par celui qui le fixe ; sinon le dernier qui l'a été, avec sa date
+    m.tenu = m.v != null && (m.verdict === 'sur' || m.badge === 'officielle') ? {v: m.v, sur: true} : z ? {v: z.v, du: z.du} : null;
     m.histoire = H;
     const k = H.length - 1;
     m.depuis = k >= 0 ? H[k].du : jour(d.depuis);
-    m.prochain = suivant(m.rdv, M.today, jourLu(m.lu), m.depuis);
+    m.prochain = m.attend ? m.rdv : suivant(m.rdv, M.today, jourLu(m.lu), m.depuis);
     // le robot relit chaque matin ce qu'il sait lire : la prochaine lecture est la sienne, pas celle de l'agent
     m.robot =
       L.filter((x) => x.par === 'robot' && x.v != null && x.le && !/^(panne|essai)$/.test(x.etat || ''))
@@ -980,7 +1053,7 @@
     ]) {
       if (E[k + '0'] == null) E[k + '0'] = E[k];
       const m = liste(M, robotLu()).find((x) => x.id === id);
-      E[k] = m && m.verdict === 'sur' ? B().r2(m.v * 1000) / 100000 : E[k + '0'];
+      E[k] = m && m.tenu ? B().r2(m.tenu.v * 1000) / 100000 : E[k + '0'];
     }
     // la source affichée sous la trajectoire suit le taux : son jour, et une page qui donne les deux livrets s'il y en a une
     const S = A().SRC,
@@ -989,9 +1062,14 @@
     if (!S || !S.livrets) return;
     S.livrets0 = S.livrets0 || S.livrets;
     S.livrets = S.livrets0;
-    if (!a || a.verdict !== 'sur' || !a.depuis) return;
-    const nom = 'Taux des livrets au ' + B().fj(a.depuis) + ' ' + a.depuis.slice(0, 4),
-      x = a.accord.find((y) => l && l.accord.some((z) => z.u === y.u)) || a.accord.find((y) => y.officiel) || a.accord[0];
+    const du = a && a.tenu && (a.tenu.sur ? a.depuis : a.tenu.du);
+    if (!du) return;
+    const nom = 'Taux des livrets au ' + B().fj(du) + ' ' + du.slice(0, 4);
+    if (!a.tenu.sur) {
+      S.livrets = [nom, S.livrets0[1]];
+      return;
+    }
+    const x = a.accord.find((y) => l && l.accord.some((z) => z.u === y.u)) || a.accord.find((y) => y.officiel) || a.accord[0];
     if (x && nom !== S.livrets0[0]) S.livrets = [nom, B().esc(x.u)];
   }
 
@@ -1098,19 +1176,23 @@
       if (!x.L.some((y) => y.type === quoi.type && y.id === quoi.id)) x.L.push(Object.assign({u, le: d, par}, quoi));
     };
     liste(M, o.robot || robotLu()).forEach((m) =>
-      m.lectures.forEach((x) =>
-        mettre(x.u || x.org, x.le, x.par, {
-          type: 'mesure',
-          id: m.id,
-          t: m.nom,
-          v: x.v,
-          etat: x.etat,
-          role: x.role,
-          muette: !!x.depuisPanne || x.etat === 'panne',
-          groupe: m.groupe,
-          th: theme(m.groupe)
-        })
-      )
+      // la lecture qui compte d'abord : c'est elle que la source montre
+      parOrganisme(m.lectures)
+        .concat(m.lectures)
+        .forEach((x) =>
+          mettre(x.u || x.org, x.le, x.par, {
+            type: 'mesure',
+            id: m.id,
+            t: m.nom,
+            v: x.v,
+            etat: x.etat,
+            role: x.role,
+            pourquoi: x.role === 'avant' ? depassee(x) : x.pourquoi,
+            muette: !!x.depuisPanne || x.etat === 'panne',
+            groupe: m.groupe,
+            th: theme(m.groupe)
+          })
+        )
     );
     const P = window.PISTES ? new Map(window.PISTES.liste(M).map((p) => [p.vid, p])) : new Map();
     (M.D.veille || []).forEach((v) => {
@@ -1200,6 +1282,10 @@
       )
       .sort((a, c) => c.le.localeCompare(a.le));
   }
+  // l'agent et le robot lisent parfois la même page : elle ne se tait que si son dernier essai a échoué
+  const muet = (x) => !!x.depuisPanne || x.etat === 'panne' || x.etat === 'vieille',
+    essaye = (x) => String((muet(x) && x.par !== 'robot' && x.depuisPanne) || jourLu(x.le) || ''),
+    repond = (m, x) => m.lectures.some((y) => y.org === x.org && !muet(y) && y.v != null && essaye(y) >= essaye(x));
   function sante(M) {
     // où en est chaque chiffre, et lesquels tomberaient si une seule source se taisait
     const L = liste(M, robotLu()),
@@ -1210,9 +1296,10 @@
       sur: n('sur'),
       officielle: n('officielle'),
       seule: n('seule'),
+      attend: n('attend'),
       desaccord: n('desaccord'),
       gardee: n('gardee'),
-      pannes: L.flatMap((m) => m.lectures.filter((x) => x.depuisPanne || x.etat === 'panne' || x.etat === 'vieille').map((x) => ({m, x}))),
+      pannes: L.flatMap((m) => m.lectures.filter((x) => muet(x) && !repond(m, x)).map((x) => ({m, x}))),
       fragiles: L.filter((m) => m.verdict !== 'sur'),
       lectures: L.reduce((a, m) => a + m.lectures.filter((x) => x.v != null).length, 0)
     };
@@ -1229,6 +1316,7 @@
     relire,
     leJour,
     suivant,
+    rendezVous,
     indice,
     ANNUAIRE,
     VERDICTS,
@@ -1237,6 +1325,7 @@
     parOrganisme,
     domaine,
     juger,
+    depassee,
     liste,
     trouver,
     sans,

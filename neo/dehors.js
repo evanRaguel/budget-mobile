@@ -331,7 +331,9 @@
             .map((x) =>
               NEO.ligne(dit(x.nom), x.v == null ? 'muette' : dit(X().ecrire(m, x.v)), {
                 puce: m.accord.includes(x) ? V[1] : x.v == null || x.depuisPanne ? '#ff8d78' : '#b4b0c6',
-                sous: (x.le ? 'lu ' + le(X().jourLu(x.le)) : '') + (x.etat === 'retard' && x.v != null ? ', ' + x.pourquoi : ''),
+                sous:
+                  (x.le ? 'lu ' + le(X().jourLu(x.le)) : '') +
+                  (x.role === 'avant' ? ', ' + X().depassee(x) : x.etat === 'retard' && x.v != null ? ', ' + x.pourquoi : ''),
                 act: 'ms-ouvrir',
                 data: ' data-id="' + e(m.id) + '"'
               })
@@ -532,7 +534,11 @@
               (h.v != null ? dit((h.sens ? h.sens + ' ' : '') + X().ecrire(m, h.v)) + ' attendu. ' : '') +
               TX(h.t || '')
             : '',
-        m.badge === 'sur' ? '' : dit(V[0]) + '.'
+        m.badge === 'sur'
+          ? ''
+          : m.badge === 'attend'
+            ? 'Il a pu changer ' + le(m.rdvPasse) + ", et je ne l'ai pas encore relu."
+            : dit(V[0]) + '.'
       ];
     if (m.param.voir && NEO.inflation)
       base.act = ['Voir ta hausse des prix à toi', 'mo-vers', ' data-e="explorer" data-b="' + e(m.param.voir) + '"'];
