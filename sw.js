@@ -2,7 +2,7 @@
    Une nouvelle version s'installe en entier derrière (tous les fichiers ou aucun), puis remplace l'ancienne d'un coup : jamais deux versions mélangées.
    Seuls les fichiers qui ont changé sont téléchargés, et chacun est vérifié par son empreinte avant d'être gardé.
    Tes chiffres ne passent pas par ici : la page les lit elle-même dans ton dépôt privé. */
-const V = 63,
+const V = 64,
   C = 'budget-v' + V,
   LOIN = 52; // avant celle-ci, la page n'avait ni ce dessin ni cette fluidité
 // chaque fichier et le début de son SHA-256, écrits par tools/empreintes.py avant chaque mise en ligne
@@ -58,11 +58,11 @@ const BASE = {
   'neo/croise.js': '5f02a343c218',
   'neo/calendrier.js': '7a00bfe6728e',
   'neo/livre.js': 'e5c8e8e36a53',
-  'neo/fleuve.js': '3c28b6a6ee42',
+  'neo/fleuve.js': 'd8f04c4324cb',
   'neo/marchand.js': 'f0d300014667',
   'neo/terre.js': '39a373cfcaf9',
   'neo/carte.js': '7650aef9f058',
-  'neo/orbite.js': '674e8d0340a7',
+  'neo/orbite.js': '46cb79661b51',
   'neo/duel.js': 'd6f1ca43184b',
   'neo/paye.js': '7ffaaf425783',
   'neo/inflation.js': '431f34306ea9',
@@ -86,7 +86,7 @@ const BASE = {
   'neo/appel.js': 'a7cd02e7121b',
   'neo/manette.js': '5e04f36cf245',
   'neo/levier.js': 'fb63b849f150',
-  'neo/heures.js': '55c11718853c',
+  'neo/heures.js': 'ecf0263ad977',
   'neo/gains.js': '7ce0723d4bb8',
   'neo/sommaire.js': '74e0b4eaa26b',
   'neo/tiroirs.js': 'a33b825ab9bc',

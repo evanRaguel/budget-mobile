@@ -492,15 +492,18 @@
       k = Math.round(Math.abs(a));
     return b.plural(k, 'jour');
   };
+  // l'âge de ton argent, mois par mois ; un mois où rien n'est encore sorti n'en a pas
+  const ages = (M) => {
+    const X = NEO.base(M);
+    return M.months
+      .filter((m) => m <= M.cur)
+      .map((m) => ({m, a: NEO.ageArgent(X.mois[m] || [])}))
+      .filter((x) => x.a != null);
+  };
   function vieil() {
-    // l'âge de ton argent
     const M = NEO.M,
-      X = NEO.base(M),
       b = B(),
-      A = M.months
-        .filter((m) => m <= M.cur)
-        .map((m) => ({m, a: NEO.ageArgent(X.mois[m] || [])}))
-        .filter((x) => x.a != null);
+      A = ages(M);
     if (A.length < 3) return '';
     const c = A[A.length - 1],
       y = A.find((x) => x.m === +c.m.slice(0, 4) - 1 + c.m.slice(4)),
@@ -551,8 +554,14 @@
       nom: 'Le fleuve de ton argent',
       signe: '<path d="M3 7c4 0 5 3 9 3s5-3 9-3M3 12c4 0 5 3 9 3s5-3 9-3M3 17c4 0 5 3 9 3s5-3 9-3"/>',
       lire(M) {
-        const a = NEO.ageArgent(NEO.base(M).mois[M.cur] || []);
-        return a == null ? null : [a < 0.5 ? '0 jour' : jours(a), "chez toi, avant d'être dépensé"];
+        // le premier du mois, avant tout paiement : le dernier mois connu, et son nom
+        const x = ages(M).pop();
+        return x
+          ? [
+              x.a < 0.5 ? '0 jour' : jours(x.a),
+              "chez toi, avant d'être dépensé" + (x.m === M.cur ? '' : ', en ' + B().MOISL[+x.m.slice(5) - 1])
+            ]
+          : null;
       }
     },
     rendre: (el) => {

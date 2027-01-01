@@ -723,7 +723,8 @@
       F = D.R.filter((s) => !s.vit).sort((p, q) => q.jb - p.jb),
       b = B(),
       t = b.sum(D.R, (s) => s.total),
-      mo = NEO.M.months.length;
+      // un mois qui commence ne compte qu'une fois son premier abonnement payé
+      mo = NEO.M.months.filter((m) => m < NEO.M.cur || D.R.some((s) => s.L.some((x) => x.date.slice(0, 7) === m))).length;
     const quandP = (s) => {
       // attendu ce mois-ci et pas encore vu : je le dis, au lieu de sauter au mois suivant
       const r = recDe(s);

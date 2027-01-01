@@ -154,7 +154,7 @@
   }
 
   /* ---------- ta semaine de travail ---------- */
-  const S = {mois: null, emb: false, sel: null, k: 1, prix: ''};
+  const S = {mois: null, choisi: false, emb: false, sel: null, k: 1, prix: ''}; // choisi : un mois touché du doigt, qu'un nouveau jour ne change pas
   let RAF = 0;
   const JN = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
   const ORDRE = ['Charges fixes', 'Vie courante', 'Projets et dettes', 'Plaisirs', 'Autres'],
@@ -356,7 +356,8 @@
     if (!p.taux) return '';
     const Ms = M().months.filter((m) => m <= M().cur && M().stat[m] && postes(m).length);
     if (!Ms.length) return '';
-    if (!S.mois || Ms.indexOf(S.mois) < 0) S.mois = Ms[Ms.length - 2] || Ms[0];
+    // le dernier mois fini : le premier du mois, avant tout paiement, c'est celui d'hier, même sur une page restée ouverte la nuit
+    if (!S.choisi || Ms.indexOf(S.mois) < 0) S.mois = Ms.filter((m) => m < M().cur).pop() || Ms[0];
     const i = Ms.indexOf(S.mois),
       f = '<path d="M14.500 5l-7 7 7 7"/>',
       g = '<path d="M9.500 5l7 7-7 7"/>';
@@ -427,6 +428,7 @@
     'hr-mois': (b) => {
       const m = +b.dataset.d < 0 ? B().prevM(S.mois) : B().nextM(S.mois);
       S.mois = m;
+      S.choisi = true;
       S.sel = null;
       const s = $('b-heures');
       if (s) {
